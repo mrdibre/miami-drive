@@ -290,9 +290,10 @@ export function createVehicle(
         if (holding) {
           const damping = (cfg.chassis.mass / 4 / dt) * HOLD_DAMPING;
           wheel.omega = frame.vLong / cfg.wheels.radius;
-          // With ω locked to ground speed the tire has no longitudinal slip, so without this a parked car rolls on forever.
-          fx -= frame.vLong * damping;
-          fy -= frame.vLat * damping;
+          // Near standstill the regularized tire force is too stiff to integrate explicitly and chatters sideways
+          // whenever the car isn't axis-aligned, so the hold replaces it rather than adding to it.
+          fx = -frame.vLong * damping;
+          fy = -frame.vLat * damping;
         }
         fx -= rollingResistance(frame.vLong, wheel.load);
         body.addForceAtPoint(add(scale(frame.wheelForward, fx), scale(frame.wheelRight, fy)), contact.point, true);
