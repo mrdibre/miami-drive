@@ -8,6 +8,7 @@ const ENDPOINTS = [
   "https://overpass.kumi.systems/api/interpreter",
 ];
 const BACKOFF_MS = [5000, 10000, 20000, 40000];
+const REQUEST_TIMEOUT_MS = 200_000;
 const OUTPUT = "data/osm/south-beach.json";
 
 const area = `${BBOX.south},${BBOX.west},${BBOX.north},${BBOX.east}`;
@@ -42,6 +43,7 @@ async function request(endpoint: string): Promise<OverpassResponse> {
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body: new URLSearchParams({ data: QUERY }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`${endpoint} HTTP ${response.status}`);
   const text = await response.text();
