@@ -3,6 +3,7 @@ import GUI from 'lil-gui';
 import { BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, type Scene, type WebGPURenderer } from 'three/webgpu';
 import type { GameClock } from '../core/gameClock';
 import { isEditableTarget } from '../core/input';
+import { defaultPlayerConfig, type PlayerConfig } from '../player/playerConfig';
 import { palette } from '../theme/palette';
 import { defaultCarConfig, wheelGeometry } from '../vehicle/carConfig';
 import type { Telemetry } from '../vehicle/telemetry';
@@ -13,6 +14,7 @@ import type { Sky } from '../world/sky';
 
 interface DebugPanelDeps {
   vehicle: Vehicle;
+  playerConfig: PlayerConfig;
   clock: GameClock;
   telemetry: Telemetry;
   renderer: WebGPURenderer;
@@ -36,14 +38,15 @@ const QUALITY_OPTIONS = Object.fromEntries(
   Object.entries(QUALITY_PRESETS).map(([level, preset]) => [preset.label, level]),
 ) as Record<string, QualityLevel>;
 
-// The collider and the wheel and body meshes are built once from these values; physics reads them per step, so a live edit would desync the two.
-const SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set([
+// Colliders and meshes are built once from these values; physics reads them per step, so a live edit would desync the two.
+const CAR_SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set([
   'chassis.halfExtents',
   'wheels.wheelbase',
   'wheels.track',
   'wheels.radius',
   'wheels.mountHeight',
 ]);
+const PLAYER_SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set(['capsule']);
 
 const isTree = (value: unknown): value is Tree => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -55,33 +58,33 @@ function sliderRange(fallback: number) {
   return { min: Math.min(a, b), max: Math.max(a, b), step };
 }
 
-function addFields(folder: GUI, target: Tree | unknown[], defaults: Tree | unknown[], path: string): void {
+function addFields(folder: GUI, target: Tree | unknown[], defaults: Tree | unknown[], path: string, sourceOnly: ReadonlySet<string>): void {
   const record = target as Record<string, unknown>;
   const fallbackRecord = defaults as Record<string, unknown>;
   for (const key of Object.keys(record)) {
     const value = record[key];
     const fallback = fallbackRecord[key];
     const childPath = path ? `${path}.${key}` : key;
-    if (SOURCE_ONLY_PATHS.has(childPath)) continue;
+    if (sourceOnly.has(childPath)) continue;
     if (typeof value === 'number' && typeof fallback === 'number') {
       const { min, max, step } = sliderRange(fallback);
       folder.add(record, key, min, max, step).name(key);
     } else if (typeof value === 'boolean') {
       folder.add(record, key).name(key);
     } else if (Array.isArray(value) && Array.isArray(fallback)) {
-      addFields(folder.addFolder(key), value, fallback, childPath);
+      addFields(folder.addFolder(key), value, fallback, childPath, sourceOnly);
     } else if (isTree(value) && isTree(fallback)) {
-      addFields(folder.addFolder(key), value, fallback, childPath);
+      addFields(folder.addFolder(key), value, fallback, childPath, sourceOnly);
     }
   }
 }
 
-function addSourceOnlyNote(folder: GUI, config: Tree): void {
-  const note = folder.addFolder('Edit in carConfig.ts').close();
+function addSourceOnlyNote(folder: GUI, config: Tree, sourceOnly: ReadonlySet<string>, file: string): void {
+  const note = folder.addFolder(`Edit in ${file}`).close();
   const show = (label: string, value: unknown) => {
     note.add({ value: JSON.stringify(value) }, 'value').name(label).disable();
   };
-  for (const path of SOURCE_ONLY_PATHS) {
+  for (const path of sourceOnly) {
     show(path, path.split('.').reduce<unknown>((node, part) => (node as Tree)[part], config));
   }
 }
@@ -122,7 +125,7 @@ const smooth = (current: number, sample: number) =>
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
-export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post, water, quality, setQuality }: DebugPanelDeps): {
+export function createDebugPanel({ vehicle, playerConfig, clock, telemetry, renderer, world, scene, sky, post, water, quality, setQuality }: DebugPanelDeps): {
   update(frameMs: number, gpuMs: number | null): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
@@ -146,15 +149,20 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   const defaults = structuredClone(defaultCarConfig) as unknown as Tree;
   const { assists, ...tuning } = vehicle.cfg as unknown as Tree;
   const { assists: assistDefaults, ...tuningDefaults } = defaults;
-  addFields(car, tuning, tuningDefaults, '');
-  addSourceOnlyNote(car, vehicle.cfg as unknown as Tree);
+  addFields(car, tuning, tuningDefaults, '', CAR_SOURCE_ONLY_PATHS);
+  addSourceOnlyNote(car, vehicle.cfg as unknown as Tree, CAR_SOURCE_ONLY_PATHS, 'carConfig.ts');
   const { chassis } = vehicle.cfg;
   car.onChange(({ object }) => {
     if (object === chassis || object === chassis.inertia) vehicle.applyMassProperties();
   });
 
   const assistsFolder = gui.addFolder('Assists');
-  addFields(assistsFolder, assists as Tree, assistDefaults as Tree, 'assists');
+  addFields(assistsFolder, assists as Tree, assistDefaults as Tree, 'assists', CAR_SOURCE_ONLY_PATHS);
+
+  const playerFolder = gui.addFolder('Player').close();
+  const playerTree = playerConfig as unknown as Tree;
+  addFields(playerFolder, playerTree, structuredClone(defaultPlayerConfig) as unknown as Tree, '', PLAYER_SOURCE_ONLY_PATHS);
+  addSourceOnlyNote(playerFolder, playerTree, PLAYER_SOURCE_ONLY_PATHS, 'playerConfig.ts');
 
   const telemetryFolder = gui.addFolder('Telemetry');
   const readout = { zeroTo100: '-', brake100To0: '-', peakLateralG: '0.00 g', rpm: '0', grounded: '-' };

@@ -1,0 +1,75 @@
+export interface PlayerConfig {
+  capsule: {
+    radius: number;
+    halfHeight: number;
+  };
+  speed: {
+    walk: number;
+    run: number;
+  };
+  acceleration: {
+    ground: number;
+    air: number;
+  };
+  gravity: number;
+  jump: {
+    speed: number;
+    coyoteTime: number;
+    buffer: number;
+  };
+  controller: {
+    offset: number;
+    autostepMaxHeight: number;
+    autostepMinWidth: number;
+    maxSlopeClimbDeg: number;
+    minSlopeSlideDeg: number;
+    snapToGround: number;
+  };
+  turnRate: number;
+  swim: {
+    speed: number;
+    surfaceDepth: number;
+    springStiffness: number;
+    springDamping: number;
+    ledgeClimbMax: number;
+    climbSeconds: number;
+  };
+}
+
+export const defaultPlayerConfig: PlayerConfig = {
+  capsule: {
+    radius: 0.3,
+    halfHeight: 0.6,
+  },
+  speed: {
+    walk: 1.6,
+    run: 5.5,
+  },
+  acceleration: {
+    ground: 14,
+    air: 3,
+  },
+  gravity: 9.81,
+  jump: {
+    speed: 3.2,
+    coyoteTime: 0.1,
+    buffer: 0.12,
+  },
+  controller: {
+    offset: 0.02,
+    autostepMaxHeight: 0.3,
+    autostepMinWidth: 0.2,
+    maxSlopeClimbDeg: 45,
+    minSlopeSlideDeg: 50,
+    snapToGround: 0.3,
+  },
+  turnRate: 10,
+  swim: {
+    speed: 1.2,
+    surfaceDepth: 0.6,
+    springStiffness: 25,
+    springDamping: 10,
+    ledgeClimbMax: 0.7,
+    climbSeconds: 0.4,
+  },
+};

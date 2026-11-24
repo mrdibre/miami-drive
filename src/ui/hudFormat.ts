@@ -10,7 +10,8 @@ export function formatClock(hour: number): string {
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
-export function gearLabel(gear: number): string {
+export function gearLabel(gear: number | null): string {
+  if (gear === null) return '—';
   if (gear === -1) return 'R';
   return String(gear);
 }

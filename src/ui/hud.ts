@@ -6,7 +6,7 @@ const UPDATE_INTERVAL_MS = 100;
 
 interface HudState {
   speedMs: number;
-  gear: number;
+  gear: number | null;
   hour: number;
   place: string;
 }
