@@ -11,8 +11,9 @@ import {
   MeshStandardNodeMaterial,
   PlaneGeometry,
 } from 'three/webgpu';
+import { createFacadeMaterial } from '../render/facadeMaterial';
 import { palette } from '../theme/palette';
-import type { CityData, MeshArrays } from './cityData';
+import type { BuildingMesh, CityData, MeshArrays } from './cityData';
 
 const OCEAN_Y = -0.3;
 const OCEAN_MARGIN = 2000;
@@ -21,7 +22,6 @@ const PALM_TRUNK_HEIGHT = 7;
 const PALM_CROWN_HEIGHT = 2.5;
 
 const groundMaterial = () => new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9 });
-const buildingMaterial = () => new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7 });
 
 function toGeometry(mesh: MeshArrays): BufferGeometry {
   const geometry = new BufferGeometry();
@@ -30,6 +30,12 @@ function toGeometry(mesh: MeshArrays): BufferGeometry {
   geometry.setAttribute('color', new BufferAttribute(mesh.colors, 3));
   geometry.setIndex(new BufferAttribute(mesh.indices, 1));
   geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function toBuildingGeometry(mesh: BuildingMesh): BufferGeometry {
+  const geometry = toGeometry(mesh);
+  geometry.setAttribute('facade', new BufferAttribute(mesh.facade, 2));
   return geometry;
 }
 
@@ -65,20 +71,21 @@ function createOcean(bounds: CityData['manifest']['bounds']): Mesh {
 
 export function createCityScene(city: CityData): Group {
   const group = new Group();
-  const layers = [
-    { key: 'ground', material: groundMaterial() },
-    { key: 'roads', material: groundMaterial() },
-    { key: 'sidewalks', material: groundMaterial() },
-    { key: 'buildings', material: buildingMaterial() },
-  ] as const;
+  const groundLayers = ['ground', 'roads', 'sidewalks'] as const;
+  const ground = groundMaterial();
+  const facade = createFacadeMaterial();
   for (const tile of city.tiles.values()) {
-    for (const { key, material } of layers) {
+    for (const key of groundLayers) {
       if (tile[key].indices.length === 0) continue;
-      const mesh = new Mesh(toGeometry(tile[key]), material);
+      const mesh = new Mesh(toGeometry(tile[key]), ground);
       mesh.receiveShadow = true;
-      mesh.castShadow = key === 'buildings';
       group.add(mesh);
     }
+    if (tile.buildings.indices.length === 0) continue;
+    const buildings = new Mesh(toBuildingGeometry(tile.buildings), facade);
+    buildings.receiveShadow = true;
+    buildings.castShadow = true;
+    group.add(buildings);
   }
 
   const tiles = [...city.tiles.values()];
