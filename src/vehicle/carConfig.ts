@@ -60,6 +60,18 @@ export interface CarConfig {
     maxTorque: { front: number; rear: number };
     handbrakeTorque: number;
   };
+  assists: {
+    abs: boolean;
+    tc: boolean;
+    esc: boolean;
+    absSlip: number;
+    absRelease: number;
+    tcSlip: number;
+    understeerGradient: number;
+    escThreshold: number;
+    escGain: number;
+    escMaxTorque: number;
+  };
 }
 
 const mass = 1400;
@@ -138,6 +150,18 @@ export const defaultCarConfig: CarConfig = {
   brakes: {
     maxTorque: { front: 3000, rear: 2000 },
     handbrakeTorque: 2500,
+  },
+  assists: {
+    abs: true,
+    tc: true,
+    esc: true,
+    absSlip: 0.12,
+    absRelease: 0.3,
+    tcSlip: 0.15,
+    understeerGradient: 0.0025,
+    escThreshold: 0.15,
+    escGain: 4000,
+    escMaxTorque: 1500,
   },
 };
 
