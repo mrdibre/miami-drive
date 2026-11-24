@@ -8,21 +8,42 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
   PlaneGeometry,
+  type Material,
 } from 'three/webgpu';
+import { color, vertexColor } from 'three/tsl';
+import { createFacadeMaterial } from '../render/facadeMaterial';
+import { createGroundMaterial } from '../render/groundMaterial';
+import { nightFactor } from '../render/timeUniforms';
 import { palette } from '../theme/palette';
-import type { CityData, MeshArrays } from './cityData';
-import { createDaylight } from './daylight';
+import type { BuildingMesh, CityData, MeshArrays } from './cityData';
+import { createLampPoolTexture } from './streetLights';
 
 const OCEAN_Y = -0.3;
 const OCEAN_MARGIN = 2000;
-const LAMP_HEIGHT = 5;
+export const LAMP_HEIGHT = 5;
 const PALM_TRUNK_HEIGHT = 7;
 const PALM_CROWN_HEIGHT = 2.5;
+const LAMP_HEAD_DAY_GLOW = 0.05;
+const LAMP_HEAD_NIGHT_GLOW = 1;
+const NEON_DAY_GLOW = 0.6;
+const NEON_NIGHT_GLOW = 1;
 
-const groundMaterial = () => new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9 });
-const buildingMaterial = () => new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7 });
+const matte = (hex: string) => new MeshStandardNodeMaterial({ color: hex, roughness: 0.8 });
+
+function createLampHeadMaterial(): MeshStandardNodeMaterial {
+  const material = matte(palette.cream);
+  material.emissiveNode = color(palette.lampLight).mul(nightFactor.mul(LAMP_HEAD_NIGHT_GLOW).add(LAMP_HEAD_DAY_GLOW));
+  return material;
+}
+
+function createNeonMaterial(): MeshBasicNodeMaterial {
+  const material = new MeshBasicNodeMaterial();
+  material.colorNode = vertexColor().rgb.mul(nightFactor.mul(NEON_NIGHT_GLOW).add(NEON_DAY_GLOW));
+  return material;
+}
 
 function toGeometry(mesh: MeshArrays): BufferGeometry {
   const geometry = new BufferGeometry();
@@ -34,15 +55,21 @@ function toGeometry(mesh: MeshArrays): BufferGeometry {
   return geometry;
 }
 
+function toBuildingGeometry(mesh: BuildingMesh): BufferGeometry {
+  const geometry = toGeometry(mesh);
+  geometry.setAttribute('facade', new BufferAttribute(mesh.facade, 2));
+  return geometry;
+}
+
 function createInstances(
   geometry: BufferGeometry,
-  hex: string,
+  material: Material,
   points: Float32Array[],
   height: number,
 ): InstancedMesh | null {
   const count = points.reduce((sum, list) => sum + list.length / 2, 0);
   if (count === 0) return null;
-  const mesh = new InstancedMesh(geometry, new MeshStandardNodeMaterial({ color: hex, roughness: 0.8 }), count);
+  const mesh = new InstancedMesh(geometry, material, count);
   const matrix = new Matrix4();
   let index = 0;
   for (const list of points) {
@@ -66,30 +93,46 @@ function createOcean(bounds: CityData['manifest']['bounds']): Mesh {
 
 export function createCityScene(city: CityData): Group {
   const group = new Group();
-  const layers = [
-    { key: 'ground', material: groundMaterial() },
-    { key: 'roads', material: groundMaterial() },
-    { key: 'sidewalks', material: groundMaterial() },
-    { key: 'buildings', material: buildingMaterial() },
-  ] as const;
-  for (const tile of city.tiles.values()) {
-    for (const { key, material } of layers) {
-      if (tile[key].indices.length === 0) continue;
-      group.add(new Mesh(toGeometry(tile[key]), material));
-    }
-  }
-
   const tiles = [...city.tiles.values()];
   const lamps = tiles.map((tile) => tile.lamps);
   const palms = tiles.map((tile) => tile.palms);
-  const instanced = [
-    createInstances(new CylinderGeometry(0.08, 0.1, LAMP_HEIGHT, 8), palette.glass, lamps, LAMP_HEIGHT / 2),
-    createInstances(new BoxGeometry(0.6, 0.15, 0.3), palette.cream, lamps, LAMP_HEIGHT),
-    createInstances(new CylinderGeometry(0.15, 0.25, PALM_TRUNK_HEIGHT, 8), palette.land, palms, PALM_TRUNK_HEIGHT / 2),
-    createInstances(new ConeGeometry(1.8, PALM_CROWN_HEIGHT, 8), palette.grass, palms, PALM_TRUNK_HEIGHT + PALM_CROWN_HEIGHT / 2),
-  ];
-  for (const mesh of instanced) if (mesh) group.add(mesh);
+  const { bounds } = city.manifest;
+  const pool = createLampPoolTexture(bounds, lamps);
+  const dry = createGroundMaterial(pool, bounds, { wet: false });
+  const groundLayers = [
+    ['ground', dry],
+    ['roads', createGroundMaterial(pool, bounds, { wet: true })],
+    ['sidewalks', dry],
+  ] as const;
+  const facade = createFacadeMaterial();
+  const neon = createNeonMaterial();
+  for (const tile of tiles) {
+    for (const [key, material] of groundLayers) {
+      if (tile[key].indices.length === 0) continue;
+      const mesh = new Mesh(toGeometry(tile[key]), material);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    if (tile.neon.indices.length > 0) group.add(new Mesh(toGeometry(tile.neon), neon));
+    if (tile.buildings.indices.length === 0) continue;
+    const buildings = new Mesh(toBuildingGeometry(tile.buildings), facade);
+    buildings.receiveShadow = true;
+    buildings.castShadow = true;
+    group.add(buildings);
+  }
 
-  group.add(createOcean(city.manifest.bounds), createDaylight());
+  const instanced = [
+    createInstances(new CylinderGeometry(0.08, 0.1, LAMP_HEIGHT, 8), matte(palette.glass), lamps, LAMP_HEIGHT / 2),
+    createInstances(new BoxGeometry(0.6, 0.15, 0.3), createLampHeadMaterial(), lamps, LAMP_HEIGHT),
+    createInstances(new CylinderGeometry(0.15, 0.25, PALM_TRUNK_HEIGHT, 8), matte(palette.land), palms, PALM_TRUNK_HEIGHT / 2),
+    createInstances(new ConeGeometry(1.8, PALM_CROWN_HEIGHT, 8), matte(palette.grass), palms, PALM_TRUNK_HEIGHT + PALM_CROWN_HEIGHT / 2),
+  ];
+  for (const mesh of instanced) {
+    if (!mesh) continue;
+    mesh.castShadow = true;
+    group.add(mesh);
+  }
+
+  group.add(createOcean(bounds));
   return group;
 }

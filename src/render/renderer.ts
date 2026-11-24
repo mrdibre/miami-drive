@@ -1,5 +1,4 @@
-import { AgXToneMapping, Color, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
-import { palette } from '../theme/palette';
+import { AgXToneMapping, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
 
 const MAX_PIXEL_RATIO = 1.5;
 
@@ -14,7 +13,6 @@ export async function createRenderer(
   host.appendChild(renderer.domElement);
 
   const scene = new Scene();
-  scene.background = new Color(palette.blush);
 
   const camera = new PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 3000);
 

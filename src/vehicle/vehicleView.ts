@@ -65,5 +65,10 @@ export function createVehicleView(cfg: CarConfig): {
     });
   }
 
+  root.traverse((object) => {
+    object.castShadow = true;
+    object.receiveShadow = true;
+  });
+
   return { root, sync };
 }

@@ -4,6 +4,7 @@ import { buildLandPolygons } from './coastline.ts';
 import { appendMesh, curbedStrip, emptyMesh, extrudeBuilding, flatPolygon, ribbon } from './geometry.ts';
 import type { Color, MeshData } from './geometry.ts';
 import { createLandMask } from './landMask.ts';
+import { neonStrips } from './neon.ts';
 import { extractFeatures } from './osm.ts';
 import { cityPalette } from './palette.ts';
 import { createFootprintIndex, createRoadClearance, placeLamps, placePalms } from './placements.ts';
@@ -25,6 +26,7 @@ const LAND_Y = 0;
 const AREA_Y: Record<'beach' | 'park', number> = { beach: 0.01, park: 0.02 };
 const ROAD_POINT_SPACING = 10;
 const ROAD_POINT_FOOTPRINT_CLEARANCE = 3;
+const STYLE_CODES: Record<BuildingStyle, number> = { deco: 0, residential: 1, tower: 2 };
 const SPAWN_STREET = 'Ocean Drive';
 const DECO_COLORS: Color[] = [cityPalette.blush, cityPalette.mint, cityPalette.cream];
 const STYLE_COLORS: Record<Exclude<BuildingStyle, 'deco'>, Color> = {
@@ -34,6 +36,8 @@ const STYLE_COLORS: Record<Exclude<BuildingStyle, 'deco'>, Color> = {
 
 interface Tile {
   buildings: MeshData;
+  facade: number[];
+  neon: MeshData;
   roads: MeshData;
   sidewalks: MeshData;
   ground: MeshData;
@@ -64,7 +68,7 @@ function withinOneTile(ring: Ring): boolean {
 function tileAt(key: string): Tile {
   let tile = tiles.get(key);
   if (!tile) {
-    tile = { buildings: emptyMesh(), roads: emptyMesh(), sidewalks: emptyMesh(), ground: emptyMesh(), lamps: [], palms: [] };
+    tile = { buildings: emptyMesh(), facade: [], neon: emptyMesh(), roads: emptyMesh(), sidewalks: emptyMesh(), ground: emptyMesh(), lamps: [], palms: [] };
     tiles.set(key, tile);
   }
   return tile;
@@ -224,7 +228,11 @@ function main(): void {
   const styleCounts: Record<BuildingStyle, number> = { deco: 0, residential: 0, tower: 0 };
   for (const building of buildings) {
     styleCounts[building.style]++;
-    appendMesh(tileAt(tileKey(centroid(building.outer))).buildings, extrudeBuilding(building, buildingColor(building)));
+    const tile = tileAt(tileKey(centroid(building.outer)));
+    const mesh = extrudeBuilding(building, buildingColor(building));
+    appendMesh(tile.buildings, mesh);
+    const seed = round(((building.id * 2654435761) >>> 0) / 2 ** 32, 4);
+    for (let v = 0; v < mesh.positions.length / 3; v++) tile.facade.push(seed, STYLE_CODES[building.style]);
   }
 
   const water = features.areas.filter((a) => a.kind === 'water');
@@ -238,6 +246,12 @@ function main(): void {
   );
   const drivableLength = (list: Road[]): number => list.filter((r) => r.drivable).reduce((sum, r) => sum + polylineLength(r.points), 0);
   const droppedDrivable = drivableLength(features.roads) - drivableLength(roads);
+
+  let neonCount = 0;
+  for (const strip of neonStrips(buildings, roads)) {
+    appendMesh(tileAt(tileKey(centroid(strip.building.outer))).neon, strip.mesh);
+    neonCount += strip.mesh.positions.length / 12;
+  }
 
   let roadRuns = 0;
   const cutsFor = junctionCuts(roads);
@@ -311,9 +325,10 @@ function main(): void {
   const toPairs = (points: Vec2[]): [number, number][] => points.map((p) => [round(p.x, 2), round(p.z, 2)]);
   for (const key of keys) {
     const tile = tiles.get(key)!;
-    const [buildingMesh, roadMesh, sidewalkMesh, groundMesh] = [tile.buildings, tile.roads, tile.sidewalks, tile.ground].map(roundedMesh);
+    const [buildingMesh, roadMesh, sidewalkMesh, groundMesh, neonMesh] = [tile.buildings, tile.roads, tile.sidewalks, tile.ground, tile.neon].map(roundedMesh);
     write(`${OUTPUT}/tiles/${key}.json`, {
-      buildings: buildingMesh,
+      buildings: { ...buildingMesh, facade: tile.facade },
+      neon: neonMesh,
       roads: roadMesh,
       sidewalks: sidewalkMesh,
       ground: groundMesh,
@@ -340,6 +355,7 @@ function main(): void {
   const landFraction = land.reduce((sum, ring) => sum + signedArea(ring), 0) / ((bounds.maxX - bounds.minX) * (bounds.maxZ - bounds.minZ));
   console.log(`tiles: ${keys.length}`);
   console.log(`buildings: deco ${styleCounts.deco} / residential ${styleCounts.residential} / tower ${styleCounts.tower} (${skipped.size} override(s))`);
+  console.log(`neon strips: ${neonCount}`);
   console.log(`road segments: ${roadRuns} (from ${features.roads.length} roads; ${(droppedDrivable / 1000).toFixed(2)} km of drivable road outside the bounds or off land dropped)`);
   console.log(`road points: ${roadPoints.length}`);
   console.log(`lamps: ${lamps.length} (${lamps.length - procedural} OSM + ${procedural} procedural)`);
