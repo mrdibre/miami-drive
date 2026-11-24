@@ -14,6 +14,7 @@ import { createLoadingOverlay } from './ui/loading';
 import { defaultCarConfig } from './vehicle/carConfig';
 import { createTelemetry } from './vehicle/telemetry';
 import { createVehicle } from './vehicle/vehicle';
+import { createVehicleLights } from './vehicle/vehicleLights';
 import { createVehicleView, type Snapshot } from './vehicle/vehicleView';
 import { addCityColliders } from './world/cityColliders';
 import { loadCity, type CityData } from './world/cityData';
@@ -71,6 +72,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
   const vehicle = createVehicle(world, defaultCarConfig, spawn);
   const view = createVehicleView(defaultCarConfig);
+  const lights = createVehicleLights(defaultCarConfig, view.root);
   scene.add(view.root);
   const chaseCamera = createChaseCamera(camera, renderer.domElement);
   const input = createInputSource(window);
@@ -143,6 +145,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     }
 
     view.sync(vehicle, snapshot, alpha);
+    lights.update(driverInput.brake);
     streetLights?.update(view.root.position.x, view.root.position.z, now);
     chaseCamera.update(
       {
