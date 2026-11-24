@@ -110,11 +110,14 @@ function createColliderWireframe(scene: Scene, world: RAPIER.World) {
   return { refresh, remove };
 }
 
+const smooth = (current: number, sample: number) =>
+  current === 0 ? sample : current + (sample - current) * FRAME_SMOOTHING;
+
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
 export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post, water }: DebugPanelDeps): {
-  update(frameMs: number): void;
+  update(frameMs: number, gpuMs: number | null): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
 
@@ -157,9 +160,10 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   telemetryFolder.add({ reset: () => telemetry.resetPeaks() }, 'reset').name('Reset');
 
   const renderFolder = gui.addFolder('Render');
-  const stats = { fps: '0', frameMs: '0.0 ms', drawCalls: '0' };
+  const stats = { fps: '0', frameMs: '0.0 ms', gpuMs: '-', drawCalls: '0' };
   renderFolder.add(stats, 'fps').name('FPS').disable().listen();
   renderFolder.add(stats, 'frameMs').name('Frame time').disable().listen();
+  renderFolder.add(stats, 'gpuMs').name('GPU time').disable().listen();
   renderFolder.add(stats, 'drawCalls').name('Draw calls').disable().listen();
   const options = { colliders: false, shadows: true, shadowMapSize: 2048, bloom: true, waterReflections: true };
   renderFolder.add(options, 'shadows').name('Shadows').onChange((on: boolean) => sky.setShadows(on));
@@ -184,11 +188,14 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   });
 
   let smoothedFrameMs = 0;
+  let smoothedGpuMs = 0;
   const wheelIds = wheelGeometry(vehicle.cfg.wheels).map((g) => g.id);
 
   return {
-    update(frameMs) {
-      smoothedFrameMs = smoothedFrameMs === 0 ? frameMs : smoothedFrameMs + (frameMs - smoothedFrameMs) * FRAME_SMOOTHING;
+    update(frameMs, gpuMs) {
+      smoothedFrameMs = smooth(smoothedFrameMs, frameMs);
+      if (gpuMs !== null) smoothedGpuMs = smooth(smoothedGpuMs, gpuMs);
+      stats.gpuMs = gpuMs === null ? '-' : `${smoothedGpuMs.toFixed(1)} ms`;
       stats.fps = smoothedFrameMs > 0 ? (1000 / smoothedFrameMs).toFixed(0) : '0';
       stats.frameMs = `${smoothedFrameMs.toFixed(1)} ms`;
       stats.drawCalls = String(renderer.info.render.drawCalls);

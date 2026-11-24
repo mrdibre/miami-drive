@@ -28,3 +28,18 @@ Gamepad:
 - Right stick: orbit the camera
 - B: handbrake
 - Y: reset
+
+## Performance
+
+The debug panel's Render folder shows `GPU time`: the GPU span of one frame, from the first to the last
+GPU work, measured with WebGPU timestamp queries. It reads `-` when the browser or adapter lacks the
+`timestamp-query` feature. The span includes any idle gaps while the CPU is still encoding the frame, so
+it is an upper bound on GPU work; when it sits well below `Frame time`, the frame is CPU- or vsync-bound.
+
+Add `?bench` to the URL for the benchmark drive. It fixes the clock at 21:00, waits 3 s for shaders and
+environment bakes, then moves the car up Ocean Drive (and back down Collins Avenue) at 54 km/h for 60 s
+without stepping physics, ignoring player input. At the end an overlay and a `console.table` give the
+average, 95th-percentile and worst frame time in ms for the CPU (the interval between frames) and the GPU,
+plus the frame count and the quality settings in use. Compare runs at the same window size and display
+refresh rate; a CPU average pinned at the refresh interval means the frame is vsync-bound, and the GPU
+numbers show the headroom. The benchmark needs the city, so `?bench` with `?pista` only shows a notice.

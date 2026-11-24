@@ -2,7 +2,8 @@ import { Quaternion, Vector3 } from 'three/webgpu';
 import { createChaseCamera } from './camera/chaseCamera';
 import { createFixedStepper } from './core/fixedStepper';
 import { createGameClock } from './core/gameClock';
-import { createInputSource } from './core/input';
+import { createInputSource, type DriverInput } from './core/input';
+import { BENCH_HOUR, createBenchmark, showBenchmarkNeedsCity, type Benchmark, type BenchSample } from './debug/benchmark';
 import { createDebugPanel } from './debug/debugPanel';
 import { createPhysicsWorld } from './physics/physicsWorld';
 import { createPostProcessing } from './render/postProcessing';
@@ -34,6 +35,7 @@ const PLACE_INTERVAL_MS = 500;
 const FALL_LIMIT_Y = -3.5;
 const CAMERA_WATER_CLEARANCE = 0.4;
 const LOADING_TEXT = 'Carregando a cidade…';
+const NEUTRAL_INPUT: DriverInput = { throttle: 0, brake: 0, steer: 0, analogSteer: false, handbrake: false, reset: false };
 
 function cityPlace(roadIndex: RoadIndex, x: number, z: number): string {
   const road = roadIndex.nearest(x, z, (point) => point.name !== null);
@@ -45,13 +47,15 @@ function closerHeading(roadYaw: number, heading: number): number {
 }
 
 export async function startGame(host: HTMLElement): Promise<void> {
-  const { renderer, scene, camera } = await createRenderer(host);
+  const { renderer, scene, camera, gpuTimer } = await createRenderer(host);
   const world = await createPhysicsWorld();
+  const params = new URLSearchParams(location.search);
   let spawn = TRACK_SPAWN;
   let roadIndex: RoadIndex | null = null;
   let streetLights: StreetLights | null = null;
   let cityScene: CityScene | null = null;
-  if (new URLSearchParams(location.search).has('pista')) {
+  let bench: Benchmark | null = null;
+  if (params.has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
   } else {
@@ -69,9 +73,13 @@ export async function startGame(host: HTMLElement): Promise<void> {
     scene.add(streetLights.group);
     roadIndex = createRoadIndex(city.manifest);
     createAttribution(document.body, city.manifest.attribution);
-    const { x, z, yaw } = city.manifest.spawn;
+    if (params.has('bench')) {
+      bench = createBenchmark(city.manifest, () => `resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`);
+    }
+    const { x, z, yaw } = bench?.start ?? city.manifest.spawn;
     spawn = { position: { x, y: 1, z }, yaw };
   }
+  if (params.has('bench') && !bench) showBenchmarkNeedsCity();
 
   const vehicle = createVehicle(world, defaultCarConfig, spawn, roadIndex ? WATER_LEVEL : null);
   const view = createVehicleView(defaultCarConfig);
@@ -98,6 +106,11 @@ export async function startGame(host: HTMLElement): Promise<void> {
   // The renderer's animation loop would zero the counters before the debug panel reads them.
   renderer.info.autoReset = false;
   const debugPanel = createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post, water: cityScene });
+  if (bench) {
+    clock.setHour(BENCH_HOUR);
+    clock.timeScale = 0;
+  }
+  let benchSettleDrop: number | null = null;
   let lastTime: number | null = null;
   let resetHeld = false;
   let place = roadIndex ? CITY_FALLBACK_PLACE : TRACK_PLACE;
@@ -117,29 +130,51 @@ export async function startGame(host: HTMLElement): Promise<void> {
     chaseCamera.snap();
   };
 
+  // Placing the body directly with no world step keeps physics out of the measurement; placeAt leaves clearance above the road, so the car drops by how far it settled during the warmup.
+  const placeForBench = ({ x, z, yaw }: BenchSample) => {
+    const settledY = vehicle.body.translation().y;
+    vehicle.placeAt(x, z, yaw);
+    const placed = vehicle.body.translation();
+    benchSettleDrop ??= placed.y - settledY;
+    vehicle.body.setTranslation({ x: placed.x, y: placed.y - benchSettleDrop, z: placed.z }, false);
+    captureSnapshot();
+  };
+
   const advanceFrame = (now: number) => {
     renderer.info.reset();
     const dt = lastTime === null ? 0 : Math.min((now - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = now;
+    gpuTimer.begin();
+    const gpuMs = gpuTimer.frameMs();
 
-    const driverInput = input.read();
+    let benchSample: BenchSample | null = null;
+    if (bench?.active) {
+      benchSample = bench.update(dt, dt * 1000, gpuMs);
+      if (!bench.active) clock.timeScale = 1;
+    }
+
+    const driverInput = bench?.active ? NEUTRAL_INPUT : input.read();
     if (driverInput.reset && !resetHeld) resetVehicle();
     resetHeld = driverInput.reset;
 
     clock.advance(dt);
     sky.update(clock);
     const { steps, alpha } = stepper.advance(dt);
-    for (let i = 0; i < steps; i++) {
-      captureSnapshot();
-      vehicle.step(driverInput, PHYSICS_STEP_SECONDS);
-      world.step();
-      telemetry.update({
-        speedMs: vehicle.speedMs(),
-        lateralAccel: vehicle.lateralAccel(),
-        throttle: driverInput.throttle,
-        brake: driverInput.brake,
-        dt: PHYSICS_STEP_SECONDS,
-      });
+    if (benchSample) {
+      placeForBench(benchSample);
+    } else {
+      for (let i = 0; i < steps; i++) {
+        captureSnapshot();
+        vehicle.step(driverInput, PHYSICS_STEP_SECONDS);
+        world.step();
+        telemetry.update({
+          speedMs: vehicle.speedMs(),
+          lateralAccel: vehicle.lateralAccel(),
+          throttle: driverInput.throttle,
+          brake: driverInput.brake,
+          dt: PHYSICS_STEP_SECONDS,
+        });
+      }
     }
 
     if (roadIndex && vehicle.body.translation().y < FALL_LIMIT_Y) resetVehicle();
@@ -153,19 +188,21 @@ export async function startGame(host: HTMLElement): Promise<void> {
     view.sync(vehicle, snapshot, alpha);
     lights.update(driverInput.brake);
     streetLights?.update(view.root.position.x, view.root.position.z, now);
+    const speedMs = benchSample?.speedMs ?? vehicle.speedMs();
     chaseCamera.update(
       {
         position: view.root.position,
         quaternion: view.root.quaternion,
-        speedMs: vehicle.speedMs(),
-        yawRate: vehicle.yawRate(),
+        speedMs,
+        yawRate: benchSample ? 0 : vehicle.yawRate(),
       },
       dt,
     );
-    hud.update({ speedMs: vehicle.speedMs(), gear: vehicle.drivetrain.gear, hour: clock.hour, place });
+    hud.update({ speedMs, gear: vehicle.drivetrain.gear, hour: clock.hour, place });
     post.update(sky.state);
     post.render();
-    debugPanel.update(dt * 1000);
+    gpuTimer.end();
+    debugPanel.update(dt * 1000, gpuMs);
   };
 
   const frame = (now: number) => {

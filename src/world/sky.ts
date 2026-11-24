@@ -42,6 +42,7 @@ import { sunPosition } from './solar';
 export interface Sky {
   readonly state: LightingState;
   readonly sunElevationDeg: number;
+  readonly shadowMapSize: number | null;
   update(clock: GameClock): void;
   setShadows(enabled: boolean): void;
   setShadowMapSize(size: 1024 | 2048 | 4096): void;
@@ -153,6 +154,9 @@ export function createSky(renderer: WebGPURenderer, scene: Scene, camera: Perspe
     },
     get sunElevationDeg() {
       return sunElevationDeg;
+    },
+    get shadowMapSize() {
+      return light.castShadow ? light.shadow.mapSize.width : null;
     },
     update(clock) {
       const sun = sunPosition(clock.dayOfYear, clock.hour);
