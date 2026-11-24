@@ -144,12 +144,11 @@ export async function startGame(host: HTMLElement): Promise<void> {
     renderer.info.reset();
     const dt = lastTime === null ? 0 : Math.min((now - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = now;
-    gpuTimer.begin();
-    const gpuMs = gpuTimer.frameMs();
+    const freshGpuMs = gpuTimer.freshMs();
 
     let benchSample: BenchSample | null = null;
     if (bench?.active) {
-      benchSample = bench.update(dt, dt * 1000, gpuMs);
+      benchSample = bench.update(dt, dt * 1000, freshGpuMs);
       if (!bench.active) clock.timeScale = 1;
     }
 
@@ -158,7 +157,6 @@ export async function startGame(host: HTMLElement): Promise<void> {
     resetHeld = driverInput.reset;
 
     clock.advance(dt);
-    sky.update(clock);
     const { steps, alpha } = stepper.advance(dt);
     if (benchSample) {
       placeForBench(benchSample);
@@ -178,6 +176,9 @@ export async function startGame(host: HTMLElement): Promise<void> {
     }
 
     if (roadIndex && vehicle.body.translation().y < FALL_LIMIT_Y) resetVehicle();
+
+    gpuTimer.begin();
+    sky.update(clock);
 
     if (roadIndex && now - placeUpdatedAt >= PLACE_INTERVAL_MS) {
       placeUpdatedAt = now;
@@ -202,7 +203,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     post.update(sky.state);
     post.render();
     gpuTimer.end();
-    debugPanel.update(dt * 1000, gpuMs);
+    debugPanel.update(dt * 1000, gpuTimer.frameMs());
   };
 
   const frame = (now: number) => {

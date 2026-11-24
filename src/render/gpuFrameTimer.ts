@@ -5,9 +5,10 @@ export interface GpuFrameTimer {
   begin(): void;
   end(): void;
   frameMs(): number | null;
+  freshMs(): number | null;
 }
 
-export const unsupportedGpuTimer: GpuFrameTimer = { begin() {}, end() {}, frameMs: () => null };
+export const unsupportedGpuTimer: GpuFrameTimer = { begin() {}, end() {}, frameMs: () => null, freshMs: () => null };
 
 const TIMESTAMP_BYTES = 16;
 const READBACK_BUFFERS = 3;
@@ -25,6 +26,7 @@ export function createGpuFrameTimer(device: GPUDevice): GpuFrameTimer {
     compute: { module: device.createShaderModule({ code: MARKER_SHADER }), entryPoint: 'main' },
   });
   let latest: number | null = null;
+  let fresh = false;
 
   const submitMarker = (timestampWrites: GPUComputePassTimestampWrites, readback?: GPUBuffer) => {
     const encoder = device.createCommandEncoder();
@@ -50,7 +52,10 @@ export function createGpuFrameTimer(device: GPUDevice): GpuFrameTimer {
       readback.mapAsync(GPUMapMode.READ).then(
         () => {
           const [start, finish] = new BigUint64Array(readback.getMappedRange());
-          if (finish > start) latest = Number(finish - start) / 1e6;
+          if (finish > start) {
+            latest = Number(finish - start) / 1e6;
+            fresh = true;
+          }
           readback.unmap();
           idle.push(readback);
         },
@@ -58,5 +63,10 @@ export function createGpuFrameTimer(device: GPUDevice): GpuFrameTimer {
       );
     },
     frameMs: () => latest,
+    freshMs() {
+      if (!fresh) return null;
+      fresh = false;
+      return latest;
+    },
   };
 }

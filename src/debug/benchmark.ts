@@ -28,7 +28,7 @@ const RETURN_ROAD = 'Collins Avenue';
 const SMOOTHING_WINDOW_METERS = 25;
 const SPEED_MS = 15;
 const WARMUP_SECONDS = 3;
-const DURATION_SECONDS = 60;
+const MAX_DURATION_SECONDS = 180;
 const NOTICE_MS = 6000;
 const NEEDS_CITY_TEXT = 'O benchmark precisa da cidade (remova ?pista).';
 
@@ -64,11 +64,16 @@ function movingAverage(points: Point[], windowMeters: number): Point[] {
   });
 }
 
-// North is -z, so south to north is descending z.
-function benchmarkLoop(manifest: CityManifest): Point[] {
+// North is -z, so south to north is descending z. Collins runs on north of where Ocean Drive ends; starting the return there keeps the crossover a short hop instead of a cut through blocks.
+function benchmarkLoop(manifest: CityManifest): Point[] | null {
   const outbound = namedPoints(manifest, OUTBOUND_ROAD).sort((a, b) => b.z - a.z);
-  const back = namedPoints(manifest, RETURN_ROAD).sort((a, b) => a.z - b.z);
+  if (outbound.length === 0) return null;
+  const northEnd = outbound[outbound.length - 1].z;
+  const back = namedPoints(manifest, RETURN_ROAD)
+    .filter((point) => point.z >= northEnd)
+    .sort((a, b) => a.z - b.z);
   const loop = movingAverage([...outbound, ...back], SMOOTHING_WINDOW_METERS);
+  if (loop.length < 2) return null;
   return [...loop, loop[0]];
 }
 
@@ -104,10 +109,12 @@ export function showBenchmarkNeedsCity(): void {
   setTimeout(notice.remove, NOTICE_MS);
 }
 
-export function createBenchmark(manifest: CityManifest, qualityLabel: () => string): Benchmark {
+export function createBenchmark(manifest: CityManifest, qualityLabel: () => string): Benchmark | null {
   const path = benchmarkLoop(manifest);
+  if (!path) return null;
   const distances = cumulativeDistances(path);
   const length = distances[distances.length - 1];
+  const durationSeconds = Math.min(length / SPEED_MS, MAX_DURATION_SECONDS);
   const cpuSamples: number[] = [];
   const gpuSamples: number[] = [];
   let elapsed = 0;
@@ -152,7 +159,7 @@ export function createBenchmark(manifest: CityManifest, qualityLabel: () => stri
       elapsed += dtSeconds;
       const recorded = elapsed - WARMUP_SECONDS;
       if (recorded < 0) return null;
-      if (recorded >= DURATION_SECONDS) {
+      if (recorded >= durationSeconds) {
         finish();
         return null;
       }
