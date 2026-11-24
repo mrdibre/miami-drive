@@ -21,6 +21,6 @@ export function integrateWheelSpin(
 ): number {
   const netWithoutBrake = w.driveTorque - w.tireFx * w.radius;
   const unbraked = omega + (netWithoutBrake / w.inertia) * w.dt;
-  const braked = omega + ((netWithoutBrake - w.brakeTorque * Math.sign(omega)) / w.inertia) * w.dt;
-  return unbraked * braked < 0 ? 0 : braked;
+  const brakeDelta = (w.brakeTorque / w.inertia) * w.dt;
+  return Math.abs(unbraked) <= brakeDelta ? 0 : unbraked - Math.sign(unbraked) * brakeDelta;
 }
