@@ -100,6 +100,7 @@ export function createCityScene(city: CityData): CityScene {
   const dry = createGroundMaterial(pool, bounds, shore, { wet: false, grain: true });
   const groundLayers = [
     ['ground', dry],
+    ['skirt', dry],
     ['roads', createGroundMaterial(pool, bounds, shore, { wet: true, grain: false })],
     ['sidewalks', dry],
   ] as const;

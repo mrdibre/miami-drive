@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { CityData } from './cityData';
+import type { CityData, CityTile } from './cityData';
 
 const FRICTION = 1.0;
 const LAMP_RADIUS = 0.12;
@@ -17,12 +17,27 @@ function addPosts(world: RAPIER.World, points: Float32Array, radius: number, hal
   }
 }
 
+function mergeCollidable(tile: CityTile): { positions: Float32Array; indices: Uint32Array } {
+  const meshes = [tile.buildings, tile.sidewalks, tile.ground];
+  const positions = new Float32Array(meshes.reduce((sum, mesh) => sum + mesh.positions.length, 0));
+  const indices = new Uint32Array(meshes.reduce((sum, mesh) => sum + mesh.indices.length, 0));
+  let positionOffset = 0;
+  let indexOffset = 0;
+  for (const mesh of meshes) {
+    const vertexOffset = positionOffset / 3;
+    positions.set(mesh.positions, positionOffset);
+    for (let i = 0; i < mesh.indices.length; i++) indices[indexOffset + i] = mesh.indices[i]! + vertexOffset;
+    positionOffset += mesh.positions.length;
+    indexOffset += mesh.indices.length;
+  }
+  return { positions, indices };
+}
+
 export function addCityColliders(world: RAPIER.World, city: CityData): void {
   for (const tile of city.tiles.values()) {
-    if (tile.collider.indices.length > 0) {
-      world.createCollider(
-        RAPIER.ColliderDesc.trimesh(tile.collider.positions, tile.collider.indices).setFriction(FRICTION),
-      );
+    const collidable = mergeCollidable(tile);
+    if (collidable.indices.length > 0) {
+      world.createCollider(RAPIER.ColliderDesc.trimesh(collidable.positions, collidable.indices).setFriction(FRICTION));
     }
     addPosts(world, tile.lamps, LAMP_RADIUS, LAMP_HALF_HEIGHT);
     addPosts(world, tile.palms, PALM_RADIUS, PALM_HALF_HEIGHT);
