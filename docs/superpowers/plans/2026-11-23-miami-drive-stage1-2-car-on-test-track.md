@@ -12,6 +12,8 @@
 
 ## Global Constraints
 
+- **Owner decision (2026-11-23): no automated tests.** Skip every test-writing and test-running step. The test cases below are behavior requirements the code must meet; reviewers check them by reading the code, and the car targets are checked in the browser with the telemetry panel. Quality gate: `npm run check` = `npm run typecheck && npm run build`.
+
 - Exact versions above, pinned without `^`/`~` in `package.json`.
 - Physics fixed step `1/60` s, decoupled from rendering; render interpolates between the last two physics states.
 - Coordinates: meters, +X east, +Z south, +Y up. Car forward is local −Z (three.js camera convention).
@@ -24,7 +26,6 @@
 - Palette tokens (from spec): cream `#f4ece2`, blush `#f2c1b5`, mint `#8fd1cf`, sunset orange `#ff9f45`, coral `#e2557a`, violet `#5b2d78`, glass `#141620`.
 - Fonts bundled locally via @fontsource; no CDN requests at runtime.
 - No comments beyond a *why* the code can't express. No AI attribution in commits.
-- Quality gate: `npm run check` (typecheck + tests) green before every commit.
 - Screenshots and scratch files go to the scratchpad, never into the repo.
 
 ## Review Focus

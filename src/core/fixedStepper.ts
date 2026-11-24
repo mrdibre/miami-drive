@@ -9,7 +9,7 @@ export function createFixedStepper(stepSeconds = 1 / 60, maxSteps = 5) {
   let accumulator = 0;
 
   function advance(dtSeconds: number): StepResult {
-    accumulator += dtSeconds;
+    accumulator += Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds : 0;
     const steps = Math.floor(accumulator / stepSeconds + EPSILON);
     if (steps > maxSteps) {
       accumulator = 0;
