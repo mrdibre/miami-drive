@@ -8,10 +8,10 @@ import {
   floor,
   fract,
   fwidth,
+  length,
   max,
   mix,
   normalGeometry,
-  normalize,
   pmremTexture,
   positionWorld,
   select,
@@ -29,8 +29,8 @@ import { gameHour, nightFactor } from './timeUniforms';
 type FloatNode = Node<'float'>;
 
 const TOWER_GLASS_LIGHTEN = 0.35;
-const SHOPFRONT_STRENGTH = 3;
-const UPPER_WINDOW_STRENGTH = 2.5;
+const SHOPFRONT_STRENGTH = 0.6;
+const UPPER_WINDOW_STRENGTH = 0.6;
 const DAYTIME_GLOW = 0.25;
 const SEED_SPREAD = 7919;
 const WINDOW_ENVIRONMENT_GAIN = 8;
@@ -81,7 +81,8 @@ export function createFacadeMaterial(): MeshStandardNodeMaterial {
 
   const normal = normalGeometry;
   const isWall = abs(normal.y).lessThan(0.5);
-  const along = normalize(vec2(normal.z.negate(), normal.x));
+  const horizontal = vec2(normal.z.negate(), normal.x);
+  const along = horizontal.div(max(length(horizontal), 1e-4));
   const u = dot(positionWorld.xz, along);
   const v = positionWorld.y;
 
