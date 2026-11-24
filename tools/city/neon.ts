@@ -1,7 +1,6 @@
 import { emptyMesh, pushWall } from './geometry.ts';
 import type { Color, MeshData } from './geometry.ts';
 import { cityPalette } from './palette.ts';
-import { signedArea } from './projection.ts';
 import type { Building, Road, Vec2 } from './types.ts';
 
 const NEON_STREET = 'Ocean Drive';
@@ -37,7 +36,7 @@ function nearestOnStreet(p: Vec2, streets: Vec2[][]): { point: Vec2; distance: n
 function stripFor(building: Building, streets: Vec2[][]): MeshData {
   const mesh = emptyMesh();
   const color = NEON_COLORS[building.id % NEON_COLORS.length]!;
-  const ring = signedArea(building.outer) > 0 ? building.outer : [...building.outer].reverse();
+  const ring = building.outer;
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!;
     const b = ring[(i + 1) % ring.length]!;
