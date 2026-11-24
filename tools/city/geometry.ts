@@ -11,6 +11,7 @@ export interface MeshData {
 }
 
 const MITER_LIMIT = 2;
+const PARAPET_THICKNESS = 0.2;
 
 export function emptyMesh(): MeshData {
   return { positions: [], normals: [], colors: [], indices: [] };
@@ -79,13 +80,46 @@ export function flatPolygon(outer: Ring, holes: Ring[], y: number, color: Color)
   return mesh;
 }
 
-export function extrudeBuilding(b: Building, color: Color): MeshData {
+export interface BuildingGeometry {
+  mesh: MeshData;
+  wallU: number[];
+  wallLength: number[];
+}
+
+export function extrudeBuilding(b: Building, wallColor: Color, roofColor: Color, parapet: number): BuildingGeometry {
   const mesh = emptyMesh();
+  const wallU: number[] = [];
+  const wallLength: number[] = [];
+  const vertexCount = (): number => mesh.positions.length / 3;
+  const padPlain = (from: number): void => {
+    const added = vertexCount() - from;
+    wallU.push(...new Array<number>(added).fill(0));
+    wallLength.push(...new Array<number>(added).fill(0));
+  };
+  const top = b.height + parapet;
   for (const ring of [b.outer, ...b.holes]) {
-    for (let i = 0; i < ring.length; i++) pushWall(mesh, ring[i]!, ring[(i + 1) % ring.length]!, 0, b.height, color);
+    for (let i = 0; i < ring.length; i++) {
+      const from = ring[i]!;
+      const to = ring[(i + 1) % ring.length]!;
+      const length = Math.hypot(to.x - from.x, to.z - from.z);
+      if (length === 0) continue;
+      pushWall(mesh, from, to, 0, top, wallColor);
+      wallU.push(0, length, length, 0);
+      wallLength.push(length, length, length, length);
+      const inwardX = ((to.z - from.z) / length) * PARAPET_THICKNESS;
+      const inwardZ = (-(to.x - from.x) / length) * PARAPET_THICKNESS;
+      const innerFrom = { x: from.x + inwardX, z: from.z + inwardZ };
+      const innerTo = { x: to.x + inwardX, z: to.z + inwardZ };
+      const plainStart = vertexCount();
+      pushWall(mesh, innerTo, innerFrom, b.height, top, wallColor);
+      pushFlatQuad(mesh, from, to, innerTo, innerFrom, top, wallColor);
+      padPlain(plainStart);
+    }
   }
-  appendMesh(mesh, flatPolygon(b.outer, b.holes, b.height, color));
-  return mesh;
+  const roofStart = vertexCount();
+  appendMesh(mesh, flatPolygon(b.outer, b.holes, b.height, roofColor));
+  padPlain(roofStart);
+  return { mesh, wallU, wallLength };
 }
 
 function dedupe(points: Vec2[]): Vec2[] {

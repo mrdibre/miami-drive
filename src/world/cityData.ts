@@ -17,6 +17,7 @@ export interface MeshArrays {
 
 export interface BuildingMesh extends MeshArrays {
   facade: Float32Array;
+  facadeTop: Float32Array;
 }
 
 export interface CityTile {
@@ -44,7 +45,7 @@ interface RawMesh {
 }
 
 interface RawTile {
-  buildings: RawMesh & { facade: number[] };
+  buildings: RawMesh & { facade: number[]; facadeTop: number[] };
   roads: RawMesh;
   sidewalks: RawMesh;
   ground: RawMesh;
@@ -95,7 +96,11 @@ function toMeshArrays(mesh: RawMesh): MeshArrays {
 
 function toTile(raw: RawTile): CityTile {
   return {
-    buildings: { ...toMeshArrays(raw.buildings), facade: Float32Array.from(raw.buildings.facade) },
+    buildings: {
+      ...toMeshArrays(raw.buildings),
+      facade: Float32Array.from(raw.buildings.facade),
+      facadeTop: Float32Array.from(raw.buildings.facadeTop),
+    },
     roads: toMeshArrays(raw.roads),
     sidewalks: toMeshArrays(raw.sidewalks),
     ground: toMeshArrays(raw.ground),

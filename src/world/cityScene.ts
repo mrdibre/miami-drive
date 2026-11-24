@@ -58,7 +58,8 @@ function toGeometry(mesh: MeshArrays): BufferGeometry {
 
 function toBuildingGeometry(mesh: BuildingMesh): BufferGeometry {
   const geometry = toGeometry(mesh);
-  geometry.setAttribute('facade', new BufferAttribute(mesh.facade, 2));
+  geometry.setAttribute('facade', new BufferAttribute(mesh.facade, 4));
+  geometry.setAttribute('facadeTop', new BufferAttribute(mesh.facadeTop, 1));
   return geometry;
 }
 

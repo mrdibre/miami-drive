@@ -19,4 +19,6 @@ export const cityPalette = {
   land: rgb('#cfc6b6'),
   glassTower: rgb('#8fa3b3'),
   residential: rgb('#e7dcc8'),
+  roofLight: rgb('#d9d2c5'),
+  roofDark: rgb('#6b6a66'),
 };

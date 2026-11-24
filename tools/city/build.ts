@@ -34,6 +34,7 @@ const AREA_Y: Record<'beach' | 'park', number> = { beach: 0.01, park: 0.02 };
 const ROAD_POINT_SPACING = 10;
 const ROAD_POINT_FOOTPRINT_CLEARANCE = 3;
 const STYLE_CODES: Record<BuildingStyle, number> = { deco: 0, residential: 1, tower: 2 };
+const PARAPET_HEIGHT: Record<BuildingStyle, number> = { deco: 0.9, residential: 0.6, tower: 1.2 };
 const SPAWN_STREET = 'Ocean Drive';
 const DECO_COLORS: Color[] = [cityPalette.blush, cityPalette.mint, cityPalette.cream];
 const STYLE_COLORS: Record<Exclude<BuildingStyle, 'deco'>, Color> = {
@@ -44,6 +45,7 @@ const STYLE_COLORS: Record<Exclude<BuildingStyle, 'deco'>, Color> = {
 interface Tile {
   buildings: MeshData;
   facade: number[];
+  facadeTop: number[];
   neon: MeshData;
   roads: MeshData;
   sidewalks: MeshData;
@@ -76,7 +78,7 @@ function withinOneTile(ring: Ring): boolean {
 function tileAt(key: string): Tile {
   let tile = tiles.get(key);
   if (!tile) {
-    tile = { buildings: emptyMesh(), facade: [], neon: emptyMesh(), roads: emptyMesh(), sidewalks: emptyMesh(), ground: emptyMesh(), skirt: emptyMesh(), lamps: [], palms: [] };
+    tile = { buildings: emptyMesh(), facade: [], facadeTop: [], neon: emptyMesh(), roads: emptyMesh(), sidewalks: emptyMesh(), ground: emptyMesh(), skirt: emptyMesh(), lamps: [], palms: [] };
     tiles.set(key, tile);
   }
   return tile;
@@ -218,6 +220,10 @@ function addSkirts(rings: Ring[], mask: LandMask, bounds: Rect): number {
   return walls;
 }
 
+function roofColor(building: Building): Color {
+  return building.style === 'tower' ? cityPalette.roofDark : cityPalette.roofLight;
+}
+
 function buildingColor(building: Building): Color {
   return building.style === 'deco' ? DECO_COLORS[building.id % DECO_COLORS.length]! : STYLE_COLORS[building.style];
 }
@@ -267,10 +273,13 @@ function main(): void {
   for (const building of buildings) {
     styleCounts[building.style]++;
     const tile = tileAt(tileKey(centroid(building.outer)));
-    const mesh = extrudeBuilding(building, buildingColor(building));
+    const { mesh, wallU, wallLength } = extrudeBuilding(building, buildingColor(building), roofColor(building), PARAPET_HEIGHT[building.style]);
     appendMesh(tile.buildings, mesh);
     const seed = round(((building.id * 2654435761) >>> 0) / 2 ** 32, 4);
-    for (let v = 0; v < mesh.positions.length / 3; v++) tile.facade.push(seed, STYLE_CODES[building.style]);
+    for (let v = 0; v < mesh.positions.length / 3; v++) {
+      tile.facade.push(seed, STYLE_CODES[building.style], round(wallU[v]!, 2), round(wallLength[v]!, 2));
+      tile.facadeTop.push(building.height);
+    }
   }
 
   const water = features.areas.filter((a) => a.kind === 'water');
@@ -371,7 +380,7 @@ function main(): void {
     appendMesh(visibleGround, groundMesh!);
     appendMesh(visibleGround, skirtMesh!);
     write(`${OUTPUT}/tiles/${key}.json`, {
-      buildings: { ...buildingMesh, facade: tile.facade },
+      buildings: { ...buildingMesh, facade: tile.facade, facadeTop: tile.facadeTop },
       neon: neonMesh,
       roads: roadMesh,
       sidewalks: sidewalkMesh,
