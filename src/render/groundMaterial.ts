@@ -1,5 +1,5 @@
 import { MeshStandardNodeMaterial, type DataTexture } from 'three/webgpu';
-import { color, float, mix, mx_noise_float, positionWorld, smoothstep, texture, vec2, vertexColor } from 'three/tsl';
+import { color, float, min, mix, mx_noise_float, positionWorld, smoothstep, texture, vec2, vertexColor } from 'three/tsl';
 import { palette } from '../theme/palette';
 import type { CityManifest } from '../world/cityData';
 import { POOL_TEXEL_METERS, poolTextureSize } from '../world/streetLights';
@@ -13,6 +13,7 @@ const WET_NIGHT_ROUGHNESS = 0.35;
 const WET_SAND_WIDTH = 10;
 const WET_SAND_DARKEN = 0.35;
 const WET_SAND_ROUGHNESS = 0.35;
+const WET_SAND_EDGE_FADE = 30;
 const GRAIN_SCALE = 2;
 const GRAIN_STRENGTH = 0.04;
 
@@ -23,7 +24,11 @@ export function createGroundMaterial(
   options: { wet: boolean; grain: boolean },
 ): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial();
-  const wetSand = smoothstep(-WET_SAND_WIDTH, 0, shoreDistance(shore.texture, shore.area));
+  const edgeDistance = min(
+    min(positionWorld.x.sub(bounds.minX), float(bounds.maxX).sub(positionWorld.x)),
+    min(positionWorld.z.sub(bounds.minZ), float(bounds.maxZ).sub(positionWorld.z)),
+  );
+  const wetSand = smoothstep(-WET_SAND_WIDTH, 0, shoreDistance(shore.texture, shore.area)).mul(smoothstep(0, WET_SAND_EDGE_FADE, edgeDistance));
   let albedo = vertexColor().rgb.mul(float(1).sub(wetSand.mul(WET_SAND_DARKEN)));
   if (options.grain) albedo = albedo.mul(mx_noise_float(positionWorld.xz.mul(GRAIN_SCALE)).mul(GRAIN_STRENGTH).add(1));
   material.colorNode = albedo;

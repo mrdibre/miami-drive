@@ -48,7 +48,8 @@ export function bakeShoreField(mask: LandMask, area: Rect, texelMeters: number):
   const toWater = distanceToSet(water, width, height);
   const data = new Uint8Array(width * height);
   for (let i = 0; i < data.length; i++) {
-    const meters = (toLand[i]! - toWater[i]!) * texelMeters;
+    const sign = water[i] ? 1 : -1;
+    const meters = (toLand[i]! - toWater[i]! - sign * 0.5) * texelMeters;
     data[i] = Math.min(255, Math.max(0, Math.round(128 + meters / 2)));
   }
   return { data, width, height };

@@ -176,6 +176,12 @@ export function createSky(renderer: WebGPURenderer, scene: Scene, camera: Perspe
       }
       light.target.position.copy(camera.position);
       light.position.copy(camera.position).addScaledVector(lightDirection, LIGHT_DISTANCE);
+      // Shadow nodes cache per camera, so the water reflector's virtual camera would re-render every cascade; one manual update per frame avoids that.
+      for (const cascade of shadowNode.lights) {
+        if (!cascade.shadow) continue;
+        cascade.shadow.autoUpdate = false;
+        cascade.shadow.needsUpdate = true;
+      }
 
       ambient.color.set(state.skyColor);
       ambient.groundColor.set(state.groundColor);
