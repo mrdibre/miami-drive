@@ -19,6 +19,7 @@ interface DebugPanelDeps {
   scene: Scene;
   sky: Sky;
   post: PostProcessing;
+  water: { setReflections(enabled: boolean): void } | null;
 }
 
 type Tree = Record<string, unknown>;
@@ -112,7 +113,7 @@ function createColliderWireframe(scene: Scene, world: RAPIER.World) {
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
-export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post }: DebugPanelDeps): {
+export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post, water }: DebugPanelDeps): {
   update(frameMs: number): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
@@ -160,13 +161,16 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   renderFolder.add(stats, 'fps').name('FPS').disable().listen();
   renderFolder.add(stats, 'frameMs').name('Frame time').disable().listen();
   renderFolder.add(stats, 'drawCalls').name('Draw calls').disable().listen();
-  const options = { colliders: false, shadows: true, shadowMapSize: 2048, bloom: true };
+  const options = { colliders: false, shadows: true, shadowMapSize: 2048, bloom: true, waterReflections: true };
   renderFolder.add(options, 'shadows').name('Shadows').onChange((on: boolean) => sky.setShadows(on));
   renderFolder.add(options, 'bloom').name('Bloom').onChange((on: boolean) => post.setBloom(on));
   renderFolder
     .add(options, 'shadowMapSize', SHADOW_MAP_SIZES)
     .name('Shadow map')
     .onChange((size: (typeof SHADOW_MAP_SIZES)[number]) => sky.setShadowMapSize(size));
+  if (water) {
+    renderFolder.add(options, 'waterReflections').name('Water reflections').onChange((on: boolean) => water.setReflections(on));
+  }
   const wireframe = createColliderWireframe(scene, world);
   renderFolder.add(options, 'colliders').name('Collider wireframe').onChange((on: boolean) => {
     if (!on) wireframe.remove();

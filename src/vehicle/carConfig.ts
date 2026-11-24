@@ -77,6 +77,14 @@ export interface CarConfig {
     escGain: number;
     escMaxTorque: number;
   };
+  water: {
+    buoyancyRatio: number;
+    floatSeconds: number;
+    sinkSeconds: number;
+    floodedBuoyancy: number;
+    linearDrag: number;
+    angularDrag: number;
+  };
 }
 
 const mass = 1400;
@@ -172,6 +180,14 @@ export const defaultCarConfig: CarConfig = {
     escThreshold: 0.15,
     escGain: 4000,
     escMaxTorque: 1500,
+  },
+  water: {
+    buoyancyRatio: 2,
+    floatSeconds: 3,
+    sinkSeconds: 8,
+    floodedBuoyancy: 0.25,
+    linearDrag: 8000,
+    angularDrag: 4000,
   },
 };
 

@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { DriverInput } from '../core/input';
 import { absBrakeTorque, stabilityBrake, tractionControlFactor } from './assists';
+import { createBuoyancy } from './buoyancy';
 import { wheelGeometry, type CarConfig, type WheelGeometry, type WheelId } from './carConfig';
 import {
   autoShift,
@@ -14,6 +15,7 @@ import {
 import { maxSteerAngle, smoothSteer } from './steering';
 import { antiRollForces, integrateWheelSpin, springForce } from './suspension';
 import { slipAngle, slipRatio, tireForces } from './tire';
+import { add, cross, dot, normalize, rotate, scale, type Vec3 } from './vec3';
 
 interface WheelState {
   compression: number;
@@ -41,12 +43,6 @@ export interface Vehicle {
   yawRate(): number;
 }
 
-interface Vec3 {
-  x: number;
-  y: number;
-  z: number;
-}
-
 const GRAVITY = 9.81;
 const HOLD_SPEED = 0.5;
 const HOLD_DAMPING = 0.5;
@@ -57,22 +53,6 @@ const RESET_FALLBACK_HEIGHT = 1;
 const ROLLING_FADE_SPEED = 0.3;
 // The tire's slip stiffness makes explicit wheel-spin integration diverge at the 60 Hz physics rate, so each step is split.
 const WHEEL_SUBSTEPS = 50;
-
-const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
-const scale = (a: Vec3, s: number): Vec3 => ({ x: a.x * s, y: a.y * s, z: a.z * s });
-const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
-const cross = (a: Vec3, b: Vec3): Vec3 => ({
-  x: a.y * b.z - a.z * b.y,
-  y: a.z * b.x - a.x * b.z,
-  z: a.x * b.y - a.y * b.x,
-});
-const normalize = (a: Vec3): Vec3 => scale(a, 1 / (Math.hypot(a.x, a.y, a.z) || 1));
-
-function rotate(q: RAPIER.Rotation, v: Vec3): Vec3 {
-  const u = { x: q.x, y: q.y, z: q.z };
-  const t = scale(cross(u, v), 2);
-  return add(add(v, scale(t, q.w)), cross(u, t));
-}
 
 const isFrontAxle = (g: WheelGeometry) => g.z < 0;
 
@@ -102,6 +82,7 @@ export function createVehicle(
   world: RAPIER.World,
   cfg: CarConfig,
   spawn: { position: { x: number; y: number; z: number }; yaw: number },
+  waterLevel: number | null = null,
 ): Vehicle {
   const { halfExtents } = cfg.chassis;
   const body = world.createRigidBody(
@@ -122,6 +103,7 @@ export function createVehicle(
     );
   }
   applyMassProperties();
+  const buoyancy = waterLevel === null ? null : createBuoyancy(body, cfg, waterLevel);
 
   const wheels: WheelState[] = wheelGeometry(cfg.wheels).map(() => ({
     compression: 0,
@@ -304,6 +286,7 @@ export function createVehicle(
       wheel.spinAngle = (wheel.spinAngle + wheel.omega * dt) % (2 * Math.PI);
     });
     body.addForce(aeroDrag(), true);
+    buoyancy?.step(dt);
 
     drivetrain.gear = autoShift(drivetrain, cfg.gearbox);
   }
@@ -351,6 +334,7 @@ export function createVehicle(
     velocityBeforeStep = { x: 0, y: 0, z: 0 };
     drivetrain.gear = 1;
     smoothedSteer = 0;
+    buoyancy?.reset();
     for (const wheel of wheels) {
       wheel.omega = 0;
       wheel.compression = 0;

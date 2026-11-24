@@ -1,14 +1,16 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { clipPolygonToRect, clipPolylineToRect } from './clip.ts';
 import { buildLandPolygons } from './coastline.ts';
-import { appendMesh, curbedStrip, emptyMesh, extrudeBuilding, flatPolygon, ribbon } from './geometry.ts';
+import { appendMesh, curbedStrip, emptyMesh, extrudeBuilding, flatPolygon, pushWall, ribbon } from './geometry.ts';
 import type { Color, MeshData } from './geometry.ts';
 import { createLandMask } from './landMask.ts';
+import type { LandMask } from './landMask.ts';
 import { neonStrips } from './neon.ts';
 import { extractFeatures } from './osm.ts';
 import { cityPalette } from './palette.ts';
 import { createFootprintIndex, createRoadClearance, placeLamps, placePalms } from './placements.ts';
 import { polylineLength, samplePolyline, slicePolyline } from './polyline.ts';
+import { bakeShoreField } from './shoreField.ts';
 import { centroid, pointInRing, signedArea } from './projection.ts';
 import type { Area, Building, BuildingStyle, Rect, Ring, Road, RoadKind, Vec2 } from './types.ts';
 
@@ -23,6 +25,11 @@ const JUNCTION_CLEARANCE = 2.5;
 const MIN_SIDEWALK_LENGTH = 1;
 const MIN_ROAD_LENGTH = 1;
 const LAND_Y = 0;
+const SKIRT_DEPTH = 1.5;
+const SKIRT_PROBE = 1;
+const BOUNDS_EPSILON = 0.01;
+const SHORE_TEXEL = 4;
+const SHORE_MARGIN = 600;
 const AREA_Y: Record<'beach' | 'park', number> = { beach: 0.01, park: 0.02 };
 const ROAD_POINT_SPACING = 10;
 const ROAD_POINT_FOOTPRINT_CLEARANCE = 3;
@@ -41,6 +48,7 @@ interface Tile {
   roads: MeshData;
   sidewalks: MeshData;
   ground: MeshData;
+  skirt: MeshData;
   lamps: Vec2[];
   palms: Vec2[];
 }
@@ -68,7 +76,7 @@ function withinOneTile(ring: Ring): boolean {
 function tileAt(key: string): Tile {
   let tile = tiles.get(key);
   if (!tile) {
-    tile = { buildings: emptyMesh(), facade: [], neon: emptyMesh(), roads: emptyMesh(), sidewalks: emptyMesh(), ground: emptyMesh(), lamps: [], palms: [] };
+    tile = { buildings: emptyMesh(), facade: [], neon: emptyMesh(), roads: emptyMesh(), sidewalks: emptyMesh(), ground: emptyMesh(), skirt: emptyMesh(), lamps: [], palms: [] };
     tiles.set(key, tile);
   }
   return tile;
@@ -180,6 +188,36 @@ function addGround(outer: Ring, holes: Ring[], y: number, color: Color): number 
   return straddling;
 }
 
+function onBoundsEdge(a: Vec2, b: Vec2, bounds: Rect): boolean {
+  const near = (u: number, v: number): boolean => Math.abs(u - v) < BOUNDS_EPSILON;
+  return (
+    (near(a.x, bounds.minX) && near(b.x, bounds.minX)) ||
+    (near(a.x, bounds.maxX) && near(b.x, bounds.maxX)) ||
+    (near(a.z, bounds.minZ) && near(b.z, bounds.minZ)) ||
+    (near(a.z, bounds.maxZ) && near(b.z, bounds.maxZ))
+  );
+}
+
+function addSkirts(rings: Ring[], mask: LandMask, bounds: Rect): number {
+  let walls = 0;
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!;
+      const b = ring[(i + 1) % ring.length]!;
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      if (length === 0 || onBoundsEdge(a, b, bounds)) continue;
+      const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+      const probe = { x: (-(b.z - a.z) / length) * SKIRT_PROBE, z: ((b.x - a.x) / length) * SKIRT_PROBE };
+      const leftIsWater = !mask.contains({ x: mid.x + probe.x, z: mid.z + probe.z });
+      const rightIsWater = !mask.contains({ x: mid.x - probe.x, z: mid.z - probe.z });
+      if (leftIsWater === rightIsWater) continue;
+      pushWall(tileAt(tileKey(mid)).skirt, leftIsWater ? a : b, leftIsWater ? b : a, -SKIRT_DEPTH, 0, cityPalette.sand);
+      walls++;
+    }
+  }
+  return walls;
+}
+
 function buildingColor(building: Building): Color {
   return building.style === 'deco' ? DECO_COLORS[building.id % DECO_COLORS.length]! : STYLE_COLORS[building.style];
 }
@@ -237,7 +275,8 @@ function main(): void {
 
   const water = features.areas.filter((a) => a.kind === 'water');
   const landHoles = land.map((ring) => water.filter((area) => ringInsideRing(area.outer, ring)).map((area) => area.outer));
-  const mask = createLandMask(land, landHoles.flat().filter(withinOneTile));
+  const maskHoles = landHoles.flat().filter(withinOneTile);
+  const mask = createLandMask(land, maskHoles);
   const roads = features.roads.flatMap((road) =>
     clipPolylineToRect(road.points, features.bounds)
       .flatMap((points) => (road.drivable ? mask.splitOverLand(points) : [points]))
@@ -284,6 +323,8 @@ function main(): void {
   if (straddlingWater > 0) console.warn(`Ignored ${straddlingWater} water-in-land hole(s) that cross a tile boundary`);
   if (straddlingAreaHoles > 0) console.warn(`Ignored ${straddlingAreaHoles} park/beach hole(s) that cross a tile boundary`);
 
+  const skirtWalls = addSkirts([...land, ...maskHoles], mask, features.bounds);
+
   const footprints = createFootprintIndex(buildings);
   const clearance = createRoadClearance(roads);
   const { lamps, procedural } = placeLamps(roads, features.lamps, footprints, clearance);
@@ -325,18 +366,30 @@ function main(): void {
   const toPairs = (points: Vec2[]): [number, number][] => points.map((p) => [round(p.x, 2), round(p.z, 2)]);
   for (const key of keys) {
     const tile = tiles.get(key)!;
-    const [buildingMesh, roadMesh, sidewalkMesh, groundMesh, neonMesh] = [tile.buildings, tile.roads, tile.sidewalks, tile.ground, tile.neon].map(roundedMesh);
+    const [buildingMesh, roadMesh, sidewalkMesh, groundMesh, neonMesh, skirtMesh] = [tile.buildings, tile.roads, tile.sidewalks, tile.ground, tile.neon, tile.skirt].map(roundedMesh);
+    const visibleGround = emptyMesh();
+    appendMesh(visibleGround, groundMesh!);
+    appendMesh(visibleGround, skirtMesh!);
     write(`${OUTPUT}/tiles/${key}.json`, {
       buildings: { ...buildingMesh, facade: tile.facade },
       neon: neonMesh,
       roads: roadMesh,
       sidewalks: sidewalkMesh,
-      ground: groundMesh,
+      ground: visibleGround,
       collider: collider([buildingMesh!, sidewalkMesh!, groundMesh!]),
       lamps: toPairs(tile.lamps),
       palms: toPairs(tile.palms),
     });
   }
+  const shoreArea = {
+    minX: features.bounds.minX - SHORE_MARGIN,
+    maxX: features.bounds.maxX + SHORE_MARGIN,
+    minZ: features.bounds.minZ - SHORE_MARGIN,
+    maxZ: features.bounds.maxZ + SHORE_MARGIN,
+  };
+  const shore = bakeShoreField(mask, shoreArea, SHORE_TEXEL);
+  writeFileSync(`${OUTPUT}/shore.bin`, shore.data);
+  bytes += shore.data.byteLength;
   write(`${OUTPUT}/manifest.json`, {
     bounds: {
       minX: round(features.bounds.minX, 2),
@@ -348,6 +401,7 @@ function main(): void {
     spawn,
     roadNames,
     roadPoints,
+    shore: { minX: shoreArea.minX, minZ: shoreArea.minZ, width: shore.width, height: shore.height, texelMeters: SHORE_TEXEL },
     attribution: '© OpenStreetMap contributors',
   });
 
@@ -360,6 +414,7 @@ function main(): void {
   console.log(`road points: ${roadPoints.length}`);
   console.log(`lamps: ${lamps.length} (${lamps.length - procedural} OSM + ${procedural} procedural)`);
   console.log(`palms: ${palms.length}`);
+  console.log(`shore field: ${shore.width}×${shore.height}, ${skirtWalls} skirt walls`);
   console.log(`land fraction: ${landFraction.toFixed(3)}`);
   console.log(`spawn: (${spawn.x}, ${spawn.z}) yaw ${spawn.yaw} on ${SPAWN_STREET}`);
   console.log(`output: ${(bytes / 1024 / 1024).toFixed(1)} MB`);

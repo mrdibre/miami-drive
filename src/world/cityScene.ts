@@ -10,18 +10,19 @@ import {
   Mesh,
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
-  PlaneGeometry,
   type Material,
 } from 'three/webgpu';
 import { color, vertexColor } from 'three/tsl';
 import { createFacadeMaterial } from '../render/facadeMaterial';
 import { createGroundMaterial } from '../render/groundMaterial';
+import { createShoreTexture } from '../render/shoreField';
+import { createWater } from '../render/waterMaterial';
 import { nightFactor } from '../render/timeUniforms';
 import { palette } from '../theme/palette';
 import type { BuildingMesh, CityData, MeshArrays } from './cityData';
 import { createLampPoolTexture } from './streetLights';
 
-const OCEAN_Y = -0.3;
+export const WATER_LEVEL = -0.3;
 const OCEAN_MARGIN = 2000;
 export const LAMP_HEIGHT = 5;
 const PALM_TRUNK_HEIGHT = 7;
@@ -81,27 +82,23 @@ function createInstances(
   return mesh;
 }
 
-function createOcean(bounds: CityData['manifest']['bounds']): Mesh {
-  const size = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) + OCEAN_MARGIN * 2;
-  const ocean = new Mesh(
-    new PlaneGeometry(size, size).rotateX(-Math.PI / 2),
-    new MeshStandardNodeMaterial({ color: palette.ocean, roughness: 0.2 }),
-  );
-  ocean.position.set((bounds.minX + bounds.maxX) / 2, OCEAN_Y, (bounds.minZ + bounds.maxZ) / 2);
-  return ocean;
+export interface CityScene {
+  group: Group;
+  setReflections(enabled: boolean): void;
 }
 
-export function createCityScene(city: CityData): Group {
+export function createCityScene(city: CityData): CityScene {
   const group = new Group();
   const tiles = [...city.tiles.values()];
   const lamps = tiles.map((tile) => tile.lamps);
   const palms = tiles.map((tile) => tile.palms);
   const { bounds } = city.manifest;
   const pool = createLampPoolTexture(bounds, lamps);
-  const dry = createGroundMaterial(pool, bounds, { wet: false });
+  const shore = { texture: createShoreTexture(city.shore), area: city.shore };
+  const dry = createGroundMaterial(pool, bounds, shore, { wet: false, grain: true });
   const groundLayers = [
     ['ground', dry],
-    ['roads', createGroundMaterial(pool, bounds, { wet: true })],
+    ['roads', createGroundMaterial(pool, bounds, shore, { wet: true, grain: false })],
     ['sidewalks', dry],
   ] as const;
   const facade = createFacadeMaterial();
@@ -133,6 +130,9 @@ export function createCityScene(city: CityData): Group {
     group.add(mesh);
   }
 
-  group.add(createOcean(bounds));
-  return group;
+  const size = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) + OCEAN_MARGIN * 2;
+  const water = createWater(shore.texture, shore.area, size);
+  water.mesh.position.set((bounds.minX + bounds.maxX) / 2, WATER_LEVEL, (bounds.minZ + bounds.maxZ) / 2);
+  group.add(water.mesh);
+  return { group, setReflections: water.setReflections };
 }

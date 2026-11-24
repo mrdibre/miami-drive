@@ -51,6 +51,7 @@ function chaseTarget(car: CarPose, orbitYaw: number, turnLook: number): { positi
 export function createChaseCamera(
   camera: PerspectiveCamera,
   dom: HTMLElement,
+  minHeight: number | null,
 ): { update(car: CarPose, dt: number): void; snap(): void } {
   let orbitYaw = 0;
   let turnLook = 0;
@@ -104,6 +105,7 @@ export function createChaseCamera(
       camera.position.lerp(target.position, factor);
       smoothedLookAt.lerp(target.lookAt, factor);
     }
+    if (minHeight !== null) camera.position.y = Math.max(camera.position.y, minHeight);
     camera.lookAt(smoothedLookAt);
   }
 

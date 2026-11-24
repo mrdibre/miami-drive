@@ -14,6 +14,8 @@ export const palette = {
   glassTower: '#8fa3b3',
   residential: '#e7dcc8',
   ocean: '#1f6f78',
+  oceanShallow: '#3fb8b0',
+  oceanDeep: '#12485a',
   moonlight: '#8fa3d9',
   lampLight: '#ffc98a',
   windowWarm: '#ffd29a',
