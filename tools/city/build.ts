@@ -5,7 +5,8 @@ import { appendMesh, curbedStrip, emptyMesh, extrudeBuilding, flatPolygon, ribbo
 import type { Color, MeshData } from './geometry.ts';
 import { extractFeatures } from './osm.ts';
 import { cityPalette } from './palette.ts';
-import { createFootprintIndex, placeLamps, placePalms, polylineLength, samplePolyline, slicePolyline } from './placements.ts';
+import { createFootprintIndex, createRoadClearance, placeLamps, placePalms } from './placements.ts';
+import { polylineLength, samplePolyline, slicePolyline } from './polyline.ts';
 import { centroid, pointInRing, signedArea } from './projection.ts';
 import type { Area, Building, BuildingStyle, Rect, Ring, Road, RoadKind, Vec2 } from './types.ts';
 
@@ -123,10 +124,6 @@ function boundsOf(ring: Ring): Rect {
   return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
 }
 
-function inRect(p: Vec2, rect: Rect): boolean {
-  return p.x >= rect.minX && p.x <= rect.maxX && p.z >= rect.minZ && p.z <= rect.maxZ;
-}
-
 function segmentsCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
   const side = (p: Vec2, q: Vec2, r: Vec2): number => Math.sign((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x));
   return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
@@ -162,8 +159,7 @@ function addGround(outer: Ring, holes: Ring[], y: number, color: Color): number 
       const clipped = clipPolygonToRect(outer, rect);
       if (!clipped) continue;
       const key = `${i}_${j}`;
-      const inside = (tileHoles.get(key) ?? []).filter((hole) => hole.every((p) => inRect(p, rect)));
-      appendMesh(tileAt(key).ground, flatPolygon(clipped, inside, y, color));
+      appendMesh(tileAt(key).ground, flatPolygon(clipped, tileHoles.get(key) ?? [], y, color));
     }
   }
   return straddling;
@@ -240,21 +236,24 @@ function main(): void {
   }
 
   const water = features.areas.filter((a) => a.kind === 'water');
-  let straddlingHoles = 0;
+  let straddlingWater = 0;
+  let straddlingAreaHoles = 0;
   for (const ring of land) {
     const holes = water.filter((area) => ringInsideRing(area.outer, ring)).map((area) => area.outer);
-    straddlingHoles += addGround(ring, holes, LAND_Y, cityPalette.land);
+    straddlingWater += addGround(ring, holes, LAND_Y, cityPalette.land);
   }
   const groundAreas = features.areas.filter((a): a is Area & { kind: 'beach' | 'park' } => a.kind !== 'water');
   for (const area of groundAreas) {
-    straddlingHoles += addGround(area.outer, area.holes, AREA_Y, area.kind === 'beach' ? cityPalette.sand : cityPalette.grass);
+    straddlingAreaHoles += addGround(area.outer, area.holes, AREA_Y, area.kind === 'beach' ? cityPalette.sand : cityPalette.grass);
   }
-  if (straddlingHoles > 0) console.warn(`Ignored ${straddlingHoles} ground hole(s) that cross a tile boundary`);
+  if (straddlingWater > 0) console.warn(`Ignored ${straddlingWater} water-in-land hole(s) that cross a tile boundary`);
+  if (straddlingAreaHoles > 0) console.warn(`Ignored ${straddlingAreaHoles} park/beach hole(s) that cross a tile boundary`);
 
   const footprints = createFootprintIndex(buildings);
-  const { lamps, procedural } = placeLamps(features.roads, features.lamps, footprints);
+  const clearance = createRoadClearance(features.roads);
+  const { lamps, procedural } = placeLamps(features.roads, features.lamps, footprints, clearance);
   for (const lamp of lamps) tileAt(tileKey(lamp)).lamps.push(lamp);
-  const palms = placePalms(features.roads, features.trees, footprints);
+  const palms = placePalms(features.roads, features.trees, footprints, clearance);
   for (const palm of palms) tileAt(tileKey(palm)).palms.push(palm);
 
   const roadNames: string[] = [];
@@ -303,7 +302,12 @@ function main(): void {
   write(`${OUTPUT}/manifest.json`, {
     version: 1,
     tileSize: TILE_SIZE,
-    bounds: features.bounds,
+    bounds: {
+      minX: round(features.bounds.minX, 2),
+      maxX: round(features.bounds.maxX, 2),
+      minZ: round(features.bounds.minZ, 2),
+      maxZ: round(features.bounds.maxZ, 2),
+    },
     tiles: keys.map((key) => {
       const [i, j] = key.split('_').map(Number);
       return { key, minX: i! * TILE_SIZE, minZ: j! * TILE_SIZE };
@@ -319,7 +323,7 @@ function main(): void {
   console.log(`tiles: ${keys.length}`);
   console.log(`buildings: deco ${styleCounts.deco} / residential ${styleCounts.residential} / tower ${styleCounts.tower} (${skipped.size} override(s))`);
   console.log(`road segments: ${roadRuns} (from ${features.roads.length} roads)`);
-  console.log(`lamps: ${lamps.length} (${features.lamps.length} OSM + ${procedural} procedural)`);
+  console.log(`lamps: ${lamps.length} (${lamps.length - procedural} OSM + ${procedural} procedural)`);
   console.log(`palms: ${palms.length}`);
   console.log(`land fraction: ${landFraction.toFixed(3)}`);
   console.log(`spawn: (${spawn.x}, ${spawn.z}) yaw ${spawn.yaw} on ${SPAWN_STREET}`);

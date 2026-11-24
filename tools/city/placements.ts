@@ -1,3 +1,4 @@
+import { samplePolyline } from './polyline.ts';
 import { pointInRing } from './projection.ts';
 import type { Building, Road, Vec2 } from './types.ts';
 
@@ -8,58 +9,11 @@ const PALM_SPACING = 12;
 const PALM_EDGE_OFFSET = 3;
 const PALM_STREET = 'Ocean Drive';
 const FOOTPRINT_CELL = 50;
-
-export interface PolylineSample {
-  point: Vec2;
-  direction: Vec2;
-}
-
-export function polylineLength(points: Vec2[]): number {
-  let length = 0;
-  for (let i = 0; i < points.length - 1; i++) length += Math.hypot(points[i + 1]!.x - points[i]!.x, points[i + 1]!.z - points[i]!.z);
-  return length;
-}
-
-export function samplePolyline(points: Vec2[], spacing: number, start: number): PolylineSample[] {
-  const samples: PolylineSample[] = [];
-  let next = start;
-  let travelled = 0;
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i]!;
-    const b = points[i + 1]!;
-    const length = Math.hypot(b.x - a.x, b.z - a.z);
-    if (length === 0) continue;
-    const direction = { x: (b.x - a.x) / length, z: (b.z - a.z) / length };
-    while (next <= travelled + length) {
-      const t = next - travelled;
-      samples.push({ point: { x: a.x + direction.x * t, z: a.z + direction.z * t }, direction });
-      next += spacing;
-    }
-    travelled += length;
-  }
-  return samples;
-}
-
-export function slicePolyline(points: Vec2[], from: number, to: number): Vec2[] {
-  const slice: Vec2[] = [];
-  let travelled = 0;
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i]!;
-    const b = points[i + 1]!;
-    const length = Math.hypot(b.x - a.x, b.z - a.z);
-    const end = travelled + length;
-    if (end >= from && travelled <= to && length > 0) {
-      const at = (s: number): Vec2 => {
-        const t = Math.min(1, Math.max(0, (s - travelled) / length));
-        return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
-      };
-      if (slice.length === 0) slice.push(at(from));
-      slice.push(at(Math.min(to, end)));
-    }
-    travelled = end;
-  }
-  return slice;
-}
+const ROAD_CELL = 25;
+const LAMP_RADIUS = 0.12;
+const PALM_RADIUS = 0.2;
+const ROAD_MARGIN = 0.3;
+const MAX_POST_RADIUS = Math.max(LAMP_RADIUS, PALM_RADIUS);
 
 function leftOf(direction: Vec2): Vec2 {
   return { x: direction.z, z: -direction.x };
@@ -92,7 +46,61 @@ export function createFootprintIndex(buildings: Building[]): FootprintIndex {
   };
 }
 
-export function placeLamps(roads: Road[], osmLamps: Vec2[], footprints: FootprintIndex): { lamps: Vec2[]; procedural: number } {
+export interface RoadClearance {
+  clear(p: Vec2, radius: number): boolean;
+}
+
+interface RoadSegment {
+  a: Vec2;
+  b: Vec2;
+  half: number;
+}
+
+function distanceToSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const lengthSquared = dx * dx + dz * dz;
+  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / lengthSquared));
+  return Math.hypot(a.x + t * dx - p.x, a.z + t * dz - p.z);
+}
+
+export function createRoadClearance(roads: Road[]): RoadClearance {
+  const cells = new Map<string, RoadSegment[]>();
+  const cellKey = (cx: number, cz: number): string => `${cx}_${cz}`;
+  for (const road of roads) {
+    if (!road.drivable) continue;
+    const half = road.width / 2;
+    const reach = half + MAX_POST_RADIUS + ROAD_MARGIN;
+    for (let i = 0; i < road.points.length - 1; i++) {
+      const segment = { a: road.points[i]!, b: road.points[i + 1]!, half };
+      const minCx = Math.floor((Math.min(segment.a.x, segment.b.x) - reach) / ROAD_CELL);
+      const maxCx = Math.floor((Math.max(segment.a.x, segment.b.x) + reach) / ROAD_CELL);
+      const minCz = Math.floor((Math.min(segment.a.z, segment.b.z) - reach) / ROAD_CELL);
+      const maxCz = Math.floor((Math.max(segment.a.z, segment.b.z) + reach) / ROAD_CELL);
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        for (let cz = minCz; cz <= maxCz; cz++) {
+          const key = cellKey(cx, cz);
+          const list = cells.get(key) ?? [];
+          list.push(segment);
+          cells.set(key, list);
+        }
+      }
+    }
+  }
+  return {
+    clear(p, radius) {
+      const candidates = cells.get(cellKey(Math.floor(p.x / ROAD_CELL), Math.floor(p.z / ROAD_CELL))) ?? [];
+      return candidates.every((s) => distanceToSegment(p, s.a, s.b) >= s.half + radius + ROAD_MARGIN);
+    },
+  };
+}
+
+export function placeLamps(
+  roads: Road[],
+  osmLamps: Vec2[],
+  footprints: FootprintIndex,
+  clearance: RoadClearance,
+): { lamps: Vec2[]; procedural: number } {
   const procedural: Vec2[] = [];
   const nearOsmLamp = (p: Vec2): boolean =>
     osmLamps.some((lamp) => Math.hypot(lamp.x - p.x, lamp.z - p.z) < LAMP_OSM_CLEARANCE);
@@ -106,10 +114,12 @@ export function placeLamps(roads: Road[], osmLamps: Vec2[], footprints: Footprin
       if (!nearOsmLamp(lamp) && !footprints.contains(lamp)) procedural.push(lamp);
     });
   }
-  return { lamps: [...osmLamps, ...procedural], procedural: procedural.length };
+  const offRoad = (lamp: Vec2): boolean => clearance.clear(lamp, LAMP_RADIUS);
+  const kept = procedural.filter(offRoad);
+  return { lamps: [...osmLamps.filter(offRoad), ...kept], procedural: kept.length };
 }
 
-export function placePalms(roads: Road[], trees: Vec2[], footprints: FootprintIndex): Vec2[] {
+export function placePalms(roads: Road[], trees: Vec2[], footprints: FootprintIndex, clearance: RoadClearance): Vec2[] {
   const palms = [...trees];
   for (const road of roads) {
     if (!road.drivable || road.name !== PALM_STREET) continue;
@@ -120,5 +130,5 @@ export function placePalms(roads: Road[], trees: Vec2[], footprints: FootprintIn
       palms.push({ x: sample.point.x + east.x * offset, z: sample.point.z + east.z * offset });
     }
   }
-  return palms.filter((palm) => !footprints.contains(palm));
+  return palms.filter((palm) => !footprints.contains(palm) && clearance.clear(palm, PALM_RADIUS));
 }
