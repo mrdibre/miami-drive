@@ -52,7 +52,6 @@ const FRESNEL_F0 = 0.02;
 const REFLECTION_DAY_STRENGTH = 0.2;
 const REFLECTION_NIGHT_STRENGTH = 0.6;
 const REFLECTION_DAY_CAP = 0.15;
-const REFLECTION_RESOLUTION = 0.5;
 const REFLECTION_DISTORTION = 0.03;
 const FOAM_WIDTH = 11;
 const FOAM_LAP_SPEED = 0.8;
@@ -96,7 +95,13 @@ function waveSlope(position: Node<'vec2'>, calm: Node<'float'>): Node<'vec2'> {
   return slope.mul(calm);
 }
 
-export function createWater(shore: DataTexture, area: Shore, size: number): { mesh: Mesh; setReflections(enabled: boolean): void } {
+export interface Water {
+  mesh: Mesh;
+  setReflections(enabled: boolean): void;
+  setReflectionScale(scale: number): void;
+}
+
+export function createWater(shore: DataTexture, area: Shore, size: number): Water {
   const distance = shoreDistance(shore, area).toVar();
 
   const slope = waveSlope(positionWorld.xz, smoothstep(0, CALM_DISTANCE, distance)).toVar();
@@ -131,7 +136,7 @@ export function createWater(shore: DataTexture, area: Shore, size: number): { me
     .mul(float(1).sub(nightFactor))
     .mul(float(1).sub(schlick))
     .mul(float(1).sub(foam));
-  const reflection = reflector({ resolutionScale: REFLECTION_RESOLUTION });
+  const reflection = reflector();
   reflection.uvNode = reflection.uvNode!.add(normal.xz.mul(REFLECTION_DISTORTION));
   const reflectedEmissive = scatter.add(reflection.rgb.mul(fresnel).mul(float(1).sub(foam)));
 
@@ -147,5 +152,11 @@ export function createWater(shore: DataTexture, area: Shore, size: number): { me
   mesh.rotation.x = -Math.PI / 2;
   mesh.add(reflection.target);
 
-  return { mesh, setReflections: applyReflections };
+  return {
+    mesh,
+    setReflections: applyReflections,
+    setReflectionScale: (scale) => {
+      reflection.reflector.resolutionScale = scale;
+    },
+  };
 }

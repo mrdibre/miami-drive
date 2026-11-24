@@ -31,6 +31,13 @@ Gamepad:
 
 ## Performance
 
+The Render folder's `Qualidade` select switches between three presets, Baixa, Média (the default) and
+Alta. Each sets the pixel-ratio cap, the shadow map size, bloom, and the water reflections with their
+resolution; the presets live in `src/render/quality.ts`. Baixa turns bloom and reflections off for weaker
+GPUs, and Alta raises everything for machines with headroom. It applies at once and is remembered in
+`localStorage` across reloads. The individual Shadows, Shadow map, Bloom and Water reflections toggles
+still work on top of the active preset.
+
 The debug panel's Render folder shows `GPU time`: the GPU span of one frame, measured with WebGPU
 timestamp queries from just before the frame's first GPU work (sky and environment bakes) to the end of
 post-processing. It reads `-` when the browser or adapter lacks the `timestamp-query` feature. Input and

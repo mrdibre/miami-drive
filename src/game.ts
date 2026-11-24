@@ -7,6 +7,7 @@ import { BENCH_HOUR, createBenchmark, showBenchmarkNeedsCity, type Benchmark, ty
 import { createDebugPanel } from './debug/debugPanel';
 import { createPhysicsWorld } from './physics/physicsWorld';
 import { createPostProcessing } from './render/postProcessing';
+import { applyQuality, loadQuality, QUALITY_PRESETS, saveQuality, type QualityLevel } from './render/quality';
 import { createRenderer } from './render/renderer';
 import { showFatalError } from './ui/fatalError';
 import { createAttribution } from './ui/attribution';
@@ -47,7 +48,8 @@ function closerHeading(roadYaw: number, heading: number): number {
 }
 
 export async function startGame(host: HTMLElement): Promise<void> {
-  const { renderer, scene, camera, gpuTimer } = await createRenderer(host);
+  let quality = loadQuality();
+  const { renderer, scene, camera, gpuTimer, setPixelRatioCap } = await createRenderer(host, QUALITY_PRESETS[quality].pixelRatioCap);
   const world = await createPhysicsWorld();
   const params = new URLSearchParams(location.search);
   let spawn = TRACK_SPAWN;
@@ -74,7 +76,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     roadIndex = createRoadIndex(city.manifest);
     createAttribution(document.body, city.manifest.attribution);
     if (params.has('bench')) {
-      bench = createBenchmark(city.manifest, () => `resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`);
+      bench = createBenchmark(city.manifest, () => `${QUALITY_PRESETS[quality].label} · resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`);
     }
     const { x, z, yaw } = bench?.start ?? city.manifest.spawn;
     spawn = { position: { x, y: 1, z }, yaw };
@@ -105,7 +107,27 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const post = createPostProcessing(renderer, scene, camera);
   // The renderer's animation loop would zero the counters before the debug panel reads them.
   renderer.info.autoReset = false;
-  const debugPanel = createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post, water: cityScene });
+  const setQuality = (level: QualityLevel) => {
+    quality = level;
+    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene });
+  };
+  setQuality(quality);
+  const debugPanel = createDebugPanel({
+    vehicle,
+    clock,
+    telemetry,
+    renderer,
+    world,
+    scene,
+    sky,
+    post,
+    water: cityScene,
+    quality,
+    setQuality: (level) => {
+      setQuality(level);
+      saveQuality(level);
+    },
+  });
   if (bench) {
     clock.setHour(BENCH_HOUR);
     clock.timeScale = 0;

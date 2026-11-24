@@ -8,6 +8,7 @@ import { defaultCarConfig, wheelGeometry } from '../vehicle/carConfig';
 import type { Telemetry } from '../vehicle/telemetry';
 import type { Vehicle } from '../vehicle/vehicle';
 import type { PostProcessing } from '../render/postProcessing';
+import { QUALITY_PRESETS, type QualityLevel } from '../render/quality';
 import type { Sky } from '../world/sky';
 
 interface DebugPanelDeps {
@@ -20,6 +21,8 @@ interface DebugPanelDeps {
   sky: Sky;
   post: PostProcessing;
   water: { setReflections(enabled: boolean): void } | null;
+  quality: QualityLevel;
+  setQuality(level: QualityLevel): void;
 }
 
 type Tree = Record<string, unknown>;
@@ -29,6 +32,9 @@ const MAX_FACTOR = 3;
 const FRAME_SMOOTHING = 0.05;
 const TOGGLE_CODE = 'Backquote';
 const SHADOW_MAP_SIZES = [1024, 2048, 4096] as const;
+const QUALITY_OPTIONS = Object.fromEntries(
+  Object.entries(QUALITY_PRESETS).map(([level, preset]) => [preset.label, level]),
+) as Record<string, QualityLevel>;
 
 // The collider and the wheel and body meshes are built once from these values; physics reads them per step, so a live edit would desync the two.
 const SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set([
@@ -116,7 +122,7 @@ const smooth = (current: number, sample: number) =>
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
-export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post, water }: DebugPanelDeps): {
+export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post, water, quality, setQuality }: DebugPanelDeps): {
   update(frameMs: number, gpuMs: number | null): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
@@ -165,7 +171,22 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   renderFolder.add(stats, 'frameMs').name('Frame time').disable().listen();
   renderFolder.add(stats, 'gpuMs').name('GPU time').disable().listen();
   renderFolder.add(stats, 'drawCalls').name('Draw calls').disable().listen();
-  const options = { colliders: false, shadows: true, shadowMapSize: 2048, bloom: true, waterReflections: true };
+  const options = { quality, colliders: false, shadows: true, shadowMapSize: 2048, bloom: true, waterReflections: true };
+  const syncPreset = (level: QualityLevel) => {
+    const preset = QUALITY_PRESETS[level];
+    options.shadowMapSize = preset.shadowMapSize;
+    options.bloom = preset.bloom;
+    options.waterReflections = preset.reflectionScale !== null;
+  };
+  syncPreset(quality);
+  renderFolder
+    .add(options, 'quality', QUALITY_OPTIONS)
+    .name('Qualidade')
+    .onChange((level: QualityLevel) => {
+      setQuality(level);
+      syncPreset(level);
+      for (const controller of renderFolder.controllers) controller.updateDisplay();
+    });
   renderFolder.add(options, 'shadows').name('Shadows').onChange((on: boolean) => sky.setShadows(on));
   renderFolder.add(options, 'bloom').name('Bloom').onChange((on: boolean) => post.setBloom(on));
   renderFolder
