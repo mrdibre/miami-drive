@@ -13,7 +13,6 @@ import {
 } from 'three/webgpu';
 import { palette } from '../theme/palette';
 import type { CityData, MeshArrays } from './cityData';
-import { createDaylight } from './daylight';
 
 const OCEAN_Y = -0.3;
 const OCEAN_MARGIN = 2000;
@@ -75,7 +74,10 @@ export function createCityScene(city: CityData): Group {
   for (const tile of city.tiles.values()) {
     for (const { key, material } of layers) {
       if (tile[key].indices.length === 0) continue;
-      group.add(new Mesh(toGeometry(tile[key]), material));
+      const mesh = new Mesh(toGeometry(tile[key]), material);
+      mesh.receiveShadow = true;
+      mesh.castShadow = key === 'buildings';
+      group.add(mesh);
     }
   }
 
@@ -88,8 +90,12 @@ export function createCityScene(city: CityData): Group {
     createInstances(new CylinderGeometry(0.15, 0.25, PALM_TRUNK_HEIGHT, 8), palette.land, palms, PALM_TRUNK_HEIGHT / 2),
     createInstances(new ConeGeometry(1.8, PALM_CROWN_HEIGHT, 8), palette.grass, palms, PALM_TRUNK_HEIGHT + PALM_CROWN_HEIGHT / 2),
   ];
-  for (const mesh of instanced) if (mesh) group.add(mesh);
+  for (const mesh of instanced) {
+    if (!mesh) continue;
+    mesh.castShadow = true;
+    group.add(mesh);
+  }
 
-  group.add(createOcean(city.manifest.bounds), createDaylight());
+  group.add(createOcean(city.manifest.bounds));
   return group;
 }

@@ -7,6 +7,7 @@ import { palette } from '../theme/palette';
 import { defaultCarConfig, wheelGeometry } from '../vehicle/carConfig';
 import type { Telemetry } from '../vehicle/telemetry';
 import type { Vehicle } from '../vehicle/vehicle';
+import type { Sky } from '../world/sky';
 
 interface DebugPanelDeps {
   vehicle: Vehicle;
@@ -15,6 +16,7 @@ interface DebugPanelDeps {
   renderer: WebGPURenderer;
   world: RAPIER.World;
   scene: Scene;
+  sky: Sky;
 }
 
 type Tree = Record<string, unknown>;
@@ -23,6 +25,7 @@ const MIN_FACTOR = 0.25;
 const MAX_FACTOR = 3;
 const FRAME_SMOOTHING = 0.05;
 const TOGGLE_CODE = 'Backquote';
+const SHADOW_MAP_SIZES = [1024, 2048, 4096] as const;
 
 // The collider and the wheel and body meshes are built once from these values; physics reads them per step, so a live edit would desync the two.
 const SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set([
@@ -107,7 +110,7 @@ function createColliderWireframe(scene: Scene, world: RAPIER.World) {
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
-export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene }: DebugPanelDeps): {
+export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky }: DebugPanelDeps): {
   update(frameMs: number): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
@@ -123,6 +126,9 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   };
   time.add(hourProxy, 'hour', 0, 24, 0.01).name('Hour').listen();
   time.add(clock, 'timeScale', 0, 100, 0.1).name('Time scale');
+  time.add(clock, 'dayOfYear', 1, 365, 1).name('Day of year').listen();
+  const sunReadout = { elevation: '' };
+  time.add(sunReadout, 'elevation').name('Sun elevation').disable().listen();
 
   const car = gui.addFolder('Car');
   const defaults = structuredClone(defaultCarConfig) as unknown as Tree;
@@ -152,7 +158,12 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   renderFolder.add(stats, 'fps').name('FPS').disable().listen();
   renderFolder.add(stats, 'frameMs').name('Frame time').disable().listen();
   renderFolder.add(stats, 'drawCalls').name('Draw calls').disable().listen();
-  const options = { colliders: false };
+  const options = { colliders: false, shadows: true, shadowMapSize: 2048 };
+  renderFolder.add(options, 'shadows').name('Shadows').onChange((on: boolean) => sky.setShadows(on));
+  renderFolder
+    .add(options, 'shadowMapSize', SHADOW_MAP_SIZES)
+    .name('Shadow map')
+    .onChange((size: (typeof SHADOW_MAP_SIZES)[number]) => sky.setShadowMapSize(size));
   const wireframe = createColliderWireframe(scene, world);
   renderFolder.add(options, 'colliders').name('Collider wireframe').onChange((on: boolean) => {
     if (!on) wireframe.remove();
@@ -174,6 +185,7 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
       stats.fps = smoothedFrameMs > 0 ? (1000 / smoothedFrameMs).toFixed(0) : '0';
       stats.frameMs = `${smoothedFrameMs.toFixed(1)} ms`;
       stats.drawCalls = String(renderer.info.render.drawCalls);
+      sunReadout.elevation = `${sky.sunElevationDeg.toFixed(1)}°`;
 
       const { zeroTo100s, brake100To0m, peakLateralG } = telemetry.readout();
       readout.zeroTo100 = formatOrDash(zeroTo100s, 2, 's');

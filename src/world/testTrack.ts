@@ -12,7 +12,6 @@ import {
 } from 'three/webgpu';
 import { abs, color, float, fract, fwidth, max, min, mix, positionWorld, smoothstep } from 'three/tsl';
 import { palette } from '../theme/palette';
-import { createDaylight } from './daylight';
 
 const HALF_EXTENT = 1000;
 const WALL_HALF_HEIGHT = 0.5;
@@ -103,6 +102,7 @@ function createSlalom(): InstancedMesh {
     matrix.makeTranslation(x, 0, -SLALOM_SPACING * i);
     cones.setMatrixAt(i, matrix);
   }
+  cones.castShadow = true;
   return cones;
 }
 
@@ -110,10 +110,8 @@ export function createTestTrackScene(): Group {
   const group = new Group();
 
   const ground = new Mesh(new PlaneGeometry(HALF_EXTENT * 2, HALF_EXTENT * 2).rotateX(-Math.PI / 2), createGridMaterial());
+  ground.receiveShadow = true;
   group.add(ground, createBrakingStraight(), createSkidPad(), createSlalom());
-
-  group.add(createDaylight());
-
   return group;
 }
 

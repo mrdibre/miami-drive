@@ -18,6 +18,7 @@ import { addCityColliders } from './world/cityColliders';
 import { loadCity, type CityData } from './world/cityData';
 import { createCityScene } from './world/cityScene';
 import { createRoadIndex, isOpenStreet, type RoadIndex } from './world/roadIndex';
+import { createSky } from './world/sky';
 import { addTestTrackColliders, createTestTrackScene } from './world/testTrack';
 
 const MAX_FRAME_SECONDS = 0.25;
@@ -82,7 +83,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const clock = createGameClock();
   const hud = createHud(document.body);
   const telemetry = createTelemetry();
-  const debugPanel = createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene });
+  const sky = createSky(renderer, scene, camera);
+  const debugPanel = createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky });
   let lastTime: number | null = null;
   let resetHeld = false;
   let place = roadIndex ? CITY_FALLBACK_PLACE : TRACK_PLACE;
@@ -111,6 +113,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     resetHeld = driverInput.reset;
 
     clock.advance(dt);
+    sky.update(clock);
     const { steps, alpha } = stepper.advance(dt);
     for (let i = 0; i < steps; i++) {
       captureSnapshot();
