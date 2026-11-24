@@ -36,6 +36,7 @@ export function keyboardToInput(pressed: ReadonlySet<string>): DriverInput {
 }
 
 function applyDeadzone(axis: number): number {
+  if (!Number.isFinite(axis)) return 0
   const magnitude = Math.abs(axis)
   if (magnitude <= STEER_DEADZONE) return 0
   return Math.sign(axis) * Math.min(1, (magnitude - STEER_DEADZONE) / (1 - STEER_DEADZONE))
