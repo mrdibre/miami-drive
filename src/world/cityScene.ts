@@ -86,6 +86,7 @@ function createInstances(
 export interface CityScene {
   group: Group;
   setReflections(enabled: boolean): void;
+  setReflectionScale(scale: number): void;
 }
 
 export function createCityScene(city: CityData): CityScene {
@@ -99,6 +100,7 @@ export function createCityScene(city: CityData): CityScene {
   const dry = createGroundMaterial(pool, bounds, shore, { wet: false, grain: true });
   const groundLayers = [
     ['ground', dry],
+    ['skirt', dry],
     ['roads', createGroundMaterial(pool, bounds, shore, { wet: true, grain: false })],
     ['sidewalks', dry],
   ] as const;
@@ -135,5 +137,5 @@ export function createCityScene(city: CityData): CityScene {
   const water = createWater(shore.texture, shore.area, size);
   water.mesh.position.set((bounds.minX + bounds.maxX) / 2, WATER_LEVEL, (bounds.minZ + bounds.maxZ) / 2);
   group.add(water.mesh);
-  return { group, setReflections: water.setReflections };
+  return { group, setReflections: water.setReflections, setReflectionScale: water.setReflectionScale };
 }

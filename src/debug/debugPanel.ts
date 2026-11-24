@@ -8,6 +8,7 @@ import { defaultCarConfig, wheelGeometry } from '../vehicle/carConfig';
 import type { Telemetry } from '../vehicle/telemetry';
 import type { Vehicle } from '../vehicle/vehicle';
 import type { PostProcessing } from '../render/postProcessing';
+import { QUALITY_PRESETS, type QualityLevel } from '../render/quality';
 import type { Sky } from '../world/sky';
 
 interface DebugPanelDeps {
@@ -20,6 +21,8 @@ interface DebugPanelDeps {
   sky: Sky;
   post: PostProcessing;
   water: { setReflections(enabled: boolean): void } | null;
+  quality: QualityLevel;
+  setQuality(level: QualityLevel): void;
 }
 
 type Tree = Record<string, unknown>;
@@ -29,6 +32,9 @@ const MAX_FACTOR = 3;
 const FRAME_SMOOTHING = 0.05;
 const TOGGLE_CODE = 'Backquote';
 const SHADOW_MAP_SIZES = [1024, 2048, 4096] as const;
+const QUALITY_OPTIONS = Object.fromEntries(
+  Object.entries(QUALITY_PRESETS).map(([level, preset]) => [preset.label, level]),
+) as Record<string, QualityLevel>;
 
 // The collider and the wheel and body meshes are built once from these values; physics reads them per step, so a live edit would desync the two.
 const SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set([
@@ -110,11 +116,14 @@ function createColliderWireframe(scene: Scene, world: RAPIER.World) {
   return { refresh, remove };
 }
 
+const smooth = (current: number, sample: number) =>
+  current === 0 ? sample : current + (sample - current) * FRAME_SMOOTHING;
+
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
-export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post, water }: DebugPanelDeps): {
-  update(frameMs: number): void;
+export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post, water, quality, setQuality }: DebugPanelDeps): {
+  update(frameMs: number, gpuMs: number | null): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
 
@@ -157,11 +166,27 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   telemetryFolder.add({ reset: () => telemetry.resetPeaks() }, 'reset').name('Reset');
 
   const renderFolder = gui.addFolder('Render');
-  const stats = { fps: '0', frameMs: '0.0 ms', drawCalls: '0' };
+  const stats = { fps: '0', frameMs: '0.0 ms', gpuMs: '-', drawCalls: '0' };
   renderFolder.add(stats, 'fps').name('FPS').disable().listen();
   renderFolder.add(stats, 'frameMs').name('Frame time').disable().listen();
+  renderFolder.add(stats, 'gpuMs').name('GPU time').disable().listen();
   renderFolder.add(stats, 'drawCalls').name('Draw calls').disable().listen();
-  const options = { colliders: false, shadows: true, shadowMapSize: 2048, bloom: true, waterReflections: true };
+  const options = { quality, colliders: false, shadows: true, shadowMapSize: 2048, bloom: true, waterReflections: true };
+  const syncPreset = (level: QualityLevel) => {
+    const preset = QUALITY_PRESETS[level];
+    options.shadowMapSize = preset.shadowMapSize;
+    options.bloom = preset.bloom;
+    options.waterReflections = preset.reflectionScale !== null;
+  };
+  syncPreset(quality);
+  renderFolder
+    .add(options, 'quality', QUALITY_OPTIONS)
+    .name('Qualidade')
+    .onChange((level: QualityLevel) => {
+      setQuality(level);
+      syncPreset(level);
+      for (const controller of renderFolder.controllers) controller.updateDisplay();
+    });
   renderFolder.add(options, 'shadows').name('Shadows').onChange((on: boolean) => sky.setShadows(on));
   renderFolder.add(options, 'bloom').name('Bloom').onChange((on: boolean) => post.setBloom(on));
   renderFolder
@@ -184,11 +209,14 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   });
 
   let smoothedFrameMs = 0;
+  let smoothedGpuMs = 0;
   const wheelIds = wheelGeometry(vehicle.cfg.wheels).map((g) => g.id);
 
   return {
-    update(frameMs) {
-      smoothedFrameMs = smoothedFrameMs === 0 ? frameMs : smoothedFrameMs + (frameMs - smoothedFrameMs) * FRAME_SMOOTHING;
+    update(frameMs, gpuMs) {
+      smoothedFrameMs = smooth(smoothedFrameMs, frameMs);
+      if (gpuMs !== null) smoothedGpuMs = smooth(smoothedGpuMs, gpuMs);
+      stats.gpuMs = gpuMs === null ? '-' : `${smoothedGpuMs.toFixed(1)} ms`;
       stats.fps = smoothedFrameMs > 0 ? (1000 / smoothedFrameMs).toFixed(0) : '0';
       stats.frameMs = `${smoothedFrameMs.toFixed(1)} ms`;
       stats.drawCalls = String(renderer.info.render.drawCalls);

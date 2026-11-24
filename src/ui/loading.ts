@@ -1,9 +1,9 @@
 import { palette } from '../theme/palette';
 import './hud.css';
 
-export function createLoadingOverlay(root: HTMLElement, text: string): { remove(): void } {
+export function createLoadingOverlay(root: HTMLElement, text: string, modifier?: 'report'): { remove(): void } {
   const element = document.createElement('div');
-  element.className = 'loading';
+  element.className = modifier ? `loading loading--${modifier}` : 'loading';
   element.style.setProperty('--loading-cream', palette.cream);
   element.style.setProperty('--loading-glass', palette.glass);
   element.style.setProperty('--loading-sunset', palette.sunsetOrange);

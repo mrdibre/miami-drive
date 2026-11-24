@@ -242,12 +242,6 @@ function roundedMesh(mesh: MeshData): MeshData {
   };
 }
 
-function collider(meshes: MeshData[]): { positions: number[]; indices: number[] } {
-  const merged = emptyMesh();
-  for (const mesh of meshes) appendMesh(merged, { ...mesh, normals: [], colors: [] });
-  return { positions: merged.positions, indices: merged.indices };
-}
-
 function yawOf(direction: Vec2): number {
   return Math.atan2(-direction.x, -direction.z);
 }
@@ -376,16 +370,13 @@ function main(): void {
   for (const key of keys) {
     const tile = tiles.get(key)!;
     const [buildingMesh, roadMesh, sidewalkMesh, groundMesh, neonMesh, skirtMesh] = [tile.buildings, tile.roads, tile.sidewalks, tile.ground, tile.neon, tile.skirt].map(roundedMesh);
-    const visibleGround = emptyMesh();
-    appendMesh(visibleGround, groundMesh!);
-    appendMesh(visibleGround, skirtMesh!);
     write(`${OUTPUT}/tiles/${key}.json`, {
       buildings: { ...buildingMesh, facade: tile.facade, facadeTop: tile.facadeTop },
       neon: neonMesh,
       roads: roadMesh,
       sidewalks: sidewalkMesh,
-      ground: visibleGround,
-      collider: collider([buildingMesh!, sidewalkMesh!, groundMesh!]),
+      ground: groundMesh,
+      skirt: skirtMesh,
       lamps: toPairs(tile.lamps),
       palms: toPairs(tile.palms),
     });

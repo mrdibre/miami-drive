@@ -28,3 +28,29 @@ Gamepad:
 - Right stick: orbit the camera
 - B: handbrake
 - Y: reset
+
+## Performance
+
+The Render folder's `Qualidade` select switches between three presets, Baixa, Média (the default) and
+Alta. Each sets the pixel-ratio cap, the shadow map size, bloom, and the water reflections with their
+resolution; the presets live in `src/render/quality.ts`. Baixa turns bloom and reflections off for weaker
+GPUs, and Alta raises everything for machines with headroom. It applies at once and is remembered in
+`localStorage` across reloads. The individual Shadows, Shadow map, Bloom and Water reflections toggles
+still work on top of the active preset.
+
+The debug panel's Render folder shows `GPU time`: the GPU span of one frame, measured with WebGPU
+timestamp queries from just before the frame's first GPU work (sky and environment bakes) to the end of
+post-processing. It reads `-` when the browser or adapter lacks the `timestamp-query` feature. Input and
+physics run before the span opens, but CPU time spent encoding the passes inside it still counts, so it is
+an upper bound on GPU work rather than an exact figure.
+
+Add `?bench` to the URL for the benchmark drive. It fixes the clock at night, waits for shaders and
+environment bakes, then moves the car at a steady speed up Ocean Drive and on toward Collins Avenue,
+without stepping physics and ignoring player input; `src/debug/benchmark.ts` holds the hour, speed and
+duration. At the end an overlay and a
+`console.table` give the average, 95th-percentile and worst frame time in ms for the CPU (the interval
+between frames) and the GPU (one reading per resolved frame), plus the frame count and the quality settings
+in use. Compare runs at the same window size and display refresh rate. A CPU average pinned at the refresh
+interval means the frame is vsync-bound; a GPU span close to it means the frame budget is nearly spent, and
+one well below it leaves room for heavier settings. The benchmark needs the city, so `?bench` with `?pista`
+only shows a notice.

@@ -104,3 +104,11 @@
   height: 3px;
   background: linear-gradient(90deg, var(--loading-sunset), var(--loading-coral), var(--loading-violet));
 }
+
+.loading--report {
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+  letter-spacing: 0;
+  line-height: 1.6;
+  white-space: pre;
+}

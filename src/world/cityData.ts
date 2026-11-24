@@ -25,8 +25,8 @@ export interface CityTile {
   roads: MeshArrays;
   sidewalks: MeshArrays;
   ground: MeshArrays;
+  skirt: MeshArrays;
   neon: MeshArrays;
-  collider: { positions: Float32Array; indices: Uint32Array };
   lamps: Float32Array;
   palms: Float32Array;
 }
@@ -49,8 +49,8 @@ interface RawTile {
   roads: RawMesh;
   sidewalks: RawMesh;
   ground: RawMesh;
+  skirt: RawMesh;
   neon: RawMesh;
-  collider: { positions: number[]; indices: number[] };
   lamps: [number, number][];
   palms: [number, number][];
 }
@@ -104,11 +104,8 @@ function toTile(raw: RawTile): CityTile {
     roads: toMeshArrays(raw.roads),
     sidewalks: toMeshArrays(raw.sidewalks),
     ground: toMeshArrays(raw.ground),
+    skirt: toMeshArrays(raw.skirt),
     neon: toMeshArrays(raw.neon),
-    collider: {
-      positions: Float32Array.from(raw.collider.positions),
-      indices: Uint32Array.from(raw.collider.indices),
-    },
     lamps: Float32Array.from(raw.lamps.flat()),
     palms: Float32Array.from(raw.palms.flat()),
   };
