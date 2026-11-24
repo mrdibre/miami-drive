@@ -37,7 +37,7 @@ export function tireForces(
   if (fMax === 0) return { fx: 0, fy: 0 };
 
   const fx0 = fMax * magicFormula(s.slipRatio, cfg.longitudinal);
-  const fy0 = -fMax * magicFormula(s.slipAngle, cfg.lateral);
+  const fy0 = 0 - fMax * magicFormula(s.slipAngle, cfg.lateral);
 
   const usage = (fx0 / fMax) ** 2 + (fy0 / fMax) ** 2;
   const scale = usage > 1 ? 1 / Math.sqrt(usage) : 1;
