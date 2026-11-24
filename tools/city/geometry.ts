@@ -79,13 +79,39 @@ export function flatPolygon(outer: Ring, holes: Ring[], y: number, color: Color)
   return mesh;
 }
 
-export function extrudeBuilding(b: Building, color: Color): MeshData {
+export interface BuildingGeometry {
+  mesh: MeshData;
+  wallU: number[];
+  wallLength: number[];
+}
+
+export function extrudeBuilding(b: Building, wallColor: Color, roofColor: Color, parapet: number): BuildingGeometry {
   const mesh = emptyMesh();
+  const wallU: number[] = [];
+  const wallLength: number[] = [];
+  const addWall = (from: Vec2, to: Vec2, bottom: number, top: number, reversed: boolean): void => {
+    const length = Math.hypot(to.x - from.x, to.z - from.z);
+    if (length === 0) return;
+    if (reversed) pushWall(mesh, to, from, bottom, top, wallColor);
+    else pushWall(mesh, from, to, bottom, top, wallColor);
+    wallU.push(...(reversed ? [length, 0, 0, length] : [0, length, length, 0]));
+    wallLength.push(length, length, length, length);
+  };
   for (const ring of [b.outer, ...b.holes]) {
-    for (let i = 0; i < ring.length; i++) pushWall(mesh, ring[i]!, ring[(i + 1) % ring.length]!, 0, b.height, color);
+    for (let i = 0; i < ring.length; i++) {
+      const from = ring[i]!;
+      const to = ring[(i + 1) % ring.length]!;
+      addWall(from, to, 0, b.height, false);
+      addWall(from, to, b.height, b.height + parapet, false);
+      addWall(from, to, b.height, b.height + parapet, true);
+    }
   }
-  appendMesh(mesh, flatPolygon(b.outer, b.holes, b.height, color));
-  return mesh;
+  const roof = flatPolygon(b.outer, b.holes, b.height, roofColor);
+  appendMesh(mesh, roof);
+  const roofVertices = roof.positions.length / 3;
+  wallU.push(...new Array<number>(roofVertices).fill(0));
+  wallLength.push(...new Array<number>(roofVertices).fill(0));
+  return { mesh, wallU, wallLength };
 }
 
 function dedupe(points: Vec2[]): Vec2[] {

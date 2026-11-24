@@ -73,7 +73,7 @@ function windowMask(cellU: FloatNode, cellV: FloatNode, width: FloatNode, height
 }
 
 export function createFacadeMaterial(): MeshStandardNodeMaterial {
-  const facade = attribute('facade', 'vec2');
+  const facade = attribute('facade', 'vec4');
   const seed = facade.x;
   const isDeco = facade.y.lessThan(0.5);
   const isTower = facade.y.greaterThan(1.5);

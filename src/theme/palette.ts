@@ -13,6 +13,8 @@ export const palette = {
   land: '#cfc6b6',
   glassTower: '#8fa3b3',
   residential: '#e7dcc8',
+  roofLight: '#d9d2c5',
+  roofDark: '#6b6a66',
   ocean: '#1f6f78',
   oceanShallow: '#3fb8b0',
   oceanDeep: '#12485a',
