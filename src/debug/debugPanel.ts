@@ -2,12 +2,13 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import GUI from 'lil-gui';
 import { BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, type Scene, type WebGPURenderer } from 'three/webgpu';
 import type { GameClock } from '../core/gameClock';
+import { isEditableTarget } from '../core/input';
 import { palette } from '../theme/palette';
-import { defaultCarConfig } from '../vehicle/carConfig';
+import { defaultCarConfig, wheelGeometry } from '../vehicle/carConfig';
 import type { Telemetry } from '../vehicle/telemetry';
 import type { Vehicle } from '../vehicle/vehicle';
 
-export interface DebugPanelDeps {
+interface DebugPanelDeps {
   vehicle: Vehicle;
   clock: GameClock;
   telemetry: Telemetry;
@@ -23,9 +24,9 @@ const MAX_FACTOR = 3;
 const FRAME_SMOOTHING = 0.05;
 const TOGGLE_CODE = 'Backquote';
 
-// The body, collider and wheel meshes are built once from these values; physics reads them per step, so a live edit would desync the two.
-const RESTART_PATHS: ReadonlySet<string> = new Set([
-  'chassis',
+// The collider and the wheel and body meshes are built once from these values; physics reads them per step, so a live edit would desync the two.
+const SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set([
+  'chassis.halfExtents',
   'wheels.wheelbase',
   'wheels.track',
   'wheels.radius',
@@ -49,7 +50,7 @@ function addFields(folder: GUI, target: Tree | unknown[], defaults: Tree | unkno
     const value = record[key];
     const fallback = fallbackRecord[key];
     const childPath = path ? `${path}.${key}` : key;
-    if (RESTART_PATHS.has(childPath)) continue;
+    if (SOURCE_ONLY_PATHS.has(childPath)) continue;
     if (typeof value === 'number' && typeof fallback === 'number') {
       const { min, max, step } = sliderRange(fallback);
       folder.add(record, key, min, max, step).name(key);
@@ -63,12 +64,12 @@ function addFields(folder: GUI, target: Tree | unknown[], defaults: Tree | unkno
   }
 }
 
-function addRestartNote(folder: GUI, config: Tree): void {
-  const note = folder.addFolder('Needs restart (read-only)').close();
+function addSourceOnlyNote(folder: GUI, config: Tree): void {
+  const note = folder.addFolder('Edit in carConfig.ts').close();
   const show = (label: string, value: unknown) => {
     note.add({ value: JSON.stringify(value) }, 'value').name(label).disable();
   };
-  for (const path of RESTART_PATHS) {
+  for (const path of SOURCE_ONLY_PATHS) {
     show(path, path.split('.').reduce<unknown>((node, part) => (node as Tree)[part], config));
   }
 }
@@ -100,12 +101,7 @@ function createColliderWireframe(scene: Scene, world: RAPIER.World) {
     scene.add(lines);
   };
 
-  const dispose = () => {
-    remove();
-    material.dispose();
-  };
-
-  return { refresh, dispose };
+  return { refresh, remove };
 }
 
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
@@ -133,16 +129,22 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   const { assists, ...tuning } = vehicle.cfg as unknown as Tree;
   const { assists: assistDefaults, ...tuningDefaults } = defaults;
   addFields(car, tuning, tuningDefaults, '');
-  addRestartNote(car, vehicle.cfg as unknown as Tree);
+  addSourceOnlyNote(car, vehicle.cfg as unknown as Tree);
+  const { chassis } = vehicle.cfg;
+  car.onChange(({ object }) => {
+    if (object === chassis || object === chassis.inertia) vehicle.applyMassProperties();
+  });
 
   const assistsFolder = gui.addFolder('Assists');
   addFields(assistsFolder, assists as Tree, assistDefaults as Tree, 'assists');
 
   const telemetryFolder = gui.addFolder('Telemetry');
-  const readout = { zeroTo100: '-', brake100To0: '-', peakLateralG: '0.00 g' };
+  const readout = { zeroTo100: '-', brake100To0: '-', peakLateralG: '0.00 g', rpm: '0', grounded: '-' };
   telemetryFolder.add(readout, 'zeroTo100').name('0-100 km/h').disable().listen();
   telemetryFolder.add(readout, 'brake100To0').name('100-0 km/h').disable().listen();
   telemetryFolder.add(readout, 'peakLateralG').name('Peak lateral').disable().listen();
+  telemetryFolder.add(readout, 'rpm').name('Engine rpm').disable().listen();
+  telemetryFolder.add(readout, 'grounded').name('Grounded wheels').disable().listen();
   telemetryFolder.add({ reset: () => telemetry.resetPeaks() }, 'reset').name('Reset');
 
   const renderFolder = gui.addFolder('Render');
@@ -153,17 +155,18 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   const options = { colliders: false };
   const wireframe = createColliderWireframe(scene, world);
   renderFolder.add(options, 'colliders').name('Collider wireframe').onChange((on: boolean) => {
-    if (!on) wireframe.dispose();
+    if (!on) wireframe.remove();
   });
 
   let visible = false;
   window.addEventListener('keydown', (event) => {
-    if (event.code !== TOGGLE_CODE || event.repeat) return;
+    if (event.code !== TOGGLE_CODE || event.repeat || isEditableTarget(event.target)) return;
     visible = !visible;
     gui.show(visible);
   });
 
   let smoothedFrameMs = 0;
+  const wheelIds = wheelGeometry(vehicle.cfg.wheels).map((g) => g.id);
 
   return {
     update(frameMs) {
@@ -176,6 +179,8 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
       readout.zeroTo100 = formatOrDash(zeroTo100s, 2, 's');
       readout.brake100To0 = formatOrDash(brake100To0m, 1, 'm');
       readout.peakLateralG = `${peakLateralG.toFixed(2)} g`;
+      readout.rpm = vehicle.drivetrain.rpm.toFixed(0);
+      readout.grounded = wheelIds.filter((_, i) => vehicle.wheels[i].grounded).join(' ') || '-';
 
       if (options.colliders) wireframe.refresh();
     },

@@ -6,6 +6,7 @@ import { createInputSource } from './core/input';
 import { createDebugPanel } from './debug/debugPanel';
 import { createPhysicsWorld } from './physics/physicsWorld';
 import { createRenderer } from './render/renderer';
+import { showFatalError } from './ui/fatalError';
 import { createHud } from './ui/hud';
 import { defaultCarConfig } from './vehicle/carConfig';
 import { createTelemetry } from './vehicle/telemetry';
@@ -46,7 +47,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let lastTime: number | null = null;
   let resetHeld = false;
 
-  const frame = (now: number) => {
+  const advanceFrame = (now: number) => {
     const dt = lastTime === null ? 0 : Math.min((now - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = now;
 
@@ -75,12 +76,26 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
     view.sync(vehicle, snapshot, alpha);
     chaseCamera.update(
-      { position: view.root.position, quaternion: view.root.quaternion, speedMs: vehicle.speedMs() },
+      {
+        position: view.root.position,
+        quaternion: view.root.quaternion,
+        speedMs: vehicle.speedMs(),
+        yawRate: vehicle.yawRate(),
+      },
       dt,
     );
     hud.update({ speedMs: vehicle.speedMs(), gear: vehicle.drivetrain.gear, hour: clock.hour });
     debugPanel.update(dt * 1000);
     renderer.render(scene, camera);
+  };
+
+  const frame = (now: number) => {
+    try {
+      advanceFrame(now);
+    } catch (error) {
+      showFatalError(error, 'O jogo encontrou um erro. Recarregue a página.');
+      return;
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

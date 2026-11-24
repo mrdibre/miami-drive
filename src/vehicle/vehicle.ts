@@ -15,7 +15,7 @@ import { maxSteerAngle, smoothSteer } from './steering';
 import { antiRollForces, integrateWheelSpin, springForce } from './suspension';
 import { slipAngle, slipRatio, tireForces } from './tire';
 
-export interface WheelState {
+interface WheelState {
   compression: number;
   omega: number;
   spinAngle: number;
@@ -33,8 +33,8 @@ export interface Vehicle {
   cfg: CarConfig;
   step(input: DriverInput, dt: number): void;
   reset(): void;
+  applyMassProperties(): void;
   speedMs(): number;
-  forwardSpeedMs(): number;
   lateralAccel(): number;
   yawRate(): number;
 }
@@ -100,22 +100,25 @@ export function createVehicle(
   cfg: CarConfig,
   spawn: { position: { x: number; y: number; z: number }; yaw: number },
 ): Vehicle {
-  const { chassis } = cfg;
+  const { halfExtents } = cfg.chassis;
   const body = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(spawn.position.x, spawn.position.y, spawn.position.z)
-      .setRotation(yawQuaternion(spawn.yaw))
-      .setAdditionalMassProperties(
-        chassis.mass,
-        { x: 0, y: chassis.centerOfMassHeight - restingOriginHeight(cfg), z: 0 },
-        chassis.inertia,
-        { x: 0, y: 0, z: 0, w: 1 },
-      ),
+      .setRotation(yawQuaternion(spawn.yaw)),
   );
-  world.createCollider(
-    RAPIER.ColliderDesc.cuboid(chassis.halfExtents.x, chassis.halfExtents.y, chassis.halfExtents.z).setDensity(0),
-    body,
-  );
+  world.createCollider(RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z).setDensity(0), body);
+
+  function applyMassProperties(): void {
+    const { chassis } = cfg;
+    body.setAdditionalMassProperties(
+      chassis.mass,
+      { x: 0, y: chassis.centerOfMassHeight - restingOriginHeight(cfg), z: 0 },
+      chassis.inertia,
+      { x: 0, y: 0, z: 0, w: 1 },
+      true,
+    );
+  }
+  applyMassProperties();
 
   const wheels: WheelState[] = wheelGeometry(cfg.wheels).map(() => ({
     compression: 0,
@@ -157,7 +160,7 @@ export function createVehicle(
     const pedals = resolvePedals(input, forwardSpeedMs(), drivetrain.gear);
     drivetrain.gear = pedals.gear;
     const speed = speedMs();
-    smoothedSteer = smoothSteer(smoothedSteer, input.steer, dt, cfg.steering);
+    smoothedSteer = input.analogSteer ? input.steer : smoothSteer(smoothedSteer, input.steer, dt, cfg.steering);
     const steerAngle = -smoothedSteer * maxSteerAngle(speed, cfg.steering);
 
     const position = body.translation();
@@ -362,8 +365,8 @@ export function createVehicle(
     cfg,
     step,
     reset,
+    applyMassProperties,
     speedMs,
-    forwardSpeedMs,
     lateralAccel: lateralAccelFromVelocityChange,
     yawRate,
   };
