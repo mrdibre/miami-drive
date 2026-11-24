@@ -110,7 +110,7 @@ export const defaultCarConfig: CarConfig = {
     antiRoll: { front: 12000, rear: 8000 },
   },
   tire: {
-    mu: 1.0,
+    mu: 1.05,
     nominalLoad: 3500,
     loadSensitivity: 0.1,
     longitudinal: { B: 15, C: 1.5, E: 0.3 },
