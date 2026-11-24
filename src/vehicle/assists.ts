@@ -33,13 +33,12 @@ export function stabilityBrake(
   const cap = (s.mu * GRAVITY) / v;
   const reference = Math.sign(raw) * Math.min(Math.abs(raw), cap);
 
-  const excess = Math.abs(s.yawRate) - Math.abs(reference);
-  const turn = reference !== 0 ? Math.sign(reference) : Math.sign(s.yawRate);
-  if (turn === 0) return none;
+  const error = s.yawRate - reference;
+  if (Math.abs(error) <= cfg.escThreshold) return none;
 
-  const turningLeft = turn > 0;
-  const torque = Math.min(cfg.escMaxTorque, cfg.escGain * Math.abs(excess));
-  if (excess > cfg.escThreshold) return { wheel: turningLeft ? 'FR' : 'FL', torque };
-  if (-excess > cfg.escThreshold) return { wheel: turningLeft ? 'RL' : 'RR', torque };
-  return none;
+  const spinningAgainstSteer = Math.sign(s.yawRate) * Math.sign(reference) < 0;
+  const oversteer = spinningAgainstSteer || Math.abs(s.yawRate) > Math.abs(reference);
+  const left = error < 0;
+  const wheel: WheelId = oversteer ? (left ? 'FL' : 'FR') : left ? 'RL' : 'RR';
+  return { wheel, torque: Math.min(cfg.escMaxTorque, cfg.escGain * Math.abs(error)) };
 }
