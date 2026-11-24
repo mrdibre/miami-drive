@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu';
 import { activeGamepad } from '../core/gamepad';
 
-export type CameraMode = 'car' | 'foot';
+type CameraMode = 'car' | 'foot';
 
 interface TargetPose {
   position: Vector3;

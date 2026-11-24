@@ -14,8 +14,6 @@ export interface Player {
   knockBack(vx: number, vy: number, vz: number): void;
   carry(vx: number, vz: number): void;
   setPushesBodies(enabled: boolean): void;
-  readonly grounded: boolean;
-  readonly swimming: boolean;
   readonly stunned: boolean;
   readonly velocity: Readonly<Vec3>;
   readonly yaw: number;
@@ -369,12 +367,6 @@ export function createPlayer(
     knockBack,
     carry,
     setPushesBodies,
-    get grounded() {
-      return grounded;
-    },
-    get swimming() {
-      return swimming;
-    },
     get stunned() {
       return stunSeconds > 0;
     },

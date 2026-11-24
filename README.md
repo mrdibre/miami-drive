@@ -19,7 +19,7 @@ Keyboard and mouse, on foot:
 - Shift: run
 - Space: jump
 - F: get in the car
-- R: respawn on the nearest street
+- R: respawn (in the city, on the nearest street)
 
 Keyboard and mouse, in the car:
 

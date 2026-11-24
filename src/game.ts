@@ -117,7 +117,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   scene.add(view.root);
   const playerSpawn = besideDriverDoor(spawn);
   const player = createPlayer(world, defaultPlayerConfig, { ...playerSpawn, y: spawn.position.y, yaw: spawn.yaw }, roadIndex ? WATER_LEVEL : null);
-  const carImpact = createCarImpact(vehicle, player, defaultPlayerConfig);
+  const carImpact = createCarImpact(world, vehicle, player, defaultPlayerConfig);
   const playerView = createPlayerView(defaultPlayerConfig);
   scene.add(playerView.root);
   // Scene queries only see colliders after a world step, and placing the player probes for the ground.
@@ -249,7 +249,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   };
 
   const enterableDoor = () => {
-    if (mode !== 'foot' || vehicle.speedMs() >= defaultPlayerConfig.car.enterMaxSpeed) return -1;
+    if (mode !== 'foot' || player.stunned || vehicle.speedMs() >= defaultPlayerConfig.car.enterMaxSpeed) return -1;
     const p = player.body.translation();
     let nearest = -1;
     let nearestDistance = defaultPlayerConfig.car.enterRange;

@@ -89,7 +89,7 @@ export const defaultPlayerConfig: PlayerConfig = {
   turnRate: 10,
   knockback: {
     minRelativeSpeed: 2.5,
-    carVelocityScale: 0.9,
+    carVelocityScale: 1.1,
     sideSpeed: 2,
     liftSpeed: 3,
     stunSeconds: 1.2,
