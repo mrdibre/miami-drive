@@ -26,3 +26,28 @@ export function normalizeRing(ring: Ring, outer: boolean): Ring {
   const isOuter = signedArea(ring) > 0;
   return isOuter === outer ? ring : [...ring].reverse();
 }
+
+export function centroid(ring: Ring): Vec2 {
+  let cx = 0;
+  let cz = 0;
+  let area2 = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % ring.length]!;
+    const cross = a.x * b.z - b.x * a.z;
+    area2 += cross;
+    cx += (a.x + b.x) * cross;
+    cz += (a.z + b.z) * cross;
+  }
+  return { x: cx / (3 * area2), z: cz / (3 * area2) };
+}
+
+export function pointInRing(p: Vec2, ring: Ring): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]!;
+    const b = ring[j]!;
+    if (a.z > p.z !== b.z > p.z && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
+  }
+  return inside;
+}

@@ -6,4 +6,11 @@ export const palette = {
   coral: '#e2557a',
   violet: '#5b2d78',
   glass: '#141620',
+  asphalt: '#3a3d42',
+  sidewalk: '#b9b2a7',
+  sand: '#e8d6b0',
+  grass: '#7fa66a',
+  land: '#cfc6b6',
+  glassTower: '#8fa3b3',
+  residential: '#e7dcc8',
 } as const;

@@ -1,0 +1,335 @@
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { clipPolygonToRect } from './clip.ts';
+import { buildLandPolygons } from './coastline.ts';
+import { appendMesh, curbedStrip, emptyMesh, extrudeBuilding, flatPolygon, ribbon } from './geometry.ts';
+import type { Color, MeshData } from './geometry.ts';
+import { extractFeatures } from './osm.ts';
+import { cityPalette } from './palette.ts';
+import { createFootprintIndex, placeLamps, placePalms, polylineLength, samplePolyline, slicePolyline } from './placements.ts';
+import { centroid, pointInRing, signedArea } from './projection.ts';
+import type { Area, Building, BuildingStyle, Rect, Ring, Road, RoadKind, Vec2 } from './types.ts';
+
+const SNAPSHOT = 'data/osm/south-beach.json';
+const OVERRIDES = 'data/city/overrides.json';
+const OUTPUT = 'public/city';
+const TILE_SIZE = 250;
+const ROAD_Y: Record<RoadKind, number> = { path: 0.02, service: 0.025, local: 0.03, secondary: 0.035, major: 0.04 };
+const SIDEWALK_WIDTH = 2;
+const CURB_HEIGHT = 0.12;
+const JUNCTION_CLEARANCE = 2.5;
+const MIN_SIDEWALK_LENGTH = 1;
+const LAND_Y = 0;
+const AREA_Y = 0.005;
+const ROAD_POINT_SPACING = 10;
+const SPAWN_STREET = 'Ocean Drive';
+const DECO_COLORS: Color[] = [cityPalette.blush, cityPalette.mint, cityPalette.cream];
+const STYLE_COLORS: Record<Exclude<BuildingStyle, 'deco'>, Color> = {
+  residential: cityPalette.residential,
+  tower: cityPalette.glassTower,
+};
+
+interface Tile {
+  buildings: MeshData;
+  roads: MeshData;
+  sidewalks: MeshData;
+  ground: MeshData;
+  lamps: Vec2[];
+  palms: Vec2[];
+}
+
+interface Override {
+  osmId: number;
+  skip: true;
+}
+
+const tiles = new Map<string, Tile>();
+
+function tileIndex(value: number): number {
+  return Math.floor(value / TILE_SIZE);
+}
+
+function tileKey(p: Vec2): string {
+  return `${tileIndex(p.x)}_${tileIndex(p.z)}`;
+}
+
+function tileAt(key: string): Tile {
+  let tile = tiles.get(key);
+  if (!tile) {
+    tile = { buildings: emptyMesh(), roads: emptyMesh(), sidewalks: emptyMesh(), ground: emptyMesh(), lamps: [], palms: [] };
+    tiles.set(key, tile);
+  }
+  return tile;
+}
+
+function tileRuns(points: Vec2[]): { key: string; points: Vec2[] }[] {
+  const runs: { key: string; start: number; end: number }[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i]!;
+    const b = points[i + 1]!;
+    const key = tileKey({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
+    const last = runs.at(-1);
+    if (last && last.key === key) last.end = i + 1;
+    else runs.push({ key, start: i, end: i + 1 });
+  }
+  return runs.map((run) => ({ key: run.key, points: points.slice(run.start, Math.min(run.end + 2, points.length)) }));
+}
+
+function pointKey(p: Vec2): string {
+  return `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
+}
+
+function junctionCuts(roads: Road[]): (road: Road) => [number, number][] {
+  const nodes = new Map<string, { arms: number; roads: { id: number; half: number }[] }>();
+  for (const road of roads) {
+    if (!road.drivable) continue;
+    road.points.forEach((p, k) => {
+      const key = pointKey(p);
+      const node = nodes.get(key) ?? { arms: 0, roads: [] };
+      node.arms += k === 0 || k === road.points.length - 1 ? 1 : 2;
+      node.roads.push({ id: road.id, half: road.width / 2 });
+      nodes.set(key, node);
+    });
+  }
+  return (road) => {
+    const cuts: [number, number][] = [];
+    let travelled = 0;
+    road.points.forEach((p, k) => {
+      if (k > 0) travelled += Math.hypot(p.x - road.points[k - 1]!.x, p.z - road.points[k - 1]!.z);
+      const node = nodes.get(pointKey(p));
+      if (!node || node.arms < 3) return;
+      const others = node.roads.filter((other) => other.id !== road.id).map((other) => other.half);
+      const cut = Math.max(road.width / 2, ...others) + JUNCTION_CLEARANCE;
+      cuts.push([travelled - cut, travelled + cut]);
+    });
+    return cuts;
+  };
+}
+
+function sidewalkPieces(road: Road, cuts: [number, number][]): Vec2[][] {
+  const length = polylineLength(road.points);
+  const pieces: Vec2[][] = [];
+  let from = 0;
+  for (const [start, end] of [...cuts].sort((a, b) => a[0] - b[0])) {
+    if (start - from >= MIN_SIDEWALK_LENGTH) pieces.push(slicePolyline(road.points, from, start));
+    from = Math.max(from, end);
+  }
+  if (length - from >= MIN_SIDEWALK_LENGTH) pieces.push(slicePolyline(road.points, from, length));
+  return pieces;
+}
+
+function boundsOf(ring: Ring): Rect {
+  const xs = ring.map((p) => p.x);
+  const zs = ring.map((p) => p.z);
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+}
+
+function inRect(p: Vec2, rect: Rect): boolean {
+  return p.x >= rect.minX && p.x <= rect.maxX && p.z >= rect.minZ && p.z <= rect.maxZ;
+}
+
+function segmentsCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+  const side = (p: Vec2, q: Vec2, r: Vec2): number => Math.sign((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x));
+  return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
+}
+
+function ringInsideRing(inner: Ring, outer: Ring): boolean {
+  if (!pointInRing(inner[0]!, outer)) return false;
+  const box = boundsOf(inner);
+  for (let i = 0; i < outer.length; i++) {
+    const c = outer[i]!;
+    const d = outer[(i + 1) % outer.length]!;
+    if (Math.max(c.x, d.x) < box.minX || Math.min(c.x, d.x) > box.maxX) continue;
+    if (Math.max(c.z, d.z) < box.minZ || Math.min(c.z, d.z) > box.maxZ) continue;
+    for (let j = 0; j < inner.length; j++) {
+      if (segmentsCross(inner[j]!, inner[(j + 1) % inner.length]!, c, d)) return false;
+    }
+  }
+  return true;
+}
+
+function addGround(outer: Ring, holes: Ring[], y: number, color: Color): number {
+  const box = boundsOf(outer);
+  const tileHoles = new Map<string, Ring[]>();
+  let straddling = 0;
+  for (const hole of holes) {
+    const key = tileKey(hole[0]!);
+    if (hole.every((p) => tileKey(p) === key)) tileHoles.set(key, [...(tileHoles.get(key) ?? []), hole]);
+    else straddling++;
+  }
+  for (let i = tileIndex(box.minX); i <= tileIndex(box.maxX); i++) {
+    for (let j = tileIndex(box.minZ); j <= tileIndex(box.maxZ); j++) {
+      const rect = { minX: i * TILE_SIZE, maxX: (i + 1) * TILE_SIZE, minZ: j * TILE_SIZE, maxZ: (j + 1) * TILE_SIZE };
+      const clipped = clipPolygonToRect(outer, rect);
+      if (!clipped) continue;
+      const key = `${i}_${j}`;
+      const inside = (tileHoles.get(key) ?? []).filter((hole) => hole.every((p) => inRect(p, rect)));
+      appendMesh(tileAt(key).ground, flatPolygon(clipped, inside, y, color));
+    }
+  }
+  return straddling;
+}
+
+function buildingColor(building: Building): Color {
+  return building.style === 'deco' ? DECO_COLORS[building.id % DECO_COLORS.length]! : STYLE_COLORS[building.style];
+}
+
+function round(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+
+function roundedMesh(mesh: MeshData): MeshData {
+  return {
+    positions: mesh.positions.map((v) => round(v, 2)),
+    normals: mesh.normals.map((v) => round(v, 3)),
+    colors: mesh.colors.map((v) => round(v, 3)),
+    indices: mesh.indices,
+  };
+}
+
+function collider(meshes: MeshData[]): { positions: number[]; indices: number[] } {
+  const merged = emptyMesh();
+  for (const mesh of meshes) appendMesh(merged, { ...mesh, normals: [], colors: [] });
+  return { positions: merged.positions, indices: merged.indices };
+}
+
+function yawOf(direction: Vec2): number {
+  return Math.atan2(-direction.x, -direction.z);
+}
+
+function northFacing(yaw: number): number {
+  if (Math.cos(yaw) >= 0) return yaw;
+  return yaw > 0 ? yaw - Math.PI : yaw + Math.PI;
+}
+
+function main(): void {
+  const startedAt = performance.now();
+  const { features, warnings } = extractFeatures(JSON.parse(readFileSync(SNAPSHOT, 'utf8')));
+  for (const warning of warnings) console.warn(warning);
+  const skipped = new Set((JSON.parse(readFileSync(OVERRIDES, 'utf8')) as Override[]).filter((o) => o.skip).map((o) => o.osmId));
+  const buildings = features.buildings.filter((b) => !skipped.has(b.id));
+
+  const land = buildLandPolygons(features.coastlines, features.bounds);
+  if (!land.some((ring) => pointInRing({ x: 0, z: 0 }, ring))) {
+    throw new Error('Origin is not on land — coastline data may be reversed');
+  }
+
+  const styleCounts: Record<BuildingStyle, number> = { deco: 0, residential: 0, tower: 0 };
+  for (const building of buildings) {
+    styleCounts[building.style]++;
+    appendMesh(tileAt(tileKey(centroid(building.outer))).buildings, extrudeBuilding(building, buildingColor(building)));
+  }
+
+  let roadRuns = 0;
+  const cutsFor = junctionCuts(features.roads);
+  for (const road of features.roads) {
+    const color = road.drivable ? cityPalette.asphalt : cityPalette.sidewalk;
+    for (const run of tileRuns(road.points)) {
+      appendMesh(tileAt(run.key).roads, ribbon(run.points, road.width, ROAD_Y[road.kind], color));
+      roadRuns++;
+    }
+    if (!road.sidewalks) continue;
+    for (const piece of sidewalkPieces(road, cutsFor(road))) {
+      for (const run of tileRuns(piece)) {
+        const sidewalks = tileAt(run.key).sidewalks;
+        for (const side of [1, -1] as const) {
+          appendMesh(sidewalks, curbedStrip(run.points, road.width / 2, SIDEWALK_WIDTH, CURB_HEIGHT, cityPalette.sidewalk, side));
+        }
+      }
+    }
+  }
+
+  const water = features.areas.filter((a) => a.kind === 'water');
+  let straddlingHoles = 0;
+  for (const ring of land) {
+    const holes = water.filter((area) => ringInsideRing(area.outer, ring)).map((area) => area.outer);
+    straddlingHoles += addGround(ring, holes, LAND_Y, cityPalette.land);
+  }
+  const groundAreas = features.areas.filter((a): a is Area & { kind: 'beach' | 'park' } => a.kind !== 'water');
+  for (const area of groundAreas) {
+    straddlingHoles += addGround(area.outer, area.holes, AREA_Y, area.kind === 'beach' ? cityPalette.sand : cityPalette.grass);
+  }
+  if (straddlingHoles > 0) console.warn(`Ignored ${straddlingHoles} ground hole(s) that cross a tile boundary`);
+
+  const footprints = createFootprintIndex(buildings);
+  const { lamps, procedural } = placeLamps(features.roads, features.lamps, footprints);
+  for (const lamp of lamps) tileAt(tileKey(lamp)).lamps.push(lamp);
+  const palms = placePalms(features.roads, features.trees, footprints);
+  for (const palm of palms) tileAt(tileKey(palm)).palms.push(palm);
+
+  const roadNames: string[] = [];
+  const roadPoints: [number, number, number, number][] = [];
+  for (const road of features.roads) {
+    if (!road.drivable) continue;
+    let nameIndex = -1;
+    if (road.name !== null) {
+      nameIndex = roadNames.indexOf(road.name);
+      if (nameIndex === -1) nameIndex = roadNames.push(road.name) - 1;
+    }
+    for (const sample of samplePolyline(road.points, ROAD_POINT_SPACING, 0)) {
+      roadPoints.push([round(sample.point.x, 2), round(sample.point.z, 2), round(yawOf(sample.direction), 3), nameIndex]);
+    }
+  }
+  const spawnName = roadNames.indexOf(SPAWN_STREET);
+  if (spawnName === -1) throw new Error(`No drivable road named ${SPAWN_STREET} for the spawn point`);
+  const spawnPoint = roadPoints
+    .filter((point) => point[3] === spawnName)
+    .reduce((best, point) => (Math.hypot(point[0], point[1]) < Math.hypot(best[0], best[1]) ? point : best));
+  const spawn = { x: spawnPoint[0], z: spawnPoint[1], yaw: round(northFacing(spawnPoint[2]), 3) };
+
+  rmSync(OUTPUT, { recursive: true, force: true });
+  mkdirSync(`${OUTPUT}/tiles`, { recursive: true });
+  let bytes = 0;
+  const write = (path: string, data: unknown): void => {
+    const json = JSON.stringify(data);
+    writeFileSync(path, json);
+    bytes += Buffer.byteLength(json);
+  };
+  const keys = [...tiles.keys()].sort();
+  const toPairs = (points: Vec2[]): [number, number][] => points.map((p) => [round(p.x, 2), round(p.z, 2)]);
+  for (const key of keys) {
+    const tile = tiles.get(key)!;
+    const [buildingMesh, roadMesh, sidewalkMesh, groundMesh] = [tile.buildings, tile.roads, tile.sidewalks, tile.ground].map(roundedMesh);
+    write(`${OUTPUT}/tiles/${key}.json`, {
+      buildings: buildingMesh,
+      roads: roadMesh,
+      sidewalks: sidewalkMesh,
+      ground: groundMesh,
+      collider: collider([buildingMesh!, sidewalkMesh!, groundMesh!]),
+      lamps: toPairs(tile.lamps),
+      palms: toPairs(tile.palms),
+    });
+  }
+  write(`${OUTPUT}/manifest.json`, {
+    version: 1,
+    tileSize: TILE_SIZE,
+    bounds: features.bounds,
+    tiles: keys.map((key) => {
+      const [i, j] = key.split('_').map(Number);
+      return { key, minX: i! * TILE_SIZE, minZ: j! * TILE_SIZE };
+    }),
+    spawn,
+    roadNames,
+    roadPoints,
+    attribution: '© OpenStreetMap contributors',
+  });
+
+  const bounds = features.bounds;
+  const landFraction = land.reduce((sum, ring) => sum + signedArea(ring), 0) / ((bounds.maxX - bounds.minX) * (bounds.maxZ - bounds.minZ));
+  console.log(`tiles: ${keys.length}`);
+  console.log(`buildings: deco ${styleCounts.deco} / residential ${styleCounts.residential} / tower ${styleCounts.tower} (${skipped.size} override(s))`);
+  console.log(`road segments: ${roadRuns} (from ${features.roads.length} roads)`);
+  console.log(`lamps: ${lamps.length} (${features.lamps.length} OSM + ${procedural} procedural)`);
+  console.log(`palms: ${palms.length}`);
+  console.log(`land fraction: ${landFraction.toFixed(3)}`);
+  console.log(`spawn: (${spawn.x}, ${spawn.z}) yaw ${spawn.yaw} on ${SPAWN_STREET}`);
+  console.log(`output: ${(bytes / 1024 / 1024).toFixed(1)} MB`);
+  console.log(`build: ${((performance.now() - startedAt) / 1000).toFixed(1)} s`);
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+}

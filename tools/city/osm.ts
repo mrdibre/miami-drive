@@ -1,5 +1,5 @@
 import { BBOX } from './bbox.ts';
-import { normalizeRing, project, signedArea } from './projection.ts';
+import { centroid, normalizeRing, pointInRing, project, signedArea } from './projection.ts';
 import type {
   Area,
   AreaKind,
@@ -98,21 +98,6 @@ function buildingHeight(tags: Tags, footprintArea: number): number {
   return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, height));
 }
 
-function centroid(ring: Ring): Vec2 {
-  let cx = 0;
-  let cz = 0;
-  let area2 = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % ring.length]!;
-    const cross = a.x * b.z - b.x * a.z;
-    area2 += cross;
-    cx += (a.x + b.x) * cross;
-    cz += (a.z + b.z) * cross;
-  }
-  return { x: cx / (3 * area2), z: cz / (3 * area2) };
-}
-
 function distanceToSegmentSquared(p: Vec2, a: Vec2, b: Vec2): number {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
@@ -121,16 +106,6 @@ function distanceToSegmentSquared(p: Vec2, a: Vec2, b: Vec2): number {
   const ex = a.x + t * dx - p.x;
   const ez = a.z + t * dz - p.z;
   return ex * ex + ez * ez;
-}
-
-function pointInRing(p: Vec2, ring: Ring): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i]!;
-    const b = ring[j]!;
-    if (a.z > p.z !== b.z > p.z && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
-  }
-  return inside;
 }
 
 function stitchRings(segments: number[][]): { rings: number[][]; unclosed: number } {

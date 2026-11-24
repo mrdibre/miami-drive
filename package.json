@@ -4,9 +4,12 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "npm run city:build",
     "dev": "vite",
+    "prebuild": "npm run city:build",
     "build": "vite build",
     "city:fetch": "node tools/city/fetch.ts",
+    "city:build": "node tools/city/build.ts",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run build"
   },
