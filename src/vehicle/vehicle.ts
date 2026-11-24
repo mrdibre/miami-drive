@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { DriverInput } from '../core/input';
 import { absBrakeTorque, stabilityBrake, tractionControlFactor } from './assists';
-import { wheelGeometry, type CarConfig, type WheelGeometry } from './carConfig';
+import { wheelGeometry, type CarConfig, type WheelGeometry, type WheelId } from './carConfig';
 import {
   autoShift,
   clutchOpen,
@@ -49,6 +49,7 @@ interface Vec3 {
 const GRAVITY = 9.81;
 const HOLD_SPEED = 0.5;
 const HOLD_DAMPING = 0.5;
+const NO_STABILITY_BRAKE = { wheel: null, torque: 0 };
 const RESET_PROBE_HEIGHT = 50;
 const RESET_CLEARANCE = 1;
 // The tire's slip stiffness makes explicit wheel-spin integration diverge at the 60 Hz physics rate, so each step is split.
@@ -68,6 +69,20 @@ function rotate(q: RAPIER.Rotation, v: Vec3): Vec3 {
   const u = { x: q.x, y: q.y, z: q.z };
   const t = scale(cross(u, v), 2);
   return add(add(v, scale(t, q.w)), cross(u, t));
+}
+
+const isFrontAxle = (g: WheelGeometry) => g.z < 0;
+
+function axlePairs(geometry: readonly WheelGeometry[]) {
+  const pair = (front: boolean) => {
+    const [left, right] = geometry
+      .map((g, i) => ({ g, i }))
+      .filter(({ g }) => isFrontAxle(g) === front)
+      .sort((a, b) => a.g.x - b.g.x)
+      .map(({ i }) => i);
+    return { left, right };
+  };
+  return { front: pair(true), rear: pair(false) };
 }
 
 function yawQuaternion(yaw: number): RAPIER.Rotation {
@@ -158,6 +173,8 @@ export function createVehicle(
       if (!hit) {
         wheel.grounded = false;
         wheel.compression = 0;
+        wheel.slipRatio = 0;
+        wheel.slipAngle = 0;
         return null;
       }
       wheel.grounded = true;
@@ -172,15 +189,22 @@ export function createVehicle(
     const loads = geometry.map((g, i) => {
       const contact = contacts[i];
       if (!contact) return 0;
-      const front = g.steered;
+      const front = isFrontAxle(g);
       return springForce(wheels[i].compression, contact.compressionVelocity, {
         stiffness: front ? cfg.suspension.stiffness.front : cfg.suspension.stiffness.rear,
         damping: front ? cfg.suspension.damping.front : cfg.suspension.damping.rear,
       });
     });
-    const frontRoll = antiRollForces(wheels[0].compression, wheels[1].compression, cfg.suspension.antiRoll.front);
-    const rearRoll = antiRollForces(wheels[2].compression, wheels[3].compression, cfg.suspension.antiRoll.rear);
-    const rollForces = [frontRoll.left, frontRoll.right, rearRoll.left, rearRoll.right];
+    const axles = axlePairs(geometry);
+    const rollForces = geometry.map(() => 0);
+    for (const [pair, stiffness] of [
+      [axles.front, cfg.suspension.antiRoll.front],
+      [axles.rear, cfg.suspension.antiRoll.rear],
+    ] as const) {
+      const roll = antiRollForces(wheels[pair.left].compression, wheels[pair.right].compression, stiffness);
+      rollForces[pair.left] = roll.left;
+      rollForces[pair.right] = roll.right;
+    }
     geometry.forEach((_, i) => {
       const contact = contacts[i];
       wheels[i].load = contact ? Math.max(0, loads[i] + rollForces[i]) : 0;
@@ -199,21 +223,31 @@ export function createVehicle(
     });
 
     const holding = speed < HOLD_SPEED && pedals.throttle === 0;
-    const rearOmega = (wheels[2].omega + wheels[3].omega) / 2;
-    drivetrain.rpm = engineRpm(rearOmega, drivetrain.gear, pedals.throttle, cfg);
+    const driven = wheels.filter((_, i) => geometry[i].driven);
+    const drivenOmega = driven.reduce((sum, w) => sum + w.omega, 0) / Math.max(driven.length, 1);
+    drivetrain.rpm = engineRpm(drivenOmega, drivetrain.gear, pedals.throttle, cfg);
     const direction = drivetrain.gear === -1 ? -1 : 1;
-    const drivenSlip = Math.max(wheels[2].slipRatio * direction, wheels[3].slipRatio * direction);
-    const engineNm = clutchOpen(rearOmega, drivetrain.gear, pedals.throttle, cfg)
+    const drivenSlip = Math.max(0, ...driven.map((w) => w.slipRatio * direction));
+    const engineNm = clutchOpen(drivenOmega, drivetrain.gear, pedals.throttle, cfg)
       ? 0
       : engineTorque(drivetrain.rpm, pedals.throttle, cfg.engine) * tractionControlFactor(drivenSlip, cfg.assists);
     const totalDrive = holding ? 0 : driveTorqueAtWheels(engineNm, drivetrain.gear, cfg.gearbox);
-    const split = splitLsd(totalDrive, wheels[2].omega, wheels[3].omega, cfg.differential);
-    const driveTorques = [0, 0, split.left, split.right];
+    const drivenAxles = [axles.front, axles.rear].filter((pair) => geometry[pair.left].driven && geometry[pair.right].driven);
+    const driveTorques = geometry.map(() => 0);
+    for (const pair of drivenAxles) {
+      const split = splitLsd(totalDrive / drivenAxles.length, wheels[pair.left].omega, wheels[pair.right].omega, cfg.differential);
+      driveTorques[pair.left] = split.left;
+      driveTorques[pair.right] = split.right;
+    }
 
-    const esc = stabilityBrake(
-      { speedMs: speed, steerAngle, yawRate: yawRate(), wheelbase: cfg.wheels.wheelbase, mu: cfg.tire.mu },
-      cfg.assists,
-    );
+    const forwardSpeed = forwardSpeedMs();
+    const esc =
+      forwardSpeed > 0 && drivetrain.gear !== -1
+        ? stabilityBrake(
+            { speedMs: forwardSpeed, steerAngle, yawRate: yawRate(), wheelbase: cfg.wheels.wheelbase, mu: cfg.tire.mu },
+            cfg.assists,
+          )
+        : NO_STABILITY_BRAKE;
     const baseBrakes = geometry.map((g) => brakeTorque(g, pedals.brake, input.handbrake, esc));
 
     const subDt = dt / WHEEL_SUBSTEPS;
@@ -269,11 +303,12 @@ export function createVehicle(
     g: WheelGeometry,
     brake: number,
     handbrake: boolean,
-    esc: ReturnType<typeof stabilityBrake>,
+    esc: { wheel: WheelId | null; torque: number },
   ): number {
-    const pedal = brake * (g.steered ? cfg.brakes.maxTorque.front : cfg.brakes.maxTorque.rear);
+    const front = isFrontAxle(g);
+    const pedal = brake * (front ? cfg.brakes.maxTorque.front : cfg.brakes.maxTorque.rear);
     const stability = esc.wheel === g.id ? esc.torque : 0;
-    const hand = handbrake && !g.steered ? cfg.brakes.handbrakeTorque : 0;
+    const hand = handbrake && !front ? cfg.brakes.handbrakeTorque : 0;
     return pedal + stability + hand;
   }
 
@@ -288,20 +323,24 @@ export function createVehicle(
       undefined,
       body,
     );
-    const groundY = hit ? y + RESET_PROBE_HEIGHT - hit.timeOfImpact : y;
     const f = forward();
-    body.setTranslation({ x, y: groundY + RESET_CLEARANCE, z }, true);
+    const resetY = hit ? y + RESET_PROBE_HEIGHT - hit.timeOfImpact + RESET_CLEARANCE : y;
+    body.setTranslation({ x, y: resetY, z }, true);
     body.setRotation(yawQuaternion(Math.atan2(-f.x, -f.z)), true);
     body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     velocityBeforeStep = { x: 0, y: 0, z: 0 };
+    drivetrain.gear = 1;
+    smoothedSteer = 0;
     for (const wheel of wheels) {
       wheel.omega = 0;
       wheel.compression = 0;
+      wheel.grounded = false;
+      wheel.slipRatio = 0;
+      wheel.slipAngle = 0;
+      wheel.load = 0;
     }
   }
-
-  reset();
 
   return {
     body,
