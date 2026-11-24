@@ -8,7 +8,6 @@ import {
   floor,
   fract,
   fwidth,
-  length,
   max,
   min,
   mix,
@@ -121,8 +120,6 @@ export function createFacadeMaterial(): MeshStandardNodeMaterial {
 
   const normal = normalGeometry;
   const wallF = step(abs(normal.y), 0.5);
-  const horizontal = vec2(normal.z.negate(), normal.x);
-  const along = horizontal.div(max(length(horizontal), 1e-4));
   const v = positionWorld.y;
   const aaU = max(fwidth(wallU), 1e-4);
   const aaV = max(fwidth(v), 1e-4);
@@ -225,7 +222,7 @@ export function createFacadeMaterial(): MeshStandardNodeMaterial {
 
   const parapetCap = wallF.mul(positive(v.sub(facadeTop.add(parapet).sub(PARAPET_CAP)), aaV));
   const grime = wallF.mul(float(1).sub(smoothstep(0, GRIME_HEIGHT, v))).mul(0.1);
-  const noise = wallF.mul(valueNoise(vec2(dot(positionWorld.xz, along), v)).sub(0.5)).mul(0.06);
+  const noise = wallF.mul(valueNoise(vec2(positionWorld.x.add(positionWorld.z), v)).sub(0.5)).mul(0.06);
 
   const trim = color(palette.trimLight);
   const accentChoice = fract(seed.mul(7.37));

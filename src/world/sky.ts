@@ -51,6 +51,8 @@ const DOME_SCALE = 2500;
 const LIGHT_DISTANCE = 300;
 const MOON_MIN_ELEVATION_RAD = (25 * Math.PI) / 180;
 const DEFAULT_SHADOW_MAP_SIZE = 2048;
+const SHADOW_BIAS = -0.0001;
+const NORMAL_BIAS_TEXELS = 1;
 const STAR_CELLS = 400;
 const STAR_THRESHOLD = 0.9985;
 const STAR_BRIGHTNESS = 0.6;
@@ -113,6 +115,7 @@ export function createSky(renderer: WebGPURenderer, scene: Scene, camera: Perspe
 
   const light = new DirectionalLight();
   light.shadow.mapSize.setScalar(DEFAULT_SHADOW_MAP_SIZE);
+  light.shadow.bias = SHADOW_BIAS;
   const createShadowNode = () => {
     const node = new CSMShadowNode(light, { cascades: 3, maxFar: 400, mode: 'practical', lightMargin: 200 });
     node.fade = true;
@@ -181,6 +184,8 @@ export function createSky(renderer: WebGPURenderer, scene: Scene, camera: Perspe
         if (!cascade.shadow) continue;
         cascade.shadow.autoUpdate = false;
         cascade.shadow.needsUpdate = true;
+        const texel = (cascade.shadow.camera.right - cascade.shadow.camera.left) / cascade.shadow.mapSize.width;
+        cascade.shadow.normalBias = NORMAL_BIAS_TEXELS * texel;
       }
 
       ambient.color.set(state.skyColor);
