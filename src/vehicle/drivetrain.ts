@@ -36,10 +36,18 @@ export function engineTorque(rpm: number, throttle: number, cfg: CarConfig['engi
   return drive + braking;
 }
 
+function wheelSideRpm(drivenWheelOmega: number, gear: number, cfg: CarConfig['gearbox']): number {
+  return (Math.abs(drivenWheelOmega) * gearRatio(gear, cfg) * cfg.final * 60) / (2 * Math.PI);
+}
+
+export function clutchOpen(drivenWheelOmega: number, gear: number, throttle: number, cfg: CarConfig): boolean {
+  return throttle === 0 && wheelSideRpm(drivenWheelOmega, gear, cfg.gearbox) < cfg.engine.clutchEngageRpm;
+}
+
 export function engineRpm(drivenWheelOmega: number, gear: number, throttle: number, cfg: CarConfig): number {
   const { idleRpm, redlineRpm, clutchEngageRpm } = cfg.engine;
   if (gear === NEUTRAL) return Math.max(idleRpm, idleRpm + throttle * (redlineRpm - idleRpm));
-  const wheelRpm = (Math.abs(drivenWheelOmega) * gearRatio(gear, cfg.gearbox) * cfg.gearbox.final * 60) / (2 * Math.PI);
+  const wheelRpm = wheelSideRpm(drivenWheelOmega, gear, cfg.gearbox);
   if (wheelRpm < clutchEngageRpm) {
     return Math.max(idleRpm, clutchEngageRpm * throttle + idleRpm * (1 - throttle));
   }

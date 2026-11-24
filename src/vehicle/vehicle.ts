@@ -4,6 +4,7 @@ import { absBrakeTorque, stabilityBrake, tractionControlFactor } from './assists
 import { wheelGeometry, type CarConfig, type WheelGeometry } from './carConfig';
 import {
   autoShift,
+  clutchOpen,
   driveTorqueAtWheels,
   engineRpm,
   engineTorque,
@@ -202,7 +203,9 @@ export function createVehicle(
     drivetrain.rpm = engineRpm(rearOmega, drivetrain.gear, pedals.throttle, cfg);
     const direction = drivetrain.gear === -1 ? -1 : 1;
     const drivenSlip = Math.max(wheels[2].slipRatio * direction, wheels[3].slipRatio * direction);
-    const engineNm = engineTorque(drivetrain.rpm, pedals.throttle, cfg.engine) * tractionControlFactor(drivenSlip, cfg.assists);
+    const engineNm = clutchOpen(rearOmega, drivetrain.gear, pedals.throttle, cfg)
+      ? 0
+      : engineTorque(drivetrain.rpm, pedals.throttle, cfg.engine) * tractionControlFactor(drivenSlip, cfg.assists);
     const totalDrive = holding ? 0 : driveTorqueAtWheels(engineNm, drivetrain.gear, cfg.gearbox);
     const split = splitLsd(totalDrive, wheels[2].omega, wheels[3].omega, cfg.differential);
     const driveTorques = [0, 0, split.left, split.right];
