@@ -4,7 +4,7 @@
 
 **Goal:** A browser game where the owner drives one car with realistic-core, forgiving physics on a flat test track, with chase camera, HUD and a live tuning panel — ending at the owner's test-drive checkpoint.
 
-**Architecture:** Plain TypeScript modules, no framework. Physics math (tires, suspension, drivetrain, assists, steering) lives in pure functions with unit tests; `vehicle.ts` composes them on a Rapier rigid body stepped at a fixed 60 Hz; rendering (three.js WebGPU) only reads physics state and interpolates. The city, day cycle and art passes are later plans.
+**Architecture:** Plain TypeScript modules, no framework. Physics math (tires, suspension, drivetrain, assists, steering) lives in small pure functions; `vehicle.ts` composes them on a Rapier rigid body stepped at a fixed 60 Hz; rendering (three.js WebGPU) only reads physics state and interpolates. The city, day cycle and art passes are later plans.
 
 **Tech Stack:** Vite 8.3.5, TypeScript 7.0.2 (strict), three 0.187.0 (`three/webgpu`, `three/tsl`), @dimforge/rapier3d-compat 0.21.0, lil-gui 0.21.0, @fontsource/inter 5.3.0, @fontsource/poiret-one 5.3.0.
 
@@ -53,7 +53,7 @@
 
 - [ ] **Step 1: Initialize the repo and tooling**
 
-`git init`; `.gitignore` with `node_modules/`, `dist/`, `.DS_Store`. `package.json` scripts: `dev` (`vite`), `build` (`vite build`), `test` (`vitest run`), `typecheck` (`tsc --noEmit`), `check` (`npm run typecheck && npm run test`). `tsconfig.json`: `strict`, `target`/`module` `ESNext`, `moduleResolution` `bundler`, `lib` `["ESNext","DOM"]`, `types` `["vite/client"]`. `vite.config.ts`: `build.target: 'esnext'`; Vitest `environment: 'node'`. `README.md`: three lines — what it is, `npm install`, `npm run dev`, `npm run check`. `npm install`.
+`git init`; `.gitignore` with `node_modules/`, `dist/`, `.DS_Store`. `package.json` scripts: `dev` (`vite`), `build` (`vite build`), `typecheck` (`tsc --noEmit`), `check` (`npm run typecheck && npm run build`). `tsconfig.json`: `strict`, `target`/`module` `ESNext`, `moduleResolution` `bundler`, `lib` `["ESNext","DOM"]`, `types` `["vite/client"]`. `vite.config.ts`: `build.target: 'esnext'`. `README.md`: three lines — what it is, `npm install`, `npm run dev`, `npm run check`. `npm install`.
 
 - [ ] **Step 2: Write failing tests**
 
