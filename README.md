@@ -44,10 +44,10 @@ post-processing. It reads `-` when the browser or adapter lacks the `timestamp-q
 physics run before the span opens, but CPU time spent encoding the passes inside it still counts, so it is
 an upper bound on GPU work rather than an exact figure.
 
-Add `?bench` to the URL for the benchmark drive. It fixes the clock at 21:00, waits 3 s for shaders and
-environment bakes, then moves the car at 54 km/h along a loop up Ocean Drive and back down Collins Avenue,
-without stepping physics and ignoring player input. The run lasts the loop's length at that speed, capped
-at 180 s, so in practice it covers Ocean Drive and the first stretch of Collins. At the end an overlay and a
+Add `?bench` to the URL for the benchmark drive. It fixes the clock at night, waits for shaders and
+environment bakes, then moves the car at a steady speed up Ocean Drive and on toward Collins Avenue,
+without stepping physics and ignoring player input; `src/debug/benchmark.ts` holds the hour, speed and
+duration. At the end an overlay and a
 `console.table` give the average, 95th-percentile and worst frame time in ms for the CPU (the interval
 between frames) and the GPU (one reading per resolved frame), plus the frame count and the quality settings
 in use. Compare runs at the same window size and display refresh rate. A CPU average pinned at the refresh

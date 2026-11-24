@@ -74,7 +74,7 @@ function benchmarkLoop(manifest: CityManifest): Point[] | null {
     .sort((a, b) => a.z - b.z);
   const loop = movingAverage([...outbound, ...back], SMOOTHING_WINDOW_METERS);
   if (loop.length < 2) return null;
-  return [...loop, loop[0]];
+  return loop;
 }
 
 function summarize(samples: number[]): Summary | null {
@@ -122,8 +122,7 @@ export function createBenchmark(manifest: CityManifest, qualityLabel: () => stri
   let active = true;
 
   const sampleAt = (distance: number): BenchSample => {
-    const along = distance % length;
-    if (along < distances[segment]) segment = 0;
+    const along = Math.min(distance, length);
     while (distances[segment + 1] < along) segment++;
     const a = path[segment];
     const b = path[segment + 1];

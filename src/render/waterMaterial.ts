@@ -35,6 +35,7 @@ import { shoreDistance, type Shore } from './shoreField';
 import { nightFactor } from './timeUniforms';
 
 const GRAVITY = 9.81;
+const DEFAULT_REFLECTION_SCALE = 0.5;
 const WAVES = [
   { wavelength: 9, slope: 0.08, direction: [1, 0.35] },
   { wavelength: 5.3, slope: 0.06, direction: [-0.45, 1] },
@@ -95,7 +96,7 @@ function waveSlope(position: Node<'vec2'>, calm: Node<'float'>): Node<'vec2'> {
   return slope.mul(calm);
 }
 
-export interface Water {
+interface Water {
   mesh: Mesh;
   setReflections(enabled: boolean): void;
   setReflectionScale(scale: number): void;
@@ -136,7 +137,7 @@ export function createWater(shore: DataTexture, area: Shore, size: number): Wate
     .mul(float(1).sub(nightFactor))
     .mul(float(1).sub(schlick))
     .mul(float(1).sub(foam));
-  const reflection = reflector();
+  const reflection = reflector({ resolutionScale: DEFAULT_REFLECTION_SCALE });
   reflection.uvNode = reflection.uvNode!.add(normal.xz.mul(REFLECTION_DISTORTION));
   const reflectedEmissive = scatter.add(reflection.rgb.mul(fresnel).mul(float(1).sub(foam)));
 
