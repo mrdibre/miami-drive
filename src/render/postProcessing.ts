@@ -31,11 +31,11 @@ export function createPostProcessing(renderer: WebGPURenderer, scene: Scene, cam
 
   const grade = (input: Node<'vec3'>) => {
     const luma = dot(input, LUMA_WEIGHTS);
-    const saturate = (amount: number) => mix(vec3(luma), input, float(amount));
+    const adjustSaturation = (amount: number) => mix(vec3(luma), input, float(amount));
 
-    const cinematic = mix(saturate(CINEMATIC_SATURATION).mul(CINEMATIC_TINT), shadowLift, float(CINEMATIC_SHADOW_LIFT).mul(float(1).sub(luma).max(0)));
+    const cinematic = mix(adjustSaturation(CINEMATIC_SATURATION).mul(CINEMATIC_TINT), shadowLift, float(CINEMATIC_SHADOW_LIFT).mul(float(1).sub(luma).max(0)));
     const nightTint = mix(NIGHT_SHADOW_TINT, vec3(1), smoothstep(0.2, 1.0, luma));
-    const night = saturate(NIGHT_SATURATION).mul(nightTint);
+    const night = adjustSaturation(NIGHT_SATURATION).mul(nightTint);
 
     return input.mul(neutralWeight).add(cinematic.mul(cinematicWeight)).add(night.mul(nightWeight));
   };
