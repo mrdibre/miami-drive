@@ -30,6 +30,7 @@ function toGeometry(mesh: MeshArrays): BufferGeometry {
   geometry.setAttribute('normal', new BufferAttribute(mesh.normals, 3));
   geometry.setAttribute('color', new BufferAttribute(mesh.colors, 3));
   geometry.setIndex(new BufferAttribute(mesh.indices, 1));
+  geometry.computeBoundingSphere();
   return geometry;
 }
 

@@ -54,11 +54,27 @@ async function fetchJson<T>(url: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+export class CityLoadError extends Error {
+  constructor(options: { cause: unknown }) {
+    super('Falha ao carregar a cidade', options);
+  }
+}
+
+function srgbToLinear(channel: number): number {
+  return channel < 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+}
+
+function toLinearColors(values: number[]): Float32Array {
+  const linear = new Float32Array(values.length);
+  for (let i = 0; i < values.length; i++) linear[i] = srgbToLinear(values[i]!);
+  return linear;
+}
+
 function toMeshArrays(mesh: RawMesh): MeshArrays {
   return {
     positions: Float32Array.from(mesh.positions),
     normals: Float32Array.from(mesh.normals),
-    colors: Float32Array.from(mesh.colors),
+    colors: toLinearColors(mesh.colors),
     indices: Uint32Array.from(mesh.indices),
   };
 }
@@ -86,6 +102,6 @@ export async function loadCity(): Promise<CityData> {
     );
     return { manifest, tiles: new Map(entries) };
   } catch (cause) {
-    throw new Error('Falha ao carregar a cidade', { cause });
+    throw new CityLoadError({ cause });
   }
 }
