@@ -1,8 +1,6 @@
 export interface CityManifest {
-  version: number;
-  tileSize: number;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
-  tiles: { key: string; minX: number; minZ: number }[];
+  tiles: string[];
   spawn: { x: number; z: number; yaw: number };
   roadNames: string[];
   roadPoints: number[][];
@@ -47,6 +45,8 @@ interface RawTile {
   lamps: [number, number][];
   palms: [number, number][];
 }
+
+const CITY_URL = `${import.meta.env.BASE_URL}city/`;
 
 async function fetchJson<T>(url: string): Promise<T> {
   const response = await fetch(url);
@@ -96,9 +96,9 @@ function toTile(raw: RawTile): CityTile {
 
 export async function loadCity(): Promise<CityData> {
   try {
-    const manifest = await fetchJson<CityManifest>('/city/manifest.json');
+    const manifest = await fetchJson<CityManifest>(`${CITY_URL}manifest.json`);
     const entries = await Promise.all(
-      manifest.tiles.map(async ({ key }) => [key, toTile(await fetchJson<RawTile>(`/city/tiles/${key}.json`))] as const),
+      manifest.tiles.map(async (key) => [key, toTile(await fetchJson<RawTile>(`${CITY_URL}tiles/${key}.json`))] as const),
     );
     return { manifest, tiles: new Map(entries) };
   } catch (cause) {

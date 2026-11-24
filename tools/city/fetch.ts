@@ -1,15 +1,15 @@
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { BBOX } from "./bbox.ts";
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { BBOX } from './bbox.ts';
 
 const ENDPOINTS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
 ];
 const BACKOFF_MS = [5000, 10000, 20000, 40000];
 const REQUEST_TIMEOUT_MS = 200_000;
-const OUTPUT = "data/osm/south-beach.json";
+const OUTPUT = 'data/osm/south-beach.json';
 
 const area = `${BBOX.south},${BBOX.west},${BBOX.north},${BBOX.east}`;
 const QUERY = `[out:json][timeout:180];
@@ -35,17 +35,28 @@ type OverpassResponse = { elements: OsmElement[] };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+class HttpError extends Error {
+  status: number;
+
+  constructor(endpoint: string, status: number) {
+    super(`${endpoint} HTTP ${status}`);
+    this.status = status;
+  }
+}
+
+const isRetryable = (error: Error) => !(error instanceof HttpError) || error.status === 429 || error.status >= 500;
+
 async function request(endpoint: string): Promise<OverpassResponse> {
   const response = await fetch(endpoint, {
-    method: "POST",
+    method: 'POST',
     headers: {
-      "User-Agent": "miami-drive-city-fetch",
-      "Content-Type": "application/x-www-form-urlencoded",
+      'User-Agent': 'miami-drive-city-fetch',
+      'Content-Type': 'application/x-www-form-urlencoded',
     },
     body: new URLSearchParams({ data: QUERY }),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`${endpoint} HTTP ${response.status}`);
+  if (!response.ok) throw new HttpError(endpoint, response.status);
   const text = await response.text();
   let parsed: OverpassResponse;
   try {
@@ -60,7 +71,7 @@ async function request(endpoint: string): Promise<OverpassResponse> {
 }
 
 async function fetchSnapshot(): Promise<OverpassResponse> {
-  let lastError = new Error("no endpoints configured");
+  let lastError = new Error('no endpoints configured');
   for (const endpoint of ENDPOINTS) {
     for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt++) {
       try {
@@ -68,6 +79,10 @@ async function fetchSnapshot(): Promise<OverpassResponse> {
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
         console.error(`${lastError.message} (attempt ${attempt + 1}/${BACKOFF_MS.length + 1})`);
+        if (!isRetryable(lastError)) {
+          console.error(`Overpass rejected the request: ${lastError.message}`);
+          process.exit(1);
+        }
         if (attempt < BACKOFF_MS.length) await sleep(BACKOFF_MS[attempt]);
       }
     }
@@ -84,5 +99,5 @@ const temporary = `${OUTPUT}.tmp`;
 writeFileSync(temporary, JSON.stringify(snapshot));
 renameSync(temporary, OUTPUT);
 console.log(
-  `Saved ${snapshot.elements.length} elements (${count("way")} ways, ${count("relation")} relations, ${count("node")} nodes) to ${OUTPUT}`,
+  `Saved ${snapshot.elements.length} elements (${count('way')} ways, ${count('relation')} relations, ${count('node')} nodes) to ${OUTPUT}`,
 );

@@ -1,3 +1,4 @@
+import { clipSegment, lerp } from './clip.ts';
 import { signedArea } from './projection.ts';
 import type { Rect, Ring, Vec2 } from './types.ts';
 
@@ -52,32 +53,8 @@ function outside(p: Vec2, rect: Rect): boolean {
   return p.x < rect.minX || p.x > rect.maxX || p.z < rect.minZ || p.z > rect.maxZ;
 }
 
-function clipSegment(a: Vec2, b: Vec2, rect: Rect): [number, number] | null {
-  const dx = b.x - a.x;
-  const dz = b.z - a.z;
-  const p = [-dx, dx, -dz, dz];
-  const q = [a.x - rect.minX, rect.maxX - a.x, a.z - rect.minZ, rect.maxZ - a.z];
-  let t0 = 0;
-  let t1 = 1;
-  for (let k = 0; k < 4; k++) {
-    if (p[k] === 0) {
-      if (q[k]! < 0) return null;
-      continue;
-    }
-    const t = q[k]! / p[k]!;
-    if (p[k]! < 0) t0 = Math.max(t0, t);
-    else t1 = Math.min(t1, t);
-    if (t0 > t1) return null;
-  }
-  return [t0, t1];
-}
-
 function gapError(p: Vec2): Error {
   return new Error(`Coastline gap near (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
-}
-
-function lerp(a: Vec2, b: Vec2, t: number): Vec2 {
-  return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
 }
 
 function clipChain(chain: Vec2[], rect: Rect): Vec2[][] {

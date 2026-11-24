@@ -21,6 +21,7 @@ function leftOf(direction: Vec2): Vec2 {
 
 export interface FootprintIndex {
   contains(p: Vec2): boolean;
+  near(p: Vec2, margin: number): boolean;
 }
 
 export function createFootprintIndex(buildings: Building[]): FootprintIndex {
@@ -38,10 +39,20 @@ export function createFootprintIndex(buildings: Building[]): FootprintIndex {
       }
     }
   }
+  const candidatesAt = (p: Vec2): Building[] => cells.get(cellKey(Math.floor(p.x / FOOTPRINT_CELL), Math.floor(p.z / FOOTPRINT_CELL))) ?? [];
+  const contains = (p: Vec2): boolean =>
+    candidatesAt(p).some((b) => pointInRing(p, b.outer) && !b.holes.some((hole) => pointInRing(p, hole)));
+  const nearRing = (p: Vec2, ring: Vec2[], margin: number): boolean =>
+    ring.some((a, i) => distanceToSegment(p, a, ring[(i + 1) % ring.length]!) < margin);
   return {
-    contains(p) {
-      const candidates = cells.get(cellKey(Math.floor(p.x / FOOTPRINT_CELL), Math.floor(p.z / FOOTPRINT_CELL))) ?? [];
-      return candidates.some((b) => pointInRing(p, b.outer) && !b.holes.some((hole) => pointInRing(p, hole)));
+    contains,
+    near(p, margin) {
+      if (contains(p)) return true;
+      const candidates = new Set<Building>();
+      for (const dx of [-margin, margin]) {
+        for (const dz of [-margin, margin]) for (const b of candidatesAt({ x: p.x + dx, z: p.z + dz })) candidates.add(b);
+      }
+      return [...candidates].some((b) => [b.outer, ...b.holes].some((ring) => nearRing(p, ring, margin)));
     },
   };
 }

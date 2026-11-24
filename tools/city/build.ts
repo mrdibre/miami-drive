@@ -1,8 +1,9 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { clipPolygonToRect } from './clip.ts';
+import { clipPolygonToRect, clipPolylineToRect } from './clip.ts';
 import { buildLandPolygons } from './coastline.ts';
 import { appendMesh, curbedStrip, emptyMesh, extrudeBuilding, flatPolygon, ribbon } from './geometry.ts';
 import type { Color, MeshData } from './geometry.ts';
+import { createLandMask } from './landMask.ts';
 import { extractFeatures } from './osm.ts';
 import { cityPalette } from './palette.ts';
 import { createFootprintIndex, createRoadClearance, placeLamps, placePalms } from './placements.ts';
@@ -14,14 +15,16 @@ const SNAPSHOT = 'data/osm/south-beach.json';
 const OVERRIDES = 'data/city/overrides.json';
 const OUTPUT = 'public/city';
 const TILE_SIZE = 250;
-const ROAD_Y: Record<RoadKind, number> = { path: 0.02, service: 0.025, local: 0.03, secondary: 0.035, major: 0.04 };
+const ROAD_Y: Record<RoadKind, number> = { path: 0.04, service: 0.045, local: 0.05, secondary: 0.055, major: 0.06 };
 const SIDEWALK_WIDTH = 2;
 const CURB_HEIGHT = 0.12;
 const JUNCTION_CLEARANCE = 2.5;
 const MIN_SIDEWALK_LENGTH = 1;
+const MIN_ROAD_LENGTH = 1;
 const LAND_Y = 0;
-const AREA_Y = 0.005;
+const AREA_Y: Record<'beach' | 'park', number> = { beach: 0.01, park: 0.02 };
 const ROAD_POINT_SPACING = 10;
+const ROAD_POINT_FOOTPRINT_CLEARANCE = 3;
 const SPAWN_STREET = 'Ocean Drive';
 const DECO_COLORS: Color[] = [cityPalette.blush, cityPalette.mint, cityPalette.cream];
 const STYLE_COLORS: Record<Exclude<BuildingStyle, 'deco'>, Color> = {
@@ -51,6 +54,11 @@ function tileIndex(value: number): number {
 
 function tileKey(p: Vec2): string {
   return `${tileIndex(p.x)}_${tileIndex(p.z)}`;
+}
+
+function withinOneTile(ring: Ring): boolean {
+  const key = tileKey(ring[0]!);
+  return ring.every((p) => tileKey(p) === key);
 }
 
 function tileAt(key: string): Tile {
@@ -149,9 +157,12 @@ function addGround(outer: Ring, holes: Ring[], y: number, color: Color): number 
   const tileHoles = new Map<string, Ring[]>();
   let straddling = 0;
   for (const hole of holes) {
+    if (!withinOneTile(hole)) {
+      straddling++;
+      continue;
+    }
     const key = tileKey(hole[0]!);
-    if (hole.every((p) => tileKey(p) === key)) tileHoles.set(key, [...(tileHoles.get(key) ?? []), hole]);
-    else straddling++;
+    tileHoles.set(key, [...(tileHoles.get(key) ?? []), hole]);
   }
   for (let i = tileIndex(box.minX); i <= tileIndex(box.maxX); i++) {
     for (let j = tileIndex(box.minZ); j <= tileIndex(box.maxZ); j++) {
@@ -176,7 +187,7 @@ function round(value: number, digits: number): number {
 
 function roundedMesh(mesh: MeshData): MeshData {
   return {
-    positions: mesh.positions.map((v) => round(v, 2)),
+    positions: mesh.positions.map((v, i) => round(v, i % 3 === 1 ? 3 : 2)),
     normals: mesh.normals.map((v) => round(v, 3)),
     colors: mesh.colors.map((v) => round(v, 3)),
     indices: mesh.indices,
@@ -216,9 +227,21 @@ function main(): void {
     appendMesh(tileAt(tileKey(centroid(building.outer))).buildings, extrudeBuilding(building, buildingColor(building)));
   }
 
+  const water = features.areas.filter((a) => a.kind === 'water');
+  const landHoles = land.map((ring) => water.filter((area) => ringInsideRing(area.outer, ring)).map((area) => area.outer));
+  const mask = createLandMask(land, landHoles.flat().filter(withinOneTile));
+  const roads = features.roads.flatMap((road) =>
+    clipPolylineToRect(road.points, features.bounds)
+      .flatMap((points) => (road.drivable ? mask.splitOverLand(points) : [points]))
+      .filter((points) => polylineLength(points) >= MIN_ROAD_LENGTH)
+      .map((points) => ({ ...road, points })),
+  );
+  const drivableLength = (list: Road[]): number => list.filter((r) => r.drivable).reduce((sum, r) => sum + polylineLength(r.points), 0);
+  const droppedDrivable = drivableLength(features.roads) - drivableLength(roads);
+
   let roadRuns = 0;
-  const cutsFor = junctionCuts(features.roads);
-  for (const road of features.roads) {
+  const cutsFor = junctionCuts(roads);
+  for (const road of roads) {
     const color = road.drivable ? cityPalette.asphalt : cityPalette.sidewalk;
     for (const run of tileRuns(road.points)) {
       appendMesh(tileAt(run.key).roads, ribbon(run.points, road.width, ROAD_Y[road.kind], color));
@@ -235,30 +258,28 @@ function main(): void {
     }
   }
 
-  const water = features.areas.filter((a) => a.kind === 'water');
   let straddlingWater = 0;
   let straddlingAreaHoles = 0;
-  for (const ring of land) {
-    const holes = water.filter((area) => ringInsideRing(area.outer, ring)).map((area) => area.outer);
-    straddlingWater += addGround(ring, holes, LAND_Y, cityPalette.land);
-  }
+  land.forEach((ring, i) => {
+    straddlingWater += addGround(ring, landHoles[i]!, LAND_Y, cityPalette.land);
+  });
   const groundAreas = features.areas.filter((a): a is Area & { kind: 'beach' | 'park' } => a.kind !== 'water');
   for (const area of groundAreas) {
-    straddlingAreaHoles += addGround(area.outer, area.holes, AREA_Y, area.kind === 'beach' ? cityPalette.sand : cityPalette.grass);
+    straddlingAreaHoles += addGround(area.outer, area.holes, AREA_Y[area.kind], area.kind === 'beach' ? cityPalette.sand : cityPalette.grass);
   }
   if (straddlingWater > 0) console.warn(`Ignored ${straddlingWater} water-in-land hole(s) that cross a tile boundary`);
   if (straddlingAreaHoles > 0) console.warn(`Ignored ${straddlingAreaHoles} park/beach hole(s) that cross a tile boundary`);
 
   const footprints = createFootprintIndex(buildings);
-  const clearance = createRoadClearance(features.roads);
-  const { lamps, procedural } = placeLamps(features.roads, features.lamps, footprints, clearance);
+  const clearance = createRoadClearance(roads);
+  const { lamps, procedural } = placeLamps(roads, features.lamps, footprints, clearance);
   for (const lamp of lamps) tileAt(tileKey(lamp)).lamps.push(lamp);
-  const palms = placePalms(features.roads, features.trees, footprints, clearance);
+  const palms = placePalms(roads, features.trees, footprints, clearance);
   for (const palm of palms) tileAt(tileKey(palm)).palms.push(palm);
 
   const roadNames: string[] = [];
   const roadPoints: [number, number, number, number][] = [];
-  for (const road of features.roads) {
+  for (const road of roads) {
     if (!road.drivable) continue;
     let nameIndex = -1;
     if (road.name !== null) {
@@ -266,7 +287,9 @@ function main(): void {
       if (nameIndex === -1) nameIndex = roadNames.push(road.name) - 1;
     }
     for (const sample of samplePolyline(road.points, ROAD_POINT_SPACING, 0)) {
-      roadPoints.push([round(sample.point.x, 2), round(sample.point.z, 2), round(yawOf(sample.direction), 3), nameIndex]);
+      const point = { x: round(sample.point.x, 2), z: round(sample.point.z, 2) };
+      if (!mask.contains(point) || footprints.near(point, ROAD_POINT_FOOTPRINT_CLEARANCE)) continue;
+      roadPoints.push([point.x, point.z, round(yawOf(sample.direction), 3), nameIndex]);
     }
   }
   const spawnName = roadNames.indexOf(SPAWN_STREET);
@@ -300,18 +323,13 @@ function main(): void {
     });
   }
   write(`${OUTPUT}/manifest.json`, {
-    version: 1,
-    tileSize: TILE_SIZE,
     bounds: {
       minX: round(features.bounds.minX, 2),
       maxX: round(features.bounds.maxX, 2),
       minZ: round(features.bounds.minZ, 2),
       maxZ: round(features.bounds.maxZ, 2),
     },
-    tiles: keys.map((key) => {
-      const [i, j] = key.split('_').map(Number);
-      return { key, minX: i! * TILE_SIZE, minZ: j! * TILE_SIZE };
-    }),
+    tiles: keys,
     spawn,
     roadNames,
     roadPoints,
@@ -322,7 +340,8 @@ function main(): void {
   const landFraction = land.reduce((sum, ring) => sum + signedArea(ring), 0) / ((bounds.maxX - bounds.minX) * (bounds.maxZ - bounds.minZ));
   console.log(`tiles: ${keys.length}`);
   console.log(`buildings: deco ${styleCounts.deco} / residential ${styleCounts.residential} / tower ${styleCounts.tower} (${skipped.size} override(s))`);
-  console.log(`road segments: ${roadRuns} (from ${features.roads.length} roads)`);
+  console.log(`road segments: ${roadRuns} (from ${features.roads.length} roads; ${(droppedDrivable / 1000).toFixed(2)} km of drivable road outside the bounds or off land dropped)`);
+  console.log(`road points: ${roadPoints.length}`);
   console.log(`lamps: ${lamps.length} (${lamps.length - procedural} OSM + ${procedural} procedural)`);
   console.log(`palms: ${palms.length}`);
   console.log(`land fraction: ${landFraction.toFixed(3)}`);

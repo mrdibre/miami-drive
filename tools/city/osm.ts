@@ -79,6 +79,17 @@ function areaKindOf(tags: Tags): AreaKind | null {
   return null;
 }
 
+function featureOf(tags: Tags): string | null {
+  return tags.building !== undefined ? 'building' : areaKindOf(tags);
+}
+
+function ringKey(ring: Ring): string {
+  const points = ring.map((p) => `${p.x.toFixed(2)},${p.z.toFixed(2)}`);
+  let start = 0;
+  for (let i = 1; i < points.length; i++) if (points[i]! < points[start]!) start = i;
+  return [...points.slice(start), ...points.slice(0, start)].join(';');
+}
+
 function parseHeight(raw: string | undefined): number | null {
   if (raw === undefined) return null;
   const match = /^\s*(\d+(?:\.\d+)?)\s*m?\s*$/.exec(raw);
@@ -164,20 +175,25 @@ export function extractFeatures(osm: { elements: unknown[] }): Extraction {
   };
 
   const polygons: { id: number; tags: Tags; outer: Ring; holes: Ring[] }[] = [];
+  const multipolygons = relations.filter((relation) => relation.tags?.type === 'multipolygon' && featureOf(relation.tags) !== null);
+  const relationOuters = new Set(
+    multipolygons.flatMap((relation) =>
+      relation.members.filter((m) => m.type === 'way' && m.role !== 'inner').map((m) => `${m.ref}:${featureOf(relation.tags!)}`),
+    ),
+  );
 
   for (const way of ways.values()) {
     const tags = way.tags ?? {};
-    if (tags.building === undefined && areaKindOf(tags) === null) continue;
+    const feature = featureOf(tags);
+    if (feature === null || relationOuters.has(`${way.id}:${feature}`)) continue;
     if (way.nodes[0] !== way.nodes[way.nodes.length - 1]) continue;
     const outer = toRing(way.nodes, true);
     if (outer) polygons.push({ id: way.id, tags, outer, holes: [] });
   }
 
   let unclosedRings = 0;
-  for (const relation of relations) {
-    const tags = relation.tags ?? {};
-    if (tags.type !== 'multipolygon') continue;
-    if (tags.building === undefined && areaKindOf(tags) === null) continue;
+  for (const relation of multipolygons) {
+    const tags = relation.tags!;
     const memberNodes = (inner: boolean): number[][] =>
       relation.members
         .filter((m) => m.type === 'way' && (m.role === 'inner') === inner)
@@ -198,6 +214,14 @@ export function extractFeatures(osm: { elements: unknown[] }): Extraction {
     }
   }
   if (unclosedRings > 0) warnings.push(`${unclosedRings} multipolygon ring(s) could not be closed and were skipped`);
+
+  const seenRings = new Set<string>();
+  const uniquePolygons = polygons.filter((polygon) => {
+    const key = `${featureOf(polygon.tags)}:${ringKey(polygon.outer)}`;
+    if (seenRings.has(key)) return false;
+    seenRings.add(key);
+    return true;
+  });
 
   const roads: Road[] = [];
   const coastlines: Vec2[][] = [];
@@ -235,7 +259,7 @@ export function extractFeatures(osm: { elements: unknown[] }): Extraction {
 
   const buildings: Building[] = [];
   const areas: Area[] = [];
-  for (const polygon of polygons) {
+  for (const polygon of uniquePolygons) {
     if (polygon.tags.building !== undefined) {
       if (polygon.tags.building === 'no') continue;
       const height = buildingHeight(polygon.tags, signedArea(polygon.outer));
