@@ -1,10 +1,10 @@
 import { palette } from '../theme/palette';
 import './hud.css';
 
-export function createAttribution(root: HTMLElement): void {
+export function createAttribution(root: HTMLElement, text: string): void {
   const element = document.createElement('div');
   element.className = 'attribution';
   element.style.setProperty('--attribution-cream', palette.cream);
-  element.textContent = '© OpenStreetMap contributors';
+  element.textContent = text;
   root.appendChild(element);
 }

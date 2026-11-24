@@ -34,6 +34,7 @@ export interface Vehicle {
   step(input: DriverInput, dt: number): void;
   reset(): void;
   placeAt(x: number, z: number, yaw: number): void;
+  heading(): number;
   applyMassProperties(): void;
   speedMs(): number;
   lateralAccel(): number;
@@ -360,10 +361,14 @@ export function createVehicle(
     }
   }
 
+  function heading(): number {
+    const f = forward();
+    return Math.atan2(-f.x, -f.z);
+  }
+
   function reset(): void {
     const { x, z } = body.translation();
-    const f = forward();
-    placeAt(x, z, Math.atan2(-f.x, -f.z));
+    placeAt(x, z, heading());
   }
 
   return {
@@ -374,6 +379,7 @@ export function createVehicle(
     step,
     reset,
     placeAt,
+    heading,
     applyMassProperties,
     speedMs,
     lateralAccel: lateralAccelFromVelocityChange,

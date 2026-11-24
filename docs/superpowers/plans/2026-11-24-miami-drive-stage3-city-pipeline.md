@@ -129,13 +129,11 @@
   - `public/city/manifest.json`:
     ```ts
     {
-      version: 1;
-      tileSize: 250;
       bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
-      tiles: { key: string; minX: number; minZ: number }[];   // key = `${i}_${j}`, i = floor(x/250), j = floor(z/250)
+      tiles: string[];                                         // tile keys `${i}_${j}`, i = floor(x/250), j = floor(z/250)
       spawn: { x: number; z: number; yaw: number };
       roadNames: string[];
-      roadPoints: [number, number, number, number][];          // [x, z, yaw, nameIndex | -1], every ~10 m along drivable roads
+      roadPoints: [number, number, number, number][];          // [x, z, yaw, nameIndex | -1], every ~10 m along drivable roads, only on land and ≥ 3 m from any building footprint
       attribution: '© OpenStreetMap contributors';
     }
     ```
@@ -147,15 +145,15 @@
       lamps: [number, number][]; palms: [number, number][];
     }
     ```
-  - All coordinates rounded to 0.01 m; colors to 3 decimals.
+  - Horizontal coordinates rounded to 0.01 m, heights to 0.001 m (the layer offsets below are 5 mm apart); colors to 3 decimals.
 - `tools/city/palette.ts` exports the RGB triples (0–1) the build bakes in. Keep them in sync with `src/theme/palette.ts` by importing nothing from `src` (tools must run in Node) — add the needed tokens to `src/theme/palette.ts` too (`asphalt #3a3d42`, `sidewalk #b9b2a7`, `sand #e8d6b0`, `grass #7fa66a`, `land #cfc6b6`, `glassTower #8fa3b3`, `residential #e7dcc8`) and copy the same hex values here, converting to linear-free sRGB 0–1 floats.
 
 **Build rules:**
 - Read `data/city/overrides.json` (`{ osmId: number; skip: true }[]`) and drop listed buildings.
 - Buildings → tile of footprint centroid. Colors: deco picks deterministically by `id % 3` from blush/mint/cream; residential → residential; tower → glassTower.
-- Roads → split each road into segments ≥ 1 point pair; assign each segment run to the tile of its midpoint (keep consecutive segments in the same tile together). Y offsets to avoid z-fighting: path 0.020, service 0.025, local 0.030, secondary 0.035, major 0.040. Same-kind overlaps at intersections are allowed (identical color makes them invisible) — note it in Review Focus #5.
+- Roads → clip every road polyline to the bounds and drop drivable parts that are not over land (outside the land rings or inside a water hole); bridges over water wait for the causeway milestone. Then split each road into segments ≥ 1 point pair; assign each segment run to the tile of its midpoint (keep consecutive segments in the same tile together). Y offsets to avoid z-fighting: path 0.04, service 0.045, local 0.05, secondary 0.055, major 0.06. Same-kind overlaps at intersections are allowed (identical color makes them invisible) — note it in Review Focus #5.
 - Sidewalks → `curbedStrip` on both sides of roads with `sidewalks`, inner offset = width/2, strip width 2 m, height 0.12 m.
-- Ground → land rings, beach and park areas, each clipped to every tile rect they touch. Land y = 0, park y = 0.005, beach y = 0.005. Water areas inside land are cut by not emitting ground for them (subtract by emitting the land ring with water areas as holes when the water area lies fully inside a land ring; otherwise ignore).
+- Ground → land rings, beach and park areas, each clipped to every tile rect they touch. Land y = 0, beach y = 0.01, park y = 0.02 (beach and park overlap in places, so they never share a height). Water areas inside land are cut by not emitting ground for them (subtract by emitting the land ring with water areas as holes when the water area lies fully inside a land ring; otherwise ignore).
 - Collider per tile = building meshes + sidewalk meshes + ground meshes (positions + indices only).
 - Lamps (`placements.ts`): OSM lamps, plus procedural ones every 30 m along drivable non-service roads, alternating sides, placed at road edge + 0.6 m; drop a procedural lamp within 8 m of an OSM lamp or inside a building footprint. Palms: OSM trees, plus every 12 m along the east side of `Ocean Drive` at edge + 3 m; drop any inside a building footprint.
 - Spawn: the `roadPoints` entry on `Ocean Drive` nearest the origin; yaw from the road direction, picking the direction that points north (−Z) if within 90°.
@@ -178,11 +176,11 @@
 **Interfaces:**
 - Consumes: the manifest/tile shapes from Task 4 (re-declare the TypeScript types in `cityData.ts`; the runtime must not import from `tools/`).
 - Produces:
-  - `loadCity(): Promise<CityData>` — fetches `/city/manifest.json` and every tile in parallel; `CityData = { manifest: CityManifest; tiles: Map<string, CityTile> }`. Network or parse failure throws `Error('Falha ao carregar a cidade')` with the cause attached.
+  - `loadCity(): Promise<CityData>` — fetches `${import.meta.env.BASE_URL}city/manifest.json` and every tile in parallel; `CityData = { manifest: CityManifest; tiles: Map<string, CityTile> }`. Network or parse failure throws `Error('Falha ao carregar a cidade')` with the cause attached.
   - `createCityScene(city: CityData): Group` — per tile, one `Mesh` per non-empty layer (`BufferGeometry` with position/normal/color attributes, `MeshStandardNodeMaterial` with `vertexColors`, roughness 0.9 for ground/roads, 0.7 for buildings). Lamps: one `InstancedMesh` (thin dark post 5 m + small head) for all tiles; palms: one `InstancedMesh` (trunk 7 m + simple crown). Ocean: one large flat plane at y = −0.3 covering bounds + 2000 m, color `mint` darkened (add `ocean` token to the palette), roughness 0.2. Adds `createDaylight()`.
   - `addCityColliders(world: RAPIER.World, city: CityData): void` — one fixed trimesh collider per tile from `collider`, friction 1.0; one fixed cylinder per lamp (radius 0.12, half-height 2.5) and per palm (radius 0.2, half-height 3.5).
   - `createDaylight(): Group` — the hemisphere + directional light currently in `testTrack.ts`, unchanged values.
-  - `game.ts`: world selection — `?pista` in the URL loads the test track (current behavior, spawn unchanged, HUD place `PISTA DE TESTES`); otherwise the city loads and the car spawns at `manifest.spawn` with y = 1.
+  - `game.ts`: world selection — `?pista` in the URL loads the test track (current behavior, spawn unchanged, HUD place `PISTA DE TESTES`); otherwise the city loads (a `Carregando a cidade…` overlay shows until the city scene is built) and the car spawns at `manifest.spawn` with y = 1.
 - Rapier trimesh: `RAPIER.ColliderDesc.trimesh(Float32Array, Uint32Array)`; verify the name in the 0.21 type defs.
 
 - [ ] **Step 1:** Implement; keep `testTrack.ts` working under `?pista`.
@@ -202,9 +200,9 @@
 - Produces:
   - `createRoadIndex(manifest: CityManifest): { nearest(x: number, z: number): { x: number; z: number; yaw: number; name: string | null; distance: number } }` — uniform 50 m grid buckets; searches the car's cell and neighbors, widening until a point is found.
   - `Vehicle.placeAt(x: number, z: number, yaw: number): void` — like `reset()` but at the given x/z/yaw: ray down from y + 50 for the ground, else y = 1; zero velocities, gear 1, steer 0, clear wheel state.
-  - Respawn rule in `game.ts` (city mode): if the car body's y < −2, `placeAt` the nearest road point and `telemetry.abortRuns()`; `R` in city mode also uses the nearest road point (so reset never drops the car into water).
+  - Respawn rule in `game.ts` (city mode): if the car body's y < −2, `placeAt` the nearest road point and `telemetry.abortRuns()`; `R` in city mode also uses the nearest road point (so reset never drops the car into water), facing whichever of the road's two directions is closer to the car's current heading; the chase camera snaps to the new position instead of sweeping across the city.
   - HUD: `hud.update` gains `place: string`. City mode: nearest named road within 30 m, uppercased, updated at most every 500 ms; fallback `SOUTH BEACH`. Test track: `PISTA DE TESTES`.
-  - `createAttribution(root: HTMLElement): void` — fixed bottom-left small text `© OpenStreetMap contributors`, cream at 70% opacity, Inter 11 px, always visible in city mode, not shown on the test track.
+  - `createAttribution(root: HTMLElement, text: string): void` — fixed bottom-left small text taken from `manifest.attribution` (`© OpenStreetMap contributors`), cream at 70% opacity, Inter 11 px, always visible in city mode, not shown on the test track.
 
 **Behavior requirements:** driving into the ocean or bay respawns on a road within 1 s of falling below y = −2; the HUD shows `OCEAN DRIVE` at spawn; attribution visible at all times in city mode.
 

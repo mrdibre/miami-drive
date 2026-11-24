@@ -9,14 +9,15 @@ import { createRenderer } from './render/renderer';
 import { showFatalError } from './ui/fatalError';
 import { createAttribution } from './ui/attribution';
 import { createHud } from './ui/hud';
+import { createLoadingOverlay } from './ui/loading';
 import { defaultCarConfig } from './vehicle/carConfig';
 import { createTelemetry } from './vehicle/telemetry';
 import { createVehicle } from './vehicle/vehicle';
 import { createVehicleView, type Snapshot } from './vehicle/vehicleView';
-import { addCityColliders, isOpenStreet } from './world/cityColliders';
-import { loadCity } from './world/cityData';
+import { addCityColliders } from './world/cityColliders';
+import { loadCity, type CityData } from './world/cityData';
 import { createCityScene } from './world/cityScene';
-import { createRoadIndex, type RoadIndex } from './world/roadIndex';
+import { createRoadIndex, isOpenStreet, type RoadIndex } from './world/roadIndex';
 import { addTestTrackColliders, createTestTrackScene } from './world/testTrack';
 
 const MAX_FRAME_SECONDS = 0.25;
@@ -27,10 +28,15 @@ const CITY_FALLBACK_PLACE = 'SOUTH BEACH';
 const PLACE_RADIUS = 30;
 const PLACE_INTERVAL_MS = 500;
 const FALL_LIMIT_Y = -2;
+const LOADING_TEXT = 'Carregando a cidade…';
 
 function cityPlace(roadIndex: RoadIndex, x: number, z: number): string {
   const road = roadIndex.nearest(x, z, (point) => point.name !== null);
   return road.distance <= PLACE_RADIUS && road.name ? road.name.toUpperCase() : CITY_FALLBACK_PLACE;
+}
+
+function closerHeading(roadYaw: number, heading: number): number {
+  return Math.cos(roadYaw - heading) >= 0 ? roadYaw : roadYaw + Math.PI;
 }
 
 export async function startGame(host: HTMLElement): Promise<void> {
@@ -42,11 +48,17 @@ export async function startGame(host: HTMLElement): Promise<void> {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
   } else {
-    const city = await loadCity();
-    addCityColliders(world, city);
-    scene.add(createCityScene(city));
+    const loading = createLoadingOverlay(document.body, LOADING_TEXT);
+    let city: CityData;
+    try {
+      city = await loadCity();
+      addCityColliders(world, city);
+      scene.add(createCityScene(city));
+    } finally {
+      loading.remove();
+    }
     roadIndex = createRoadIndex(city.manifest);
-    createAttribution(document.body);
+    createAttribution(document.body, city.manifest.attribution);
     const { x, z, yaw } = city.manifest.spawn;
     spawn = { position: { x, y: 1, z }, yaw };
   }
@@ -79,14 +91,15 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const resetVehicle = () => {
     if (roadIndex) {
       const { x, z } = vehicle.body.translation();
-      // Some OSM road points sit on causeways without colliders or under buildings; landing there would loop the respawn.
+      // Road points within a car's footprint of the coast or the map edge would drop the car back into the water and loop the respawn.
       const road = roadIndex.nearest(x, z, (point) => isOpenStreet(world, point.x, point.z));
-      vehicle.placeAt(road.x, road.z, road.yaw);
+      vehicle.placeAt(road.x, road.z, closerHeading(road.yaw, vehicle.heading()));
     } else {
       vehicle.reset();
     }
     telemetry.abortRuns();
     captureSnapshot();
+    chaseCamera.snap();
   };
 
   const advanceFrame = (now: number) => {

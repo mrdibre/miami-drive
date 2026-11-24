@@ -1,24 +1,23 @@
+import RAPIER from '@dimforge/rapier3d-compat';
 import type { CityManifest } from './cityData';
 
 const CELL_SIZE = 50;
-
-interface RoadPoint {
-  x: number;
-  z: number;
-  yaw: number;
-  name: string | null;
-  distance: number;
-}
-
-export interface RoadIndex {
-  nearest(x: number, z: number, accept?: (point: IndexedPoint) => boolean): RoadPoint;
-}
+const STREET_PROBE_HEIGHT = 100;
+const STREET_MAX_GROUND_Y = 0.5;
+const STREET_FOOTPRINT_RADIUS = 3;
+const STREET_FOOTPRINT_SAMPLES = 8;
 
 export interface IndexedPoint {
   x: number;
   z: number;
   yaw: number;
   name: string | null;
+}
+
+type RoadPoint = IndexedPoint & { distance: number };
+
+export interface RoadIndex {
+  nearest(x: number, z: number, accept?: (point: IndexedPoint) => boolean): RoadPoint;
 }
 
 const cellOf = (value: number) => Math.floor(value / CELL_SIZE);
@@ -70,4 +69,25 @@ export function createRoadIndex(manifest: CityManifest): RoadIndex {
       return { ...best, distance: Math.sqrt(bestDistanceSq) };
     },
   };
+}
+
+function isStreetLevel(world: RAPIER.World, x: number, z: number): boolean {
+  const hit = world.castRay(
+    new RAPIER.Ray({ x, y: STREET_PROBE_HEIGHT, z }, { x: 0, y: -1, z: 0 }),
+    2 * STREET_PROBE_HEIGHT,
+    true,
+    RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC,
+  );
+  return hit !== null && STREET_PROBE_HEIGHT - hit.timeOfImpact <= STREET_MAX_GROUND_Y;
+}
+
+export function isOpenStreet(world: RAPIER.World, x: number, z: number): boolean {
+  if (!isStreetLevel(world, x, z)) return false;
+  for (let i = 0; i < STREET_FOOTPRINT_SAMPLES; i++) {
+    const angle = (2 * Math.PI * i) / STREET_FOOTPRINT_SAMPLES;
+    const sampleX = x + Math.cos(angle) * STREET_FOOTPRINT_RADIUS;
+    const sampleZ = z + Math.sin(angle) * STREET_FOOTPRINT_RADIUS;
+    if (!isStreetLevel(world, sampleX, sampleZ)) return false;
+  }
+  return true;
 }
