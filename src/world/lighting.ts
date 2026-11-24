@@ -1,4 +1,4 @@
-import { Color } from 'three/webgpu';
+import { Color, MathUtils } from 'three/webgpu';
 import { palette } from '../theme/palette';
 
 export interface LightingState {
@@ -46,11 +46,6 @@ const KEYFRAMES: readonly Keyframe[] = [
 
 const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
 
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
-
 const scratchFrom = new Color();
 const scratchTo = new Color();
 
@@ -67,8 +62,8 @@ export function lightingAt(sunElevationDeg: number): LightingState {
   const b = KEYFRAMES[upper];
   const t = (clamped - a.elevationDeg) / (b.elevationDeg - a.elevationDeg);
 
-  const neutral = smoothstep(5, 15, sunElevationDeg);
-  const night = 1 - smoothstep(-8, -3, sunElevationDeg);
+  const neutral = MathUtils.smoothstep(sunElevationDeg, 5, 15);
+  const night = 1 - MathUtils.smoothstep(sunElevationDeg, -8, -3);
 
   return {
     sunColor: `#${lerpHex(a.sunColor, b.sunColor, t)}`,
@@ -84,6 +79,6 @@ export function lightingAt(sunElevationDeg: number): LightingState {
     turbidity: lerp(a.turbidity, b.turbidity, t),
     rayleigh: lerp(a.rayleigh, b.rayleigh, t),
     grade: { neutral, cinematic: Math.max(0, 1 - neutral - night), night },
-    nightFactor: 1 - smoothstep(-2, 4, sunElevationDeg),
+    nightFactor: 1 - MathUtils.smoothstep(sunElevationDeg, -2, 4),
   };
 }

@@ -1,5 +1,5 @@
-import { Color, RenderPipeline, type Node, type PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
-import { dot, float, mix, pass, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { RenderPipeline, type Node, type PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
+import { color, dot, float, mix, pass, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { palette } from '../theme/palette';
 import type { LightingState } from '../world/lighting';
@@ -23,7 +23,7 @@ export function createPostProcessing(renderer: WebGPURenderer, scene: Scene, cam
   const neutralWeight = uniform(1);
   const cinematicWeight = uniform(0);
   const nightWeight = uniform(0);
-  const shadowLift = uniform(new Color(palette.violet));
+  const shadowLift = color(palette.violet);
 
   const scenePass = pass(scene, camera);
   const sceneColor = scenePass.getTextureNode();
@@ -43,8 +43,8 @@ export function createPostProcessing(renderer: WebGPURenderer, scene: Scene, cam
   const pipeline = new RenderPipeline(renderer);
 
   const setBloom = (enabled: boolean) => {
-    const color = enabled ? sceneColor.add(bloomNode) : sceneColor;
-    pipeline.outputNode = vec4(grade(color.rgb), color.a);
+    const output = enabled ? sceneColor.add(bloomNode) : sceneColor;
+    pipeline.outputNode = vec4(grade(output.rgb), output.a);
     pipeline.needsUpdate = true;
   };
   setBloom(true);

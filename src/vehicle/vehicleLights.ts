@@ -1,5 +1,5 @@
 import { color, uniform } from 'three/tsl';
-import { BoxGeometry, Group, Mesh, MeshStandardNodeMaterial, Object3D, SpotLight, type Node } from 'three/webgpu';
+import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardNodeMaterial, Object3D, SpotLight, type Node } from 'three/webgpu';
 import { nightFactor } from '../render/timeUniforms';
 import { palette } from '../theme/palette';
 import type { CarConfig } from './carConfig';
@@ -20,11 +20,6 @@ const BRAKE_GLOW = 4;
 const BRAKE_THRESHOLD = 0.1;
 const HEADLIGHT_FADE_START = 0.2;
 const HEADLIGHT_FADE_END = 0.6;
-
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = Math.min(Math.max((x - edge0) / (edge1 - edge0), 0), 1);
-  return t * t * (3 - 2 * t);
-}
 
 function createLampMaterial(hex: string, strength: Node<'float'>): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial({ color: hex, roughness: 0.4 });
@@ -61,7 +56,7 @@ export function createVehicleLights(cfg: CarConfig, root: Group): { update(brake
 
   return {
     update(brake) {
-      const headlights = smoothstep(HEADLIGHT_FADE_START, HEADLIGHT_FADE_END, nightFactor.value);
+      const headlights = MathUtils.smoothstep(nightFactor.value, HEADLIGHT_FADE_START, HEADLIGHT_FADE_END);
       for (const beam of beams) beam.intensity = BEAM_INTENSITY * headlights;
       headGlow.value = HEAD_OFF_GLOW + (HEAD_ON_GLOW - HEAD_OFF_GLOW) * headlights;
       const tailOn = TAIL_OFF_GLOW + (TAIL_ON_GLOW - TAIL_OFF_GLOW) * headlights;

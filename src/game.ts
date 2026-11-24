@@ -92,6 +92,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const telemetry = createTelemetry();
   const sky = createSky(renderer, scene, camera);
   const post = createPostProcessing(renderer, scene, camera);
+  // The renderer's animation loop would zero the counters before the debug panel reads them.
+  renderer.info.autoReset = false;
   const debugPanel = createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post });
   let lastTime: number | null = null;
   let resetHeld = false;
@@ -113,6 +115,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   };
 
   const advanceFrame = (now: number) => {
+    renderer.info.reset();
     const dt = lastTime === null ? 0 : Math.min((now - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = now;
 
@@ -157,9 +160,9 @@ export async function startGame(host: HTMLElement): Promise<void> {
       dt,
     );
     hud.update({ speedMs: vehicle.speedMs(), gear: vehicle.drivetrain.gear, hour: clock.hour, place });
-    debugPanel.update(dt * 1000);
     post.update(sky.state);
     post.render();
+    debugPanel.update(dt * 1000);
   };
 
   const frame = (now: number) => {

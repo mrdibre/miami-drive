@@ -2,7 +2,6 @@ type Vector3Like = { x: number; y: number; z: number };
 
 export interface SunPosition {
   elevationDeg: number;
-  azimuthDeg: number;
   direction: Vector3Like;
 }
 
@@ -48,7 +47,6 @@ export function sunPosition(dayOfYear: number, localHour: number): SunPosition {
 
   return {
     elevationDeg: toDegrees(Math.asin(Math.max(-1, Math.min(1, up)))),
-    azimuthDeg: (toDegrees(Math.atan2(east, north)) + 360) % 360,
     direction: { x: east, y: up, z: -north },
   };
 }

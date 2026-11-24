@@ -1,6 +1,7 @@
 import {
   DirectionalLight,
   HemisphereLight,
+  MathUtils,
   PMREMGenerator,
   Scene,
   Vector3,
@@ -58,9 +59,10 @@ const ENV_REBAKE_MS = 1000;
 // The raw Preetham sky is HDR; at full strength its irradiance stacks on the hemisphere light and washes daytime out.
 const ENVIRONMENT_INTENSITY = 0.1;
 
+const NIGHT_OVERLAY_FULL_DEG = -10;
+
 function nightOverlayAmount(sunElevationDeg: number): number {
-  const t = Math.min(1, Math.max(0, (sunElevationDeg + 10) / 12));
-  return 1 - t * t * (3 - 2 * t);
+  return 1 - MathUtils.smoothstep(sunElevationDeg, NIGHT_OVERLAY_FULL_DEG, 2);
 }
 
 function createSkyDome(amount: UniformNode<'float'>, withStars: boolean): SkyMesh {
@@ -106,7 +108,7 @@ export function createSky(renderer: WebGPURenderer, scene: Scene, camera: Perspe
   const pmrem = new PMREMGenerator(renderer);
   scene.environmentIntensity = ENVIRONMENT_INTENSITY;
   let envTarget: CubeRenderTarget | null = null;
-  let bakedElevationDeg = Number.NaN;
+  let bakedElevationDeg = 0;
   let bakedAt = Number.NEGATIVE_INFINITY;
 
   const light = new DirectionalLight();
@@ -134,10 +136,10 @@ export function createSky(renderer: WebGPURenderer, scene: Scene, camera: Perspe
   let sunElevationDeg = 90;
 
   const rebakeEnvironment = (now: number) => {
-    const previous = envTarget;
-    envTarget = pmrem.fromScene(envScene);
-    scene.environment = envTarget.texture;
-    previous?.dispose();
+    // Reusing the target keeps the environment texture's identity, so materials keyed on it are not rebuilt per bake.
+    const first = envTarget === null;
+    envTarget = pmrem.fromScene(envScene, 0, 0.1, 100, { renderTarget: envTarget });
+    if (first) scene.environment = envTarget.texture;
     bakedElevationDeg = sunElevationDeg;
     bakedAt = now;
   };
@@ -185,7 +187,8 @@ export function createSky(renderer: WebGPURenderer, scene: Scene, camera: Perspe
       gameHour.value = clock.hour;
 
       const now = performance.now();
-      const moved = !(Math.abs(sunElevationDeg - bakedElevationDeg) <= ENV_REBAKE_DEGREES);
+      const fullyNight = sunElevationDeg < NIGHT_OVERLAY_FULL_DEG && bakedElevationDeg < NIGHT_OVERLAY_FULL_DEG;
+      const moved = envTarget === null || (!fullyNight && Math.abs(sunElevationDeg - bakedElevationDeg) > ENV_REBAKE_DEGREES);
       if (moved && now - bakedAt >= ENV_REBAKE_MS) rebakeEnvironment(now);
     },
     setShadows(enabled) {
