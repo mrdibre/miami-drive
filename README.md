@@ -10,13 +10,15 @@ The game drives through South Beach, Miami, built from an OpenStreetMap snapshot
 
 ## Controls
 
-The game starts on foot next to the car (`?bench` starts in the car). Getting into the car is not wired yet.
+The game starts on foot next to the car (`?bench` starts in the car). Near the driver's door, F gets in; in the car,
+F gets out once the car is nearly stopped, on the driver's side, the passenger's side or behind, whichever is free.
 
 Keyboard and mouse, on foot:
 
 - WASD or arrows: walk, relative to the camera
 - Shift: run
 - Space: jump
+- F: get in the car
 - R: respawn on the nearest street
 
 Keyboard and mouse, in the car:
@@ -25,6 +27,7 @@ Keyboard and mouse, in the car:
 - S or ↓: brake; hold at a stop to reverse
 - A/D or ←/→: steer
 - Space: handbrake
+- F: get out
 - R: reset the car upright (in the city, onto the nearest road)
 
 In both: mouse drag orbits the camera, and ` (backquote) opens the debug panel.
@@ -34,6 +37,7 @@ Gamepad, on foot:
 - Left stick: walk
 - LB: run
 - A: jump
+- X: get in the car
 - Y: respawn
 
 Gamepad, in the car:
@@ -42,6 +46,7 @@ Gamepad, in the car:
 - LT: brake
 - Left stick: steer
 - B: handbrake
+- X: get out
 - Y: reset
 
 In both, the right stick orbits the camera.

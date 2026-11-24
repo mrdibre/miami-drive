@@ -6,6 +6,7 @@ import { createInputSource, type DriverInput, type InputFrame } from './core/inp
 import { BENCH_HOUR, createBenchmark, showBenchmarkNeedsCity, type Benchmark, type BenchSample } from './debug/benchmark';
 import { createDebugPanel } from './debug/debugPanel';
 import { createPhysicsWorld } from './physics/physicsWorld';
+import { driverDoorPoint, exitCandidates, findExitSpot, isAdrift } from './player/carDoor';
 import { createPlayer } from './player/player';
 import { defaultPlayerConfig } from './player/playerConfig';
 import { createPlayerView } from './player/playerView';
@@ -46,8 +47,12 @@ const NEUTRAL_INPUT: InputFrame = {
 const PARKED_INPUT: DriverInput = { ...NEUTRAL_INPUT.driver, handbrake: true };
 const PLAYER_SPAWN_DOOR_GAP = 2;
 const PLAYER_SPAWN_DOOR_Z = -0.3;
+const ENTER_HINT = 'F — entrar no carro';
+const STOP_TO_EXIT_HINT = 'Pare o carro para sair';
+const NO_EXIT_ROOM_HINT = 'Sem espaço para sair';
+const NOTICE_MS = 2000;
 
-type Mode = 'foot' | 'car';
+type Mode = 'foot' | 'entering' | 'car';
 
 function cityPlace(roadIndex: RoadIndex, x: number, z: number): string {
   const road = roadIndex.nearest(x, z, (point) => point.name !== null);
@@ -113,12 +118,12 @@ export async function startGame(host: HTMLElement): Promise<void> {
   // Scene queries only see colliders after a world step, and placing the player probes for the ground.
   world.step();
   player.placeAt(playerSpawn.x, playerSpawn.z, spawn.yaw);
-  const mode: Mode = bench ? 'car' : 'foot';
+  let mode: Mode = bench ? 'car' : 'foot';
   const chaseCamera = createChaseCamera(camera, renderer.domElement, roadIndex ? WATER_LEVEL + CAMERA_WATER_CLEARANCE : null);
   const input = createInputSource(window);
   player.setActive(mode === 'foot');
   playerView.root.visible = mode === 'foot';
-  chaseCamera.setMode(mode);
+  chaseCamera.setMode(mode === 'car' ? 'car' : 'foot');
 
   const snapshot: Snapshot = { position: new Vector3(), quaternion: new Quaternion() };
   const captureSnapshot = () => {
@@ -174,6 +179,13 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let benchSettleDrop: number | null = null;
   let lastTime: number | null = null;
   let resetHeld = false;
+  let interactHeld = false;
+  let enterSeconds = 0;
+  const enterFrom = { x: 0, y: 0, z: 0 };
+  const enterTarget = { x: 0, y: 0, z: 0 };
+  const doorPoint = { x: 0, y: 0, z: 0 };
+  let notice: string | null = null;
+  let noticeUntil = Number.NEGATIVE_INFINITY;
   let place = roadIndex ? CITY_FALLBACK_PLACE : TRACK_PLACE;
   let placeUpdatedAt = Number.NEGATIVE_INFINITY;
 
@@ -203,6 +215,71 @@ export async function startGame(host: HTMLElement): Promise<void> {
     chaseCamera.snap();
   };
 
+  const showNotice = (text: string, now: number) => {
+    notice = text;
+    noticeUntil = now + NOTICE_MS;
+  };
+
+  const isNearDoor = () => {
+    driverDoorPoint(vehicle, defaultPlayerConfig, doorPoint);
+    const p = player.body.translation();
+    return Math.hypot(p.x - doorPoint.x, p.y - doorPoint.y, p.z - doorPoint.z) <= defaultPlayerConfig.car.enterRange;
+  };
+
+  const startEntering = () => {
+    const p = player.body.translation();
+    enterFrom.x = p.x;
+    enterFrom.y = p.y;
+    enterFrom.z = p.z;
+    enterSeconds = 0;
+    player.setActive(false);
+    mode = 'entering';
+  };
+
+  const advanceEntering = (dt: number) => {
+    enterSeconds += dt;
+    const t = Math.min(1, enterSeconds / defaultPlayerConfig.car.enterSeconds);
+    driverDoorPoint(vehicle, defaultPlayerConfig, doorPoint);
+    enterTarget.x = enterFrom.x + (doorPoint.x - enterFrom.x) * t;
+    enterTarget.y = enterFrom.y;
+    enterTarget.z = enterFrom.z + (doorPoint.z - enterFrom.z) * t;
+    player.body.setNextKinematicTranslation(enterTarget);
+  };
+
+  const finishEntering = () => {
+    playerView.root.visible = false;
+    mode = 'car';
+    chaseCamera.setMode('car');
+  };
+
+  const exitTo = (x: number, z: number, yaw: number, groundY?: number) => {
+    player.setActive(true);
+    player.placeAt(x, z, yaw, groundY);
+    capturePlayerSnapshot();
+    playerView.root.visible = true;
+    notice = null;
+    mode = 'foot';
+    chaseCamera.setMode('foot');
+  };
+
+  const tryExit = (now: number) => {
+    if (vehicle.speedMs() >= defaultPlayerConfig.car.exitMaxSpeed) {
+      showNotice(STOP_TO_EXIT_HINT, now);
+      return;
+    }
+    const car = vehicle.body.translation();
+    const spot = findExitSpot(world, exitCandidates(vehicle, defaultPlayerConfig), defaultPlayerConfig, vehicle.body, roadIndex ? WATER_LEVEL : null);
+    if (spot) {
+      exitTo(spot.x, spot.z, Math.atan2(car.x - spot.x, car.z - spot.z), spot.y);
+    } else if (roadIndex && isAdrift(world, vehicle.body)) {
+      const road = roadIndex.nearest(car.x, car.z, (point) => isOpenStreet(world, point.x, point.z));
+      exitTo(road.x, road.z, road.yaw);
+      chaseCamera.snap();
+    } else {
+      showNotice(NO_EXIT_ROOM_HINT, now);
+    }
+  };
+
   // Placing the body directly with no world step keeps physics out of the measurement; placeAt leaves clearance above the road, so the car drops by how far it settled during the warmup.
   const placeForBench = ({ x, z, yaw }: BenchSample) => {
     const settledY = vehicle.body.translation().y;
@@ -226,11 +303,17 @@ export async function startGame(host: HTMLElement): Promise<void> {
     }
 
     const frameInput = bench?.active ? NEUTRAL_INPUT : input.read();
+    const interactPressed = mode === 'car' ? frameInput.driver.interact : frameInput.foot.interact;
+    if (interactPressed && !interactHeld) {
+      if (mode === 'car') tryExit(now);
+      else if (mode === 'foot' && isNearDoor() && vehicle.speedMs() < defaultPlayerConfig.car.enterMaxSpeed) startEntering();
+    }
+    interactHeld = interactPressed;
     const driving = mode === 'car';
     const resetPressed = driving ? frameInput.driver.reset : frameInput.foot.reset;
     if (resetPressed && !resetHeld) {
       if (driving) resetVehicle();
-      else resetPlayer();
+      else if (mode === 'foot') resetPlayer();
     }
     resetHeld = resetPressed;
     const vehicleInput = driving ? frameInput.driver : PARKED_INPUT;
@@ -243,9 +326,12 @@ export async function startGame(host: HTMLElement): Promise<void> {
       for (let i = 0; i < steps; i++) {
         captureSnapshot();
         vehicle.step(vehicleInput, PHYSICS_STEP_SECONDS);
-        if (!driving) {
+        if (mode === 'foot') {
           capturePlayerSnapshot();
           player.step(frameInput.foot, chaseCamera.yaw(), PHYSICS_STEP_SECONDS);
+        } else if (mode === 'entering') {
+          capturePlayerSnapshot();
+          advanceEntering(PHYSICS_STEP_SECONDS);
         }
         world.step();
         telemetry.update({
@@ -257,16 +343,19 @@ export async function startGame(host: HTMLElement): Promise<void> {
         });
       }
     }
+    if (mode === 'entering' && enterSeconds >= defaultPlayerConfig.car.enterSeconds) finishEntering();
 
     if (roadIndex && vehicle.body.translation().y < FALL_LIMIT_Y) resetVehicle();
-    if (roadIndex && !driving && player.body.translation().y < FALL_LIMIT_Y) resetPlayer();
+    if (roadIndex && mode === 'foot' && player.body.translation().y < FALL_LIMIT_Y) resetPlayer();
+    if (mode === 'car') player.body.setTranslation(vehicle.body.translation(), false);
 
     gpuTimer.begin();
     sky.update(clock);
 
+    const inCar = mode === 'car';
     view.sync(vehicle, snapshot, alpha);
-    if (!driving) playerView.sync(player, playerSnapshot, alpha);
-    const followed = driving ? view.root : playerView.root;
+    if (!inCar) playerView.sync(player, playerSnapshot, alpha);
+    const followed = inCar ? view.root : playerView.root;
 
     if (roadIndex && now - placeUpdatedAt >= PLACE_INTERVAL_MS) {
       placeUpdatedAt = now;
@@ -275,17 +364,19 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
     lights.update(vehicleInput.brake);
     streetLights?.update(followed.position.x, followed.position.z, now);
-    const speedMs = driving ? (benchSample?.speedMs ?? vehicle.speedMs()) : Math.hypot(player.velocity.x, player.velocity.z);
+    const speedMs = inCar ? (benchSample?.speedMs ?? vehicle.speedMs()) : Math.hypot(player.velocity.x, player.velocity.z);
     chaseCamera.update(
       {
         position: followed.position,
         quaternion: followed.quaternion,
         speedMs,
-        yawRate: driving && !benchSample ? vehicle.yawRate() : 0,
+        yawRate: inCar && !benchSample ? vehicle.yawRate() : 0,
       },
       dt,
     );
-    hud.update({ speedMs, gear: driving ? vehicle.drivetrain.gear : null, hour: clock.hour, place });
+    if (notice && now >= noticeUntil) notice = null;
+    const hint = notice ?? (mode === 'foot' && isNearDoor() ? ENTER_HINT : null);
+    hud.update({ speedMs, gear: inCar ? vehicle.drivetrain.gear : null, hour: clock.hour, place, hint });
     post.update(sky.state);
     post.render();
     gpuTimer.end();

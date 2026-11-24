@@ -8,7 +8,7 @@ export interface Player {
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
   step(input: FootInput, cameraYaw: number, dt: number): void;
-  placeAt(x: number, z: number, yaw: number): void;
+  placeAt(x: number, z: number, yaw: number, groundY?: number): void;
   setActive(active: boolean): void;
   readonly grounded: boolean;
   readonly swimming: boolean;
@@ -42,6 +42,9 @@ const smoothstep = (from: number, to: number, t: number) => {
 
 const moveToward = (current: number, target: number, maxDelta: number) =>
   Math.abs(target - current) <= maxDelta ? target : current + Math.sign(target - current) * maxDelta;
+
+export const standingHeight = (cfg: PlayerConfig) =>
+  cfg.capsule.halfHeight + cfg.capsule.radius + cfg.controller.offset + PLACE_CLEARANCE;
 
 function setYawRotation(out: RAPIER.Rotation, yaw: number): RAPIER.Rotation {
   out.x = 0;
@@ -132,7 +135,7 @@ export function createPlayer(
     const hit = castDown(x, top, z, ledgeClimbMax + LEDGE_PROBE_ABOVE + LEDGE_PROBE_BELOW_WATER);
     if (!hit || hit.timeOfImpact < LEDGE_PROBE_ABOVE || hit.normal.y < LEDGE_MIN_NORMAL_Y) return;
     climbTo.x = x;
-    climbTo.y = top - hit.timeOfImpact + centreHeight + cfg.controller.offset + PLACE_CLEARANCE;
+    climbTo.y = top - hit.timeOfImpact + standingHeight(cfg);
     climbTo.z = z;
     if (!isFree(climbTo)) return;
     climbFrom.x = from.x;
@@ -249,11 +252,15 @@ export function createPlayer(
     if (swimming && inputLength > MIN_STEER_INPUT) tryLedgeClimb(next, dirX / inputLength, dirZ / inputLength);
   }
 
-  function placeAt(x: number, z: number, newYaw: number): void {
+  function probeGroundY(x: number, z: number): number | null {
     const probeY = body.translation().y + PLACE_PROBE_HEIGHT;
     const hit = castDown(x, probeY, z, Number.POSITIVE_INFINITY);
+    return hit ? probeY - hit.timeOfImpact : null;
+  }
+
+  function placeAt(x: number, z: number, newYaw: number, groundY = probeGroundY(x, z)): void {
     next.x = x;
-    next.y = hit ? probeY - hit.timeOfImpact + centreHeight + cfg.controller.offset + PLACE_CLEARANCE : PLACE_FALLBACK_HEIGHT;
+    next.y = groundY === null ? PLACE_FALLBACK_HEIGHT : groundY + standingHeight(cfg);
     next.z = z;
     yaw = newYaw;
     setYawRotation(rotation, yaw);

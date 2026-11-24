@@ -35,6 +35,15 @@ export interface PlayerConfig {
     ledgeClimbMax: number;
     climbSeconds: number;
   };
+  car: {
+    doorGap: number;
+    doorOffsetZ: number;
+    rearGap: number;
+    enterRange: number;
+    enterMaxSpeed: number;
+    exitMaxSpeed: number;
+    enterSeconds: number;
+  };
 }
 
 export const defaultPlayerConfig: PlayerConfig = {
@@ -73,5 +82,14 @@ export const defaultPlayerConfig: PlayerConfig = {
     springDamping: 10,
     ledgeClimbMax: 0.7,
     climbSeconds: 0.4,
+  },
+  car: {
+    doorGap: 0.45,
+    doorOffsetZ: -0.3,
+    rearGap: 0.6,
+    enterRange: 2.5,
+    enterMaxSpeed: 2,
+    exitMaxSpeed: 3,
+    enterSeconds: 0.6,
   },
 };
