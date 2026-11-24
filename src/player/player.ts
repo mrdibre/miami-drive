@@ -110,21 +110,16 @@ export function createPlayer(
     swimming = !hasGround && position.y < (swimming ? waterLevel : waterLevel - SWIM_ENTER_DEPTH);
   }
 
+  let overlapFound = false;
+  const markOverlap = () => {
+    overlapFound = true;
+    return false;
+  };
+
   function isFree(position: Vec3): boolean {
-    let free = true;
-    world.intersectionsWithShape(
-      position,
-      identity,
-      shape,
-      () => {
-        free = false;
-        return false;
-      },
-      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-      undefined,
-      collider,
-    );
-    return free;
+    overlapFound = false;
+    world.intersectionsWithShape(position, identity, shape, markOverlap, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, collider);
+    return !overlapFound;
   }
 
   function tryLedgeClimb(from: Vec3, dirX: number, dirZ: number): void {
@@ -227,7 +222,7 @@ export function createPlayer(
       sinceJumpPressed = Number.POSITIVE_INFINITY;
       sinceGrounded = Number.POSITIVE_INFINITY;
     } else {
-      velocity.y -= cfg.gravity * dt;
+      velocity.y = Math.max(velocity.y - cfg.gravity * dt, -cfg.maxFallSpeed);
     }
 
     desired.x = velocity.x * dt;

@@ -12,6 +12,7 @@ export interface PlayerConfig {
     air: number;
   };
   gravity: number;
+  maxFallSpeed: number;
   jump: {
     speed: number;
     coyoteTime: number;
@@ -50,6 +51,7 @@ export const defaultPlayerConfig: PlayerConfig = {
     air: 3,
   },
   gravity: 9.81,
+  maxFallSpeed: 30,
   jump: {
     speed: 3.2,
     coyoteTime: 0.1,

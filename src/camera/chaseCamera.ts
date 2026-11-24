@@ -26,8 +26,6 @@ const MODE_BLEND_SECONDS = 0.5;
 const SMOOTHING_RATE = 6;
 const IDLE_SECONDS = 1.5;
 const RETURN_RATE = 3;
-const FOOT_RETURN_RATE = 1.2;
-const FOOT_MOVING_SPEED = 0.5;
 const DRAG_RADIANS_PER_PIXEL = 0.005;
 const STICK_RADIANS_PER_SECOND = 2;
 const STICK_DEADZONE = 0.15;
@@ -104,12 +102,7 @@ export function createChaseCamera(
     if (stick !== 0) rotateView(-stick * STICK_RADIANS_PER_SECOND * dt);
     if (!dragging && stick === 0) {
       idleSeconds += dt;
-      if (idleSeconds > IDLE_SECONDS) {
-        if (mode === 'car') orbitYaw *= Math.exp(-RETURN_RATE * dt);
-        else if (target.speedMs > FOOT_MOVING_SPEED) {
-          footYaw = wrapAngle(footYaw + wrapAngle(heading - footYaw) * (1 - Math.exp(-FOOT_RETURN_RATE * dt)));
-        }
-      }
+      if (idleSeconds > IDLE_SECONDS && mode === 'car') orbitYaw *= Math.exp(-RETURN_RATE * dt);
     }
 
     const blendStep = dt / MODE_BLEND_SECONDS;
