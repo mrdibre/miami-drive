@@ -50,7 +50,7 @@ function pushFlatQuad(mesh: MeshData, a: Vec2, b: Vec2, c: Vec2, d: Vec2, y: num
   pushFlatTriangle(mesh, a, c, d, y, color);
 }
 
-function pushWall(mesh: MeshData, a: Vec2, b: Vec2, bottom: number, top: number, color: Color): void {
+export function pushWall(mesh: MeshData, a: Vec2, b: Vec2, bottom: number, top: number, color: Color): void {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const length = Math.hypot(dx, dz);

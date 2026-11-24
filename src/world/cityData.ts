@@ -14,11 +14,16 @@ export interface MeshArrays {
   indices: Uint32Array;
 }
 
+export interface BuildingMesh extends MeshArrays {
+  facade: Float32Array;
+}
+
 export interface CityTile {
-  buildings: MeshArrays;
+  buildings: BuildingMesh;
   roads: MeshArrays;
   sidewalks: MeshArrays;
   ground: MeshArrays;
+  neon: MeshArrays;
   collider: { positions: Float32Array; indices: Uint32Array };
   lamps: Float32Array;
   palms: Float32Array;
@@ -37,10 +42,11 @@ interface RawMesh {
 }
 
 interface RawTile {
-  buildings: RawMesh;
+  buildings: RawMesh & { facade: number[] };
   roads: RawMesh;
   sidewalks: RawMesh;
   ground: RawMesh;
+  neon: RawMesh;
   collider: { positions: number[]; indices: number[] };
   lamps: [number, number][];
   palms: [number, number][];
@@ -81,10 +87,11 @@ function toMeshArrays(mesh: RawMesh): MeshArrays {
 
 function toTile(raw: RawTile): CityTile {
   return {
-    buildings: toMeshArrays(raw.buildings),
+    buildings: { ...toMeshArrays(raw.buildings), facade: Float32Array.from(raw.buildings.facade) },
     roads: toMeshArrays(raw.roads),
     sidewalks: toMeshArrays(raw.sidewalks),
     ground: toMeshArrays(raw.ground),
+    neon: toMeshArrays(raw.neon),
     collider: {
       positions: Float32Array.from(raw.collider.positions),
       indices: Uint32Array.from(raw.collider.indices),
