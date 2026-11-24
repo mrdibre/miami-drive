@@ -60,6 +60,11 @@ export interface CarConfig {
     maxTorque: { front: number; rear: number };
     handbrakeTorque: number;
   };
+  resistance: {
+    rollingCoeff: number;
+    dragArea: number;
+    airDensity: number;
+  };
   assists: {
     abs: boolean;
     tc: boolean;
@@ -150,6 +155,11 @@ export const defaultCarConfig: CarConfig = {
   brakes: {
     maxTorque: { front: 3000, rear: 2000 },
     handbrakeTorque: 2500,
+  },
+  resistance: {
+    rollingCoeff: 0.012,
+    dragArea: 0.65,
+    airDensity: 1.2,
   },
   assists: {
     abs: true,

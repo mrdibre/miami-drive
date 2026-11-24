@@ -4,10 +4,9 @@ import { absBrakeTorque, stabilityBrake, tractionControlFactor } from './assists
 import { wheelGeometry, type CarConfig, type WheelGeometry, type WheelId } from './carConfig';
 import {
   autoShift,
-  clutchOpen,
+  clutchTorque,
   driveTorqueAtWheels,
   engineRpm,
-  engineTorque,
   resolvePedals,
   splitLsd,
   type DrivetrainState,
@@ -52,6 +51,7 @@ const HOLD_DAMPING = 0.5;
 const NO_STABILITY_BRAKE = { wheel: null, torque: 0 };
 const RESET_PROBE_HEIGHT = 50;
 const RESET_CLEARANCE = 1;
+const ROLLING_FADE_SPEED = 0.3;
 // The tire's slip stiffness makes explicit wheel-spin integration diverge at the 60 Hz physics rate, so each step is split.
 const WHEEL_SUBSTEPS = 50;
 
@@ -228,9 +228,9 @@ export function createVehicle(
     drivetrain.rpm = engineRpm(drivenOmega, drivetrain.gear, pedals.throttle, cfg);
     const direction = drivetrain.gear === -1 ? -1 : 1;
     const drivenSlip = Math.max(0, ...driven.map((w) => w.slipRatio * direction));
-    const engineNm = clutchOpen(drivenOmega, drivetrain.gear, pedals.throttle, cfg)
-      ? 0
-      : engineTorque(drivetrain.rpm, pedals.throttle, cfg.engine) * tractionControlFactor(drivenSlip, cfg.assists);
+    const engineNm =
+      clutchTorque(drivenOmega, drivetrain.gear, drivetrain.rpm, pedals.throttle, cfg) *
+      tractionControlFactor(drivenSlip, cfg.assists);
     const totalDrive = holding ? 0 : driveTorqueAtWheels(engineNm, drivetrain.gear, cfg.gearbox);
     const drivenAxles = [axles.front, axles.rear].filter((pair) => geometry[pair.left].driven && geometry[pair.right].driven);
     const driveTorques = geometry.map(() => 0);
@@ -291,12 +291,25 @@ export function createVehicle(
           fx -= frame.vLong * damping;
           fy -= frame.vLat * damping;
         }
+        fx -= rollingResistance(frame.vLong, wheel.load);
         body.addForceAtPoint(add(scale(frame.wheelForward, fx), scale(frame.wheelRight, fy)), contact.point, true);
       }
       wheel.spinAngle = (wheel.spinAngle + wheel.omega * dt) % (2 * Math.PI);
     });
+    body.addForce(aeroDrag(), true);
 
     drivetrain.gear = autoShift(drivetrain, cfg.gearbox);
+  }
+
+  function rollingResistance(vLong: number, load: number): number {
+    const fade = Math.max(-1, Math.min(1, vLong / ROLLING_FADE_SPEED));
+    return fade * cfg.resistance.rollingCoeff * load;
+  }
+
+  function aeroDrag(): Vec3 {
+    const v = body.linvel();
+    const { airDensity, dragArea } = cfg.resistance;
+    return scale(v, -0.5 * airDensity * dragArea * Math.hypot(v.x, v.y, v.z));
   }
 
   function brakeTorque(

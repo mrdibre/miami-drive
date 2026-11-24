@@ -6,8 +6,7 @@ export interface DrivetrainState {
 }
 
 const REVERSE = -1;
-const NEUTRAL = 0;
-const STANDSTILL_WINDOW_MS = 1;
+const STANDSTILL_SPEED_MS = 1;
 
 function curveTorque(rpm: number, curve: CarConfig['engine']['torqueCurve']): number {
   const first = curve[0];
@@ -25,12 +24,11 @@ function curveTorque(rpm: number, curve: CarConfig['engine']['torqueCurve']): nu
 }
 
 function gearRatio(gear: number, cfg: CarConfig['gearbox']): number {
-  if (gear === NEUTRAL) return 0;
   if (gear === REVERSE) return cfg.reverse;
   return cfg.ratios[gear - 1];
 }
 
-export function engineTorque(rpm: number, throttle: number, cfg: CarConfig['engine']): number {
+function engineTorque(rpm: number, throttle: number, cfg: CarConfig['engine']): number {
   const drive = rpm > cfg.redlineRpm ? 0 : curveTorque(rpm, cfg.torqueCurve) * throttle;
   const braking = -cfg.engineBrakeNm * (rpm / cfg.redlineRpm) * (1 - throttle);
   return drive + braking;
@@ -40,13 +38,16 @@ function wheelSideRpm(drivenWheelOmega: number, gear: number, cfg: CarConfig['ge
   return (Math.abs(drivenWheelOmega) * gearRatio(gear, cfg) * cfg.final * 60) / (2 * Math.PI);
 }
 
-export function clutchOpen(drivenWheelOmega: number, gear: number, throttle: number, cfg: CarConfig): boolean {
-  return throttle === 0 && wheelSideRpm(drivenWheelOmega, gear, cfg.gearbox) < cfg.engine.clutchEngageRpm;
+// While the clutch slips the engine cannot drag the wheels backwards, so a feathered throttle never reverses the car.
+export function clutchTorque(drivenWheelOmega: number, gear: number, rpm: number, throttle: number, cfg: CarConfig): number {
+  const slipping = wheelSideRpm(drivenWheelOmega, gear, cfg.gearbox) < cfg.engine.clutchEngageRpm;
+  const torque = engineTorque(rpm, throttle, cfg.engine);
+  if (!slipping) return torque;
+  return throttle === 0 ? 0 : Math.max(0, torque);
 }
 
 export function engineRpm(drivenWheelOmega: number, gear: number, throttle: number, cfg: CarConfig): number {
-  const { idleRpm, redlineRpm, clutchEngageRpm } = cfg.engine;
-  if (gear === NEUTRAL) return Math.max(idleRpm, idleRpm + throttle * (redlineRpm - idleRpm));
+  const { idleRpm, clutchEngageRpm } = cfg.engine;
   const wheelRpm = wheelSideRpm(drivenWheelOmega, gear, cfg.gearbox);
   if (wheelRpm < clutchEngageRpm) {
     return Math.max(idleRpm, clutchEngageRpm * throttle + idleRpm * (1 - throttle));
@@ -68,7 +69,7 @@ export function resolvePedals(
   gear: number,
 ): { throttle: number; brake: number; gear: number } {
   let resolvedGear = gear;
-  if (Math.abs(forwardSpeedMs) < STANDSTILL_WINDOW_MS) {
+  if (Math.abs(forwardSpeedMs) < STANDSTILL_SPEED_MS) {
     if (pedals.brake > 0 && pedals.throttle === 0) resolvedGear = REVERSE;
     else if (pedals.throttle > 0 && pedals.brake === 0) resolvedGear = 1;
   }
@@ -79,7 +80,6 @@ export function resolvePedals(
 }
 
 export function driveTorqueAtWheels(engineNm: number, gear: number, cfg: CarConfig['gearbox']): number {
-  if (gear === NEUTRAL) return 0;
   const torque = engineNm * gearRatio(gear, cfg) * cfg.final * cfg.efficiency;
   return gear === REVERSE ? -torque : torque;
 }
