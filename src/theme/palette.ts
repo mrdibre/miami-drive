@@ -13,4 +13,5 @@ export const palette = {
   land: '#cfc6b6',
   glassTower: '#8fa3b3',
   residential: '#e7dcc8',
+  ocean: '#1f6f78',
 } as const;

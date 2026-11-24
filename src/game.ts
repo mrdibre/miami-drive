@@ -12,19 +12,31 @@ import { defaultCarConfig } from './vehicle/carConfig';
 import { createTelemetry } from './vehicle/telemetry';
 import { createVehicle } from './vehicle/vehicle';
 import { createVehicleView, type Snapshot } from './vehicle/vehicleView';
+import { addCityColliders } from './world/cityColliders';
+import { loadCity } from './world/cityData';
+import { createCityScene } from './world/cityScene';
 import { addTestTrackColliders, createTestTrackScene } from './world/testTrack';
 
 const MAX_FRAME_SECONDS = 0.25;
 const PHYSICS_STEP_SECONDS = 1 / 60;
-const SPAWN = { position: { x: 0, y: 1, z: 10 }, yaw: 0 };
+const TRACK_SPAWN = { position: { x: 0, y: 1, z: 10 }, yaw: 0 };
 
 export async function startGame(host: HTMLElement): Promise<void> {
   const { renderer, scene, camera } = await createRenderer(host);
   const world = await createPhysicsWorld();
-  addTestTrackColliders(world);
-  scene.add(createTestTrackScene());
+  let spawn = TRACK_SPAWN;
+  if (new URLSearchParams(location.search).has('pista')) {
+    addTestTrackColliders(world);
+    scene.add(createTestTrackScene());
+  } else {
+    const city = await loadCity();
+    addCityColliders(world, city);
+    scene.add(createCityScene(city));
+    const { x, z, yaw } = city.manifest.spawn;
+    spawn = { position: { x, y: 1, z }, yaw };
+  }
 
-  const vehicle = createVehicle(world, defaultCarConfig, SPAWN);
+  const vehicle = createVehicle(world, defaultCarConfig, spawn);
   const view = createVehicleView(defaultCarConfig);
   scene.add(view.root);
   const chaseCamera = createChaseCamera(camera, renderer.domElement);
