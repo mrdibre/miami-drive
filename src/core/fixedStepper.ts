@@ -1,6 +1,6 @@
 const EPSILON = 1e-9;
 
-export interface StepResult {
+interface StepResult {
   steps: number;
   alpha: number;
 }

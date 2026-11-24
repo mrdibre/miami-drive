@@ -7,7 +7,7 @@ export interface GameClock {
   setHour(hour: number): void;
 }
 
-export interface GameClockOptions {
+interface GameClockOptions {
   startHour?: number;
   realMinutesPerDay?: number;
 }

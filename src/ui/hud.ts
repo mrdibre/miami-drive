@@ -4,7 +4,7 @@ import './hud.css';
 
 const UPDATE_INTERVAL_MS = 100;
 
-export interface HudState {
+interface HudState {
   speedMs: number;
   gear: number;
   hour: number;

@@ -12,6 +12,5 @@ export function formatClock(hour: number): string {
 
 export function gearLabel(gear: number): string {
   if (gear === -1) return 'R';
-  if (gear === 0) return 'N';
   return String(gear);
 }

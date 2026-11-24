@@ -13,7 +13,7 @@ export function tractionControlFactor(drivenSlipRatio: number, cfg: CarConfig['a
   return Math.min(1, Math.max(0.2, 1 - (drivenSlipRatio - cfg.tcSlip) * 5));
 }
 
-export interface StabilityState {
+interface StabilityState {
   speedMs: number;
   steerAngle: number;
   yawRate: number;

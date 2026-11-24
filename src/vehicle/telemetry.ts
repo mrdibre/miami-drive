@@ -5,7 +5,7 @@ const STOPPED_SPEED = 0.3;
 const SUSTAIN_SECONDS = 0.5;
 const SUSTAIN_TOLERANCE = 1e-6;
 
-export interface TelemetrySample {
+interface TelemetrySample {
   speedMs: number;
   lateralAccel: number;
   throttle: number;
@@ -13,7 +13,7 @@ export interface TelemetrySample {
   dt: number;
 }
 
-export interface TelemetryReadout {
+interface TelemetryReadout {
   zeroTo100s: number | null;
   brake100To0m: number | null;
   peakLateralG: number;
