@@ -10,12 +10,12 @@ import {
   Mesh,
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
-  PlaneGeometry,
   type Material,
 } from 'three/webgpu';
 import { color, vertexColor } from 'three/tsl';
 import { createFacadeMaterial } from '../render/facadeMaterial';
 import { createGroundMaterial } from '../render/groundMaterial';
+import { createShoreTexture, createWater } from '../render/waterMaterial';
 import { nightFactor } from '../render/timeUniforms';
 import { palette } from '../theme/palette';
 import type { BuildingMesh, CityData, MeshArrays } from './cityData';
@@ -81,17 +81,12 @@ function createInstances(
   return mesh;
 }
 
-function createOcean(bounds: CityData['manifest']['bounds']): Mesh {
-  const size = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) + OCEAN_MARGIN * 2;
-  const ocean = new Mesh(
-    new PlaneGeometry(size, size).rotateX(-Math.PI / 2),
-    new MeshStandardNodeMaterial({ color: palette.ocean, roughness: 0.2 }),
-  );
-  ocean.position.set((bounds.minX + bounds.maxX) / 2, OCEAN_Y, (bounds.minZ + bounds.maxZ) / 2);
-  return ocean;
+export interface CityScene {
+  group: Group;
+  setReflections(enabled: boolean): void;
 }
 
-export function createCityScene(city: CityData): Group {
+export function createCityScene(city: CityData): CityScene {
   const group = new Group();
   const tiles = [...city.tiles.values()];
   const lamps = tiles.map((tile) => tile.lamps);
@@ -133,6 +128,9 @@ export function createCityScene(city: CityData): Group {
     group.add(mesh);
   }
 
-  group.add(createOcean(bounds));
-  return group;
+  const size = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) + OCEAN_MARGIN * 2;
+  const water = createWater(createShoreTexture(city.shore), city.shore, size);
+  water.mesh.position.set((bounds.minX + bounds.maxX) / 2, OCEAN_Y, (bounds.minZ + bounds.maxZ) / 2);
+  group.add(water.mesh);
+  return { group, setReflections: water.setReflections };
 }

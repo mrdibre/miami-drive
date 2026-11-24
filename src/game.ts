@@ -18,7 +18,7 @@ import { createVehicleLights } from './vehicle/vehicleLights';
 import { createVehicleView, type Snapshot } from './vehicle/vehicleView';
 import { addCityColliders } from './world/cityColliders';
 import { loadCity, type CityData } from './world/cityData';
-import { createCityScene, LAMP_HEIGHT } from './world/cityScene';
+import { createCityScene, LAMP_HEIGHT, type CityScene } from './world/cityScene';
 import { createRoadIndex, isOpenStreet, type RoadIndex } from './world/roadIndex';
 import { createSky } from './world/sky';
 import { createStreetLights, type StreetLights } from './world/streetLights';
@@ -49,6 +49,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let spawn = TRACK_SPAWN;
   let roadIndex: RoadIndex | null = null;
   let streetLights: StreetLights | null = null;
+  let cityScene: CityScene | null = null;
   if (new URLSearchParams(location.search).has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
@@ -58,7 +59,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
     try {
       city = await loadCity();
       addCityColliders(world, city);
-      scene.add(createCityScene(city));
+      cityScene = createCityScene(city);
+      scene.add(cityScene.group);
     } finally {
       loading.remove();
     }
@@ -94,7 +96,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const post = createPostProcessing(renderer, scene, camera);
   // The renderer's animation loop would zero the counters before the debug panel reads them.
   renderer.info.autoReset = false;
-  const debugPanel = createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post });
+  const debugPanel = createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post, water: cityScene });
   let lastTime: number | null = null;
   let resetHeld = false;
   let place = roadIndex ? CITY_FALLBACK_PLACE : TRACK_PLACE;
