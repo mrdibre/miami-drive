@@ -1,0 +1,70 @@
+.hud {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  min-width: 220px;
+  padding: 16px 20px 14px;
+  border-radius: 14px;
+  background: rgb(20 22 32 / 82%);
+  color: #f4ece2;
+  font-family: 'Inter', sans-serif;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
+
+.hud::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ff9f45, #e2557a, #5b2d78);
+}
+
+.hud__place {
+  font-family: 'Poiret One', sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.22em;
+}
+
+.hud__speed {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+  font-family: 'Poiret One', sans-serif;
+}
+
+.hud__speed-value {
+  font-size: 64px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud__speed-unit {
+  font-size: 20px;
+  letter-spacing: 0.1em;
+}
+
+.hud__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.hud__gear-label {
+  opacity: 0.7;
+  margin-right: 8px;
+}
+
+.hud__gear {
+  font-weight: 700;
+}
+
+.hud__clock {
+  color: #ff9f45;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

@@ -3,9 +3,12 @@ import { createChaseCamera } from './camera/chaseCamera';
 import { createFixedStepper } from './core/fixedStepper';
 import { createGameClock } from './core/gameClock';
 import { createInputSource } from './core/input';
+import { createDebugPanel } from './debug/debugPanel';
 import { createPhysicsWorld } from './physics/physicsWorld';
 import { createRenderer } from './render/renderer';
+import { createHud } from './ui/hud';
 import { defaultCarConfig } from './vehicle/carConfig';
+import { createTelemetry } from './vehicle/telemetry';
 import { createVehicle } from './vehicle/vehicle';
 import { createVehicleView, type Snapshot } from './vehicle/vehicleView';
 import { addTestTrackColliders, createTestTrackScene } from './world/testTrack';
@@ -37,6 +40,9 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
   const stepper = createFixedStepper();
   const clock = createGameClock();
+  const hud = createHud(document.body);
+  const telemetry = createTelemetry();
+  const debugPanel = createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene });
   let lastTime: number | null = null;
   let resetHeld = false;
 
@@ -57,6 +63,13 @@ export async function startGame(host: HTMLElement): Promise<void> {
       captureSnapshot();
       vehicle.step(driverInput, PHYSICS_STEP_SECONDS);
       world.step();
+      telemetry.update({
+        speedMs: vehicle.speedMs(),
+        lateralAccel: vehicle.lateralAccel(),
+        throttle: driverInput.throttle,
+        brake: driverInput.brake,
+        dt: PHYSICS_STEP_SECONDS,
+      });
     }
 
     view.sync(vehicle, snapshot, alpha);
@@ -64,6 +77,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
       { position: view.root.position, quaternion: view.root.quaternion, speedMs: vehicle.speedMs() },
       dt,
     );
+    hud.update({ speedMs: vehicle.speedMs(), gear: vehicle.drivetrain.gear, hour: clock.hour });
+    debugPanel.update(dt * 1000);
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   };

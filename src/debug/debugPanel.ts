@@ -1,0 +1,175 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
+import GUI from 'lil-gui';
+import { BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, type Scene, type WebGPURenderer } from 'three/webgpu';
+import type { GameClock } from '../core/gameClock';
+import { defaultCarConfig } from '../vehicle/carConfig';
+import type { Telemetry } from '../vehicle/telemetry';
+import type { Vehicle } from '../vehicle/vehicle';
+
+export interface DebugPanelDeps {
+  vehicle: Vehicle;
+  clock: GameClock;
+  telemetry: Telemetry;
+  renderer: WebGPURenderer;
+  world: RAPIER.World;
+  scene: Scene;
+}
+
+type Tree = Record<string, unknown>;
+
+const MIN_FACTOR = 0.25;
+const MAX_FACTOR = 3;
+const FRAME_SMOOTHING = 0.05;
+const TOGGLE_CODE = 'Backquote';
+
+// Read once when the car is built (body mass properties, collider, wheel meshes), so edits would not apply.
+const RESTART_PATHS: ReadonlySet<string> = new Set([
+  'chassis',
+  'wheels.wheelbase',
+  'wheels.track',
+  'wheels.radius',
+  'wheels.mountHeight',
+]);
+
+const isTree = (value: unknown): value is Tree => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function sliderRange(fallback: number) {
+  const a = fallback * MIN_FACTOR;
+  const b = fallback * MAX_FACTOR;
+  if (fallback === 0) return { min: 0, max: 1, step: 0.01 };
+  const step = 10 ** (Math.floor(Math.log10(Math.abs(fallback))) - 2);
+  return { min: Math.min(a, b), max: Math.max(a, b), step };
+}
+
+function addFields(folder: GUI, target: Tree | unknown[], defaults: Tree | unknown[], path: string): void {
+  const record = target as Record<string, unknown>;
+  const fallbackRecord = defaults as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    const value = record[key];
+    const fallback = fallbackRecord[key];
+    const childPath = path ? `${path}.${key}` : key;
+    if (RESTART_PATHS.has(childPath)) continue;
+    if (typeof value === 'number' && typeof fallback === 'number') {
+      const { min, max, step } = sliderRange(fallback);
+      folder.add(record, key, min, max, step).name(key);
+    } else if (typeof value === 'boolean') {
+      folder.add(record, key).name(key);
+    } else if (Array.isArray(value) && Array.isArray(fallback)) {
+      addFields(folder.addFolder(key), value, fallback, childPath);
+    } else if (isTree(value) && isTree(fallback)) {
+      addFields(folder.addFolder(key), value, fallback, childPath);
+    }
+  }
+}
+
+function addRestartNote(folder: GUI, config: Tree): void {
+  const note = folder.addFolder('Needs restart (read-only)').close();
+  const show = (label: string, value: unknown) => {
+    note.add({ value: JSON.stringify(value) }, 'value').name(label).disable();
+  };
+  for (const path of RESTART_PATHS) {
+    show(path, path.split('.').reduce<unknown>((node, part) => (node as Tree)[part], config));
+  }
+}
+
+function createColliderWireframe(scene: Scene, world: RAPIER.World) {
+  let lines: LineSegments | null = null;
+
+  const remove = () => {
+    if (!lines) return;
+    scene.remove(lines);
+    lines.geometry.dispose();
+    lines = null;
+  };
+
+  const refresh = () => {
+    const { vertices, colors } = world.debugRender();
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
+    geometry.setAttribute('color', new Float32BufferAttribute(colors, 4));
+    if (!lines) {
+      lines = new LineSegments(geometry, new LineBasicMaterial({ vertexColors: true }));
+      lines.frustumCulled = false;
+      scene.add(lines);
+      return;
+    }
+    lines.geometry.dispose();
+    lines.geometry = geometry;
+  };
+
+  return { refresh, remove };
+}
+
+const formatOrDash = (value: number | null, digits: number, unit: string) =>
+  value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
+
+export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene }: DebugPanelDeps): {
+  update(frameMs: number): void;
+} {
+  const gui = new GUI({ title: 'Debug (`)' });
+
+  const time = gui.addFolder('Time');
+  const hourProxy = {
+    get hour() {
+      return clock.hour;
+    },
+    set hour(value: number) {
+      clock.setHour(value);
+    },
+  };
+  time.add(hourProxy, 'hour', 0, 24, 0.01).name('Hour').listen();
+  time.add(clock, 'timeScale', 0, 100, 0.1).name('Time scale');
+
+  const car = gui.addFolder('Car');
+  const defaults = structuredClone(defaultCarConfig) as unknown as Tree;
+  const { assists, ...tuning } = vehicle.cfg as unknown as Tree;
+  const { assists: assistDefaults, ...tuningDefaults } = defaults;
+  addFields(car, tuning, tuningDefaults, '');
+  addRestartNote(car, vehicle.cfg as unknown as Tree);
+
+  const assistsFolder = gui.addFolder('Assists');
+  addFields(assistsFolder, assists as Tree, assistDefaults as Tree, 'assists');
+
+  const telemetryFolder = gui.addFolder('Telemetry');
+  const readout = { zeroTo100: '-', brake100To0: '-', peakLateralG: '0.00 g' };
+  telemetryFolder.add(readout, 'zeroTo100').name('0-100 km/h').disable().listen();
+  telemetryFolder.add(readout, 'brake100To0').name('100-0 km/h').disable().listen();
+  telemetryFolder.add(readout, 'peakLateralG').name('Peak lateral').disable().listen();
+  telemetryFolder.add({ reset: () => telemetry.resetPeaks() }, 'reset').name('Reset');
+
+  const renderFolder = gui.addFolder('Render');
+  const stats = { fps: '0', frameMs: '0.0 ms', drawCalls: '0' };
+  renderFolder.add(stats, 'fps').name('FPS').disable().listen();
+  renderFolder.add(stats, 'frameMs').name('Frame time').disable().listen();
+  renderFolder.add(stats, 'drawCalls').name('Draw calls').disable().listen();
+  const options = { colliders: false };
+  const wireframe = createColliderWireframe(scene, world);
+  renderFolder.add(options, 'colliders').name('Collider wireframe').onChange((on: boolean) => {
+    if (!on) wireframe.remove();
+  });
+
+  let visible = true;
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== TOGGLE_CODE || event.repeat) return;
+    visible = !visible;
+    gui.show(visible);
+  });
+
+  let smoothedFrameMs = 0;
+
+  return {
+    update(frameMs) {
+      smoothedFrameMs = smoothedFrameMs === 0 ? frameMs : smoothedFrameMs + (frameMs - smoothedFrameMs) * FRAME_SMOOTHING;
+      stats.fps = smoothedFrameMs > 0 ? (1000 / smoothedFrameMs).toFixed(0) : '0';
+      stats.frameMs = `${smoothedFrameMs.toFixed(1)} ms`;
+      stats.drawCalls = String(renderer.info.render.drawCalls);
+
+      const { zeroTo100s, brake100To0m, peakLateralG } = telemetry.readout();
+      readout.zeroTo100 = formatOrDash(zeroTo100s, 2, 's');
+      readout.brake100To0 = formatOrDash(brake100To0m, 1, 'm');
+      readout.peakLateralG = `${peakLateralG.toFixed(2)} g`;
+
+      if (options.colliders) wireframe.refresh();
+    },
+  };
+}

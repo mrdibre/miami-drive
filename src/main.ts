@@ -1,3 +1,6 @@
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/700.css';
+import '@fontsource/poiret-one/400.css';
 import { startGame } from './game';
 
 const host = document.getElementById('app')!;
