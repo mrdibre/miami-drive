@@ -23,6 +23,7 @@ export interface Telemetry {
   update(sample: TelemetrySample): void;
   readout(): TelemetryReadout;
   resetPeaks(): void;
+  abortRuns(): void;
 }
 
 export function createTelemetry(): Telemetry {
@@ -34,9 +35,9 @@ export function createTelemetry(): Telemetry {
   let accelTimer: number | null = null;
 
   let brakeRunning = false;
+  let brakePrimed = false;
   let brakeDistance = 0;
-  let previousBrake = 0;
-  let previousSpeed = 0;
+  let previousSpeed: number | null = null;
 
   let lateralWindow: { g: number; dt: number }[] = [];
   let windowSeconds = 0;
@@ -61,22 +62,28 @@ export function createTelemetry(): Telemetry {
   }
 
   function updateBraking({ speedMs, brake, dt }: TelemetrySample) {
-    if (!brakeRunning) {
-      if (brake > 0 && previousBrake === 0 && previousSpeed >= HUNDRED_KMH_MS) {
-        brakeRunning = true;
-        brakeDistance = ((previousSpeed + speedMs) / 2) * dt;
-      }
-    } else if (brake === 0) {
-      brakeRunning = false;
-    } else {
-      brakeDistance += ((previousSpeed + speedMs) / 2) * dt;
-      if (speedMs < STOPPED_SPEED) {
-        brake100To0m = brakeDistance;
-        brakeRunning = false;
-      }
-    }
-    previousBrake = brake;
+    const previous = previousSpeed ?? speedMs;
     previousSpeed = speedMs;
+    if (brake === 0) {
+      brakePrimed = false;
+      brakeRunning = false;
+      return;
+    }
+    if (!brakeRunning) {
+      if (speedMs >= HUNDRED_KMH_MS) brakePrimed = true;
+      if (!brakePrimed || speedMs > HUNDRED_KMH_MS) return;
+      brakeRunning = true;
+      const fallingThrough = previous >= HUNDRED_KMH_MS && previous > speedMs;
+      const afterCrossing = fallingThrough ? (dt * (HUNDRED_KMH_MS - speedMs)) / (previous - speedMs) : 0;
+      brakeDistance = ((HUNDRED_KMH_MS + speedMs) / 2) * afterCrossing;
+      return;
+    }
+    brakeDistance += ((previous + speedMs) / 2) * dt;
+    if (speedMs < STOPPED_SPEED) {
+      brake100To0m = brakeDistance;
+      brakeRunning = false;
+      brakePrimed = false;
+    }
   }
 
   function updateLateral({ lateralAccel, dt }: TelemetrySample) {
@@ -95,6 +102,13 @@ export function createTelemetry(): Telemetry {
       updateAcceleration(sample);
       updateBraking(sample);
       updateLateral(sample);
+    },
+    abortRuns() {
+      accelTimer = null;
+      accelArmed = false;
+      brakeRunning = false;
+      brakePrimed = false;
+      previousSpeed = null;
     },
     readout: () => ({ zeroTo100s, brake100To0m, peakLateralG }),
     resetPeaks() {

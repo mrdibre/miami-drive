@@ -5,8 +5,8 @@
   min-width: 220px;
   padding: 16px 20px 14px;
   border-radius: 14px;
-  background: rgb(20 22 32 / 82%);
-  color: #f4ece2;
+  background: color-mix(in srgb, var(--hud-glass) 82%, transparent);
+  color: var(--hud-cream);
   font-family: 'Inter', sans-serif;
   pointer-events: none;
   user-select: none;
@@ -18,7 +18,7 @@
   position: absolute;
   inset: 0 0 auto 0;
   height: 3px;
-  background: linear-gradient(90deg, #ff9f45, #e2557a, #5b2d78);
+  background: linear-gradient(90deg, var(--hud-sunset), var(--hud-coral), var(--hud-violet));
 }
 
 .hud__place {
@@ -64,7 +64,7 @@
 }
 
 .hud__clock {
-  color: #ff9f45;
+  color: var(--hud-sunset);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }

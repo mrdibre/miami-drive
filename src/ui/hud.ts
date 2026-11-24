@@ -1,3 +1,4 @@
+import { palette } from '../theme/palette';
 import { formatClock, formatSpeedKmh, gearLabel } from './hudFormat';
 import './hud.css';
 
@@ -12,6 +13,11 @@ export interface HudState {
 export function createHud(root: HTMLElement): { update(state: HudState): void } {
   const element = document.createElement('div');
   element.className = 'hud';
+  element.style.setProperty('--hud-cream', palette.cream);
+  element.style.setProperty('--hud-sunset', palette.sunsetOrange);
+  element.style.setProperty('--hud-coral', palette.coral);
+  element.style.setProperty('--hud-violet', palette.violet);
+  element.style.setProperty('--hud-glass', palette.glass);
   element.innerHTML = `
     <div class="hud__place">PISTA DE TESTES</div>
     <div class="hud__speed"><span class="hud__speed-value"></span><span class="hud__speed-unit">km/h</span></div>

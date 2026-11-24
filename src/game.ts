@@ -53,6 +53,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     const driverInput = input.read();
     if (driverInput.reset && !resetHeld) {
       vehicle.reset();
+      telemetry.abortRuns();
       captureSnapshot();
     }
     resetHeld = driverInput.reset;

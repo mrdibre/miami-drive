@@ -2,6 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import GUI from 'lil-gui';
 import { BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, type Scene, type WebGPURenderer } from 'three/webgpu';
 import type { GameClock } from '../core/gameClock';
+import { palette } from '../theme/palette';
 import { defaultCarConfig } from '../vehicle/carConfig';
 import type { Telemetry } from '../vehicle/telemetry';
 import type { Vehicle } from '../vehicle/vehicle';
@@ -22,7 +23,7 @@ const MAX_FACTOR = 3;
 const FRAME_SMOOTHING = 0.05;
 const TOGGLE_CODE = 'Backquote';
 
-// Read once when the car is built (body mass properties, collider, wheel meshes), so edits would not apply.
+// The body, collider and wheel meshes are built once from these values; physics reads them per step, so a live edit would desync the two.
 const RESTART_PATHS: ReadonlySet<string> = new Set([
   'chassis',
   'wheels.wheelbase',
@@ -73,6 +74,7 @@ function addRestartNote(folder: GUI, config: Tree): void {
 }
 
 function createColliderWireframe(scene: Scene, world: RAPIER.World) {
+  const material = new LineBasicMaterial({ color: palette.mint });
   let lines: LineSegments | null = null;
 
   const remove = () => {
@@ -83,21 +85,27 @@ function createColliderWireframe(scene: Scene, world: RAPIER.World) {
   };
 
   const refresh = () => {
-    const { vertices, colors } = world.debugRender();
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
-    geometry.setAttribute('color', new Float32BufferAttribute(colors, 4));
-    if (!lines) {
-      lines = new LineSegments(geometry, new LineBasicMaterial({ vertexColors: true }));
-      lines.frustumCulled = false;
-      scene.add(lines);
+    const { vertices } = world.debugRender();
+    const current = lines?.geometry.getAttribute('position');
+    if (lines && current && current.array.length === vertices.length) {
+      (current.array as Float32Array).set(vertices);
+      current.needsUpdate = true;
       return;
     }
-    lines.geometry.dispose();
-    lines.geometry = geometry;
+    remove();
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
+    lines = new LineSegments(geometry, material);
+    lines.frustumCulled = false;
+    scene.add(lines);
   };
 
-  return { refresh, remove };
+  const dispose = () => {
+    remove();
+    material.dispose();
+  };
+
+  return { refresh, dispose };
 }
 
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
@@ -106,7 +114,7 @@ const formatOrDash = (value: number | null, digits: number, unit: string) =>
 export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene }: DebugPanelDeps): {
   update(frameMs: number): void;
 } {
-  const gui = new GUI({ title: 'Debug (`)' });
+  const gui = new GUI({ title: 'Debug (`)' }).hide();
 
   const time = gui.addFolder('Time');
   const hourProxy = {
@@ -145,10 +153,10 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   const options = { colliders: false };
   const wireframe = createColliderWireframe(scene, world);
   renderFolder.add(options, 'colliders').name('Collider wireframe').onChange((on: boolean) => {
-    if (!on) wireframe.remove();
+    if (!on) wireframe.dispose();
   });
 
-  let visible = true;
+  let visible = false;
   window.addEventListener('keydown', (event) => {
     if (event.code !== TOGGLE_CODE || event.repeat) return;
     visible = !visible;
