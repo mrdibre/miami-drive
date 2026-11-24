@@ -3,9 +3,16 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
+    "predev": "npm run city:build",
     "dev": "vite",
+    "prebuild": "npm run city:build",
     "build": "vite build",
+    "city:fetch": "node tools/city/fetch.ts",
+    "city:build": "node tools/city/build.ts",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run build"
   },
@@ -17,6 +24,7 @@
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@types/node": "24.19.2",
     "@types/three": "0.187.0",
     "typescript": "7.0.2",
     "vite": "8.3.5"

@@ -51,7 +51,7 @@ function chaseTarget(car: CarPose, orbitYaw: number, turnLook: number): { positi
 export function createChaseCamera(
   camera: PerspectiveCamera,
   dom: HTMLElement,
-): { update(car: CarPose, dt: number): void } {
+): { update(car: CarPose, dt: number): void; snap(): void } {
   let orbitYaw = 0;
   let turnLook = 0;
   let idleSeconds = IDLE_SECONDS;
@@ -107,5 +107,10 @@ export function createChaseCamera(
     camera.lookAt(smoothedLookAt);
   }
 
-  return { update };
+  return {
+    update,
+    snap() {
+      initialised = false;
+    },
+  };
 }

@@ -8,6 +8,7 @@ interface HudState {
   speedMs: number;
   gear: number;
   hour: number;
+  place: string;
 }
 
 export function createHud(root: HTMLElement): { update(state: HudState): void } {
@@ -19,7 +20,7 @@ export function createHud(root: HTMLElement): { update(state: HudState): void } 
   element.style.setProperty('--hud-violet', palette.violet);
   element.style.setProperty('--hud-glass', palette.glass);
   element.innerHTML = `
-    <div class="hud__place">PISTA DE TESTES</div>
+    <div class="hud__place"></div>
     <div class="hud__speed"><span class="hud__speed-value"></span><span class="hud__speed-unit">km/h</span></div>
     <div class="hud__row">
       <span><span class="hud__gear-label">Marcha</span><span class="hud__gear"></span></span>
@@ -27,6 +28,7 @@ export function createHud(root: HTMLElement): { update(state: HudState): void } 
     </div>`;
   root.appendChild(element);
 
+  const place = element.querySelector<HTMLElement>('.hud__place')!;
   const speed = element.querySelector<HTMLElement>('.hud__speed-value')!;
   const gear = element.querySelector<HTMLElement>('.hud__gear')!;
   const clock = element.querySelector<HTMLElement>('.hud__clock')!;
@@ -37,6 +39,7 @@ export function createHud(root: HTMLElement): { update(state: HudState): void } 
       const now = performance.now();
       if (now - lastUpdate < UPDATE_INTERVAL_MS) return;
       lastUpdate = now;
+      if (place.textContent !== state.place) place.textContent = state.place;
       speed.textContent = formatSpeedKmh(state.speedMs);
       gear.textContent = gearLabel(state.gear);
       clock.textContent = formatClock(state.hour);

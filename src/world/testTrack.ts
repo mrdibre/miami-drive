@@ -1,9 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
   ConeGeometry,
-  DirectionalLight,
   Group,
-  HemisphereLight,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -14,6 +12,7 @@ import {
 } from 'three/webgpu';
 import { abs, color, float, fract, fwidth, max, min, mix, positionWorld, smoothstep } from 'three/tsl';
 import { palette } from '../theme/palette';
+import { createDaylight } from './daylight';
 
 const HALF_EXTENT = 1000;
 const WALL_HALF_HEIGHT = 0.5;
@@ -113,10 +112,7 @@ export function createTestTrackScene(): Group {
   const ground = new Mesh(new PlaneGeometry(HALF_EXTENT * 2, HALF_EXTENT * 2).rotateX(-Math.PI / 2), createGridMaterial());
   group.add(ground, createBrakingStraight(), createSkidPad(), createSlalom());
 
-  group.add(new HemisphereLight(palette.cream, palette.violet, 1.2));
-  const sun = new DirectionalLight(palette.cream, 2.5);
-  sun.position.set(80, 120, 60);
-  group.add(sun);
+  group.add(createDaylight());
 
   return group;
 }

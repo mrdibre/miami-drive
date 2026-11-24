@@ -1,0 +1,47 @@
+export type Vec2 = { x: number; z: number };
+export type Ring = Vec2[];
+export type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
+
+export type RoadKind = 'major' | 'secondary' | 'local' | 'service' | 'path';
+export type BuildingStyle = 'deco' | 'residential' | 'tower';
+
+export interface Building {
+  id: number;
+  outer: Ring;
+  holes: Ring[];
+  height: number;
+  style: BuildingStyle;
+}
+
+export interface Road {
+  id: number;
+  name: string | null;
+  kind: RoadKind;
+  width: number;
+  drivable: boolean;
+  sidewalks: boolean;
+  points: Vec2[];
+}
+
+export type AreaKind = 'beach' | 'park' | 'water';
+
+export interface Area {
+  kind: AreaKind;
+  outer: Ring;
+  holes: Ring[];
+}
+
+export interface CityFeatures {
+  buildings: Building[];
+  roads: Road[];
+  coastlines: Vec2[][];
+  areas: Area[];
+  lamps: Vec2[];
+  trees: Vec2[];
+  bounds: Rect;
+}
+
+export interface Extraction {
+  features: CityFeatures;
+  warnings: string[];
+}
