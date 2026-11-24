@@ -1,8 +1,9 @@
-import { normalizeRing, signedArea } from './projection.ts';
+import { signedArea } from './projection.ts';
 import type { Rect, Ring, Vec2 } from './types.ts';
 
 const ENDPOINT_TOLERANCE = 0.01;
 const INSIDE_EPSILON = 1e-6;
+const SLIVER_AREA = 1e-6;
 
 interface Piece {
   points: Vec2[];
@@ -143,6 +144,7 @@ function traceLandRings(pieces: Piece[], rect: Rect): Ring[] {
   const forward = (from: number, to: number): number => (((to - from) % total) + total) % total;
   const used = new Set<Piece>();
   const rings: Ring[] = [];
+  let slivers = 0;
   for (const start of pieces) {
     if (used.has(start)) continue;
     const ring: Ring = [];
@@ -165,8 +167,14 @@ function traceLandRings(pieces: Piece[], rect: Rect): Ring[] {
       if (used.has(next)) throw new Error('Coastline pieces do not close into land rings');
       current = next;
     }
-    if (ring.length >= 3 && Math.abs(signedArea(ring)) > 1e-6) rings.push(normalizeRing(ring, true));
+    const area = ring.length >= 3 ? signedArea(ring) : 0;
+    if (Math.abs(area) <= SLIVER_AREA) slivers++;
+    else if (area < 0) {
+      const p = ring[0]!;
+      throw new Error(`Coastline direction inconsistent near (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
+    } else rings.push(ring);
   }
+  if (slivers > 0) console.warn(`Skipped ${slivers} degenerate coastline sliver ring(s)`);
   return rings;
 }
 

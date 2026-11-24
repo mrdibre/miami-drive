@@ -65,9 +65,11 @@ function pushWall(mesh: MeshData, a: Vec2, b: Vec2, bottom: number, top: number,
 
 export function flatPolygon(outer: Ring, holes: Ring[], y: number, color: Color): MeshData {
   const mesh = emptyMesh();
+  const contour = dedupeRing(outer);
+  const cleanHoles = holes.map(dedupeRing);
   const toVector = (p: Vec2): Vector2 => new Vector2(p.x, -p.z);
-  const triangles = ShapeUtils.triangulateShape(outer.map(toVector), holes.map((hole) => hole.map(toVector)));
-  const vertices = [outer, ...holes].flat();
+  const triangles = ShapeUtils.triangulateShape(contour.map(toVector), cleanHoles.map((hole) => hole.map(toVector)));
+  const vertices = [contour, ...cleanHoles].flat();
   const up: [number, number, number] = [0, 1, 0];
   for (const p of vertices) pushVertex(mesh, p.x, y, p.z, up, color);
   for (const [i, j, k] of triangles) {
@@ -88,6 +90,14 @@ export function extrudeBuilding(b: Building, color: Color): MeshData {
 
 function dedupe(points: Vec2[]): Vec2[] {
   return points.filter((p, i) => i === 0 || Math.hypot(p.x - points[i - 1]!.x, p.z - points[i - 1]!.z) > 1e-6);
+}
+
+function dedupeRing(ring: Ring): Ring {
+  const points = dedupe(ring);
+  while (points.length > 1 && Math.hypot(points[0]!.x - points.at(-1)!.x, points[0]!.z - points.at(-1)!.z) <= 1e-6) {
+    points.pop();
+  }
+  return points;
 }
 
 function leftNormal(a: Vec2, b: Vec2): Vec2 {
