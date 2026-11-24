@@ -15,6 +15,7 @@ export const palette = {
   residential: '#e7dcc8',
   roofLight: '#d9d2c5',
   roofDark: '#6b6a66',
+  trimLight: '#f7f1e8',
   ocean: '#1f6f78',
   oceanShallow: '#3fb8b0',
   oceanDeep: '#12485a',
