@@ -1,12 +1,8 @@
 import {
-  ClampToEdgeWrapping,
-  DataTexture,
-  LinearFilter,
+  type DataTexture,
   Mesh,
   MeshStandardNodeMaterial,
   PlaneGeometry,
-  RedFormat,
-  UnsignedByteType,
 } from 'three/webgpu';
 import {
   cameraPosition,
@@ -24,7 +20,6 @@ import {
   reflector,
   sin,
   smoothstep,
-  texture,
   time,
   vec2,
   vec3,
@@ -32,10 +27,8 @@ import {
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { palette } from '../theme/palette';
-import type { CityData } from '../world/cityData';
+import { shoreDistance, type Shore } from './shoreField';
 import { nightFactor } from './timeUniforms';
-
-type Shore = CityData['shore'];
 
 const GRAVITY = 9.81;
 const WAVES = [
@@ -65,16 +58,6 @@ const FOAM_BREAKUP_SPEED = 0.15;
 const FOAM_STRENGTH = 0.9;
 const FOAM_NIGHT_DIM = 0.6;
 
-export function createShoreTexture(shore: Shore): DataTexture {
-  const shoreTexture = new DataTexture(shore.data, shore.width, shore.height, RedFormat, UnsignedByteType);
-  shoreTexture.magFilter = LinearFilter;
-  shoreTexture.minFilter = LinearFilter;
-  shoreTexture.wrapS = ClampToEdgeWrapping;
-  shoreTexture.wrapT = ClampToEdgeWrapping;
-  shoreTexture.needsUpdate = true;
-  return shoreTexture;
-}
-
 function waveSlope(position: Node<'vec2'>, calm: Node<'float'>): Node<'vec2'> {
   let slope: Node<'vec2'> = mx_noise_vec3(vec3(position.mul(RIPPLE_SCALE), time.mul(RIPPLE_SPEED))).xy.mul(RIPPLE_SLOPE);
   for (const { wavelength, slope: amplitude, direction } of WAVES) {
@@ -88,9 +71,7 @@ function waveSlope(position: Node<'vec2'>, calm: Node<'float'>): Node<'vec2'> {
 }
 
 export function createWater(shore: DataTexture, area: Shore, size: number): { mesh: Mesh; setReflections(enabled: boolean): void } {
-  const extent = vec2(area.width * area.texelMeters, area.height * area.texelMeters);
-  const shoreUv = positionWorld.xz.sub(vec2(area.minX, area.minZ)).div(extent);
-  const distance = texture(shore, shoreUv).r.mul(255).sub(128).mul(2).toVar();
+  const distance = shoreDistance(shore, area).toVar();
 
   const slope = waveSlope(positionWorld.xz, smoothstep(0, CALM_DISTANCE, distance)).toVar();
   const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();

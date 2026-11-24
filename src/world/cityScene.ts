@@ -15,7 +15,8 @@ import {
 import { color, vertexColor } from 'three/tsl';
 import { createFacadeMaterial } from '../render/facadeMaterial';
 import { createGroundMaterial } from '../render/groundMaterial';
-import { createShoreTexture, createWater } from '../render/waterMaterial';
+import { createShoreTexture } from '../render/shoreField';
+import { createWater } from '../render/waterMaterial';
 import { nightFactor } from '../render/timeUniforms';
 import { palette } from '../theme/palette';
 import type { BuildingMesh, CityData, MeshArrays } from './cityData';
@@ -93,10 +94,11 @@ export function createCityScene(city: CityData): CityScene {
   const palms = tiles.map((tile) => tile.palms);
   const { bounds } = city.manifest;
   const pool = createLampPoolTexture(bounds, lamps);
-  const dry = createGroundMaterial(pool, bounds, { wet: false });
+  const shore = { texture: createShoreTexture(city.shore), area: city.shore };
+  const dry = createGroundMaterial(pool, bounds, shore, { wet: false, grain: true });
   const groundLayers = [
     ['ground', dry],
-    ['roads', createGroundMaterial(pool, bounds, { wet: true })],
+    ['roads', createGroundMaterial(pool, bounds, shore, { wet: true, grain: false })],
     ['sidewalks', dry],
   ] as const;
   const facade = createFacadeMaterial();
@@ -129,7 +131,7 @@ export function createCityScene(city: CityData): CityScene {
   }
 
   const size = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) + OCEAN_MARGIN * 2;
-  const water = createWater(createShoreTexture(city.shore), city.shore, size);
+  const water = createWater(shore.texture, shore.area, size);
   water.mesh.position.set((bounds.minX + bounds.maxX) / 2, OCEAN_Y, (bounds.minZ + bounds.maxZ) / 2);
   group.add(water.mesh);
   return { group, setReflections: water.setReflections };
