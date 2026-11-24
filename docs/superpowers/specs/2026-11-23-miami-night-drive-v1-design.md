@@ -85,7 +85,8 @@ rate-limited API key.
 
 - Vite + TypeScript (strict), npm.
 - `three` (WebGPU build, TSL), `@dimforge/rapier3d-compat` for physics, `lil-gui` for the debug
-  panel, Vitest for unit tests.
+  panel.
+- No automated tests (owner decision): the quality gate is typecheck plus build.
 - Physics runs at a fixed 60 Hz in an accumulator loop, decoupled from rendering; rendering
   interpolates between the last two physics states.
 
@@ -205,8 +206,8 @@ src/debug/         debug panel
 
 ### Verification
 
-- Unit tests (Vitest) for pure logic: OSM-to-geometry conversion, coordinate projection, solar
-  position, game clock, tire force curves, suspension math.
+- No automated tests (owner decision). Behavior is checked with the in-browser telemetry in the debug
+  panel and with throwaway headless simulations kept outside the repo.
 - Visual checks by running the game at fixed times (06:30, 12:00, 19:00, 00:00) and while driving.
 - Frame time measured in the debug panel during a scripted drive along Ocean Drive and Collins.
 

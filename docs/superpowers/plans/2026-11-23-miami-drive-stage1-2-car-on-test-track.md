@@ -6,7 +6,7 @@
 
 **Architecture:** Plain TypeScript modules, no framework. Physics math (tires, suspension, drivetrain, assists, steering) lives in pure functions with unit tests; `vehicle.ts` composes them on a Rapier rigid body stepped at a fixed 60 Hz; rendering (three.js WebGPU) only reads physics state and interpolates. The city, day cycle and art passes are later plans.
 
-**Tech Stack:** Vite 8.3.5, TypeScript 7.0.2 (strict), three 0.187.0 (`three/webgpu`, `three/tsl`), @dimforge/rapier3d-compat 0.21.0, lil-gui 0.21.0, Vitest 5.1.0, @fontsource/inter 5.3.0, @fontsource/poiret-one 5.3.0.
+**Tech Stack:** Vite 8.3.5, TypeScript 7.0.2 (strict), three 0.187.0 (`three/webgpu`, `three/tsl`), @dimforge/rapier3d-compat 0.21.0, lil-gui 0.21.0, @fontsource/inter 5.3.0, @fontsource/poiret-one 5.3.0.
 
 **Spec:** `docs/superpowers/specs/2026-11-23-miami-night-drive-v1-design.md` (build-order steps 1 and 2).
 
