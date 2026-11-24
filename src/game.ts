@@ -17,9 +17,10 @@ import { createVehicle } from './vehicle/vehicle';
 import { createVehicleView, type Snapshot } from './vehicle/vehicleView';
 import { addCityColliders } from './world/cityColliders';
 import { loadCity, type CityData } from './world/cityData';
-import { createCityScene } from './world/cityScene';
+import { createCityScene, LAMP_HEIGHT } from './world/cityScene';
 import { createRoadIndex, isOpenStreet, type RoadIndex } from './world/roadIndex';
 import { createSky } from './world/sky';
+import { createStreetLights, type StreetLights } from './world/streetLights';
 import { addTestTrackColliders, createTestTrackScene } from './world/testTrack';
 
 const MAX_FRAME_SECONDS = 0.25;
@@ -46,6 +47,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const world = await createPhysicsWorld();
   let spawn = TRACK_SPAWN;
   let roadIndex: RoadIndex | null = null;
+  let streetLights: StreetLights | null = null;
   if (new URLSearchParams(location.search).has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
@@ -59,6 +61,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
     } finally {
       loading.remove();
     }
+    streetLights = createStreetLights([...city.tiles.values()].map((tile) => tile.lamps), LAMP_HEIGHT);
+    scene.add(streetLights.group);
     roadIndex = createRoadIndex(city.manifest);
     createAttribution(document.body, city.manifest.attribution);
     const { x, z, yaw } = city.manifest.spawn;
@@ -139,6 +143,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     }
 
     view.sync(vehicle, snapshot, alpha);
+    streetLights?.update(view.root.position.x, view.root.position.z, now);
     chaseCamera.update(
       {
         position: view.root.position,
