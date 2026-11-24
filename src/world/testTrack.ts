@@ -30,9 +30,7 @@ const SLALOM_X = -40;
 
 export function addTestTrackColliders(world: RAPIER.World): void {
   world.createCollider(
-    RAPIER.ColliderDesc.cuboid(HALF_EXTENT, 0.5, HALF_EXTENT)
-      .setTranslation(0, -0.5, 0)
-      .setFriction(GROUND_FRICTION),
+    new RAPIER.ColliderDesc(new RAPIER.HalfSpace({ x: 0, y: 1, z: 0 })).setFriction(GROUND_FRICTION),
   );
 
   const walls: [number, number, number, number][] = [

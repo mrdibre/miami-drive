@@ -6,7 +6,7 @@ import { createInputSource, type DriverInput, type InputFrame } from './core/inp
 import { BENCH_HOUR, createBenchmark, showBenchmarkNeedsCity, type Benchmark, type BenchSample } from './debug/benchmark';
 import { createDebugPanel } from './debug/debugPanel';
 import { createPhysicsWorld } from './physics/physicsWorld';
-import { driverDoorPoint, exitCandidates, findExitSpot, isAdrift } from './player/carDoor';
+import { createLineOfSight, DOOR_COUNT, doorPoint, findExitSpot, isAdrift } from './player/carDoor';
 import { createPlayer } from './player/player';
 import { defaultPlayerConfig } from './player/playerConfig';
 import { createPlayerView } from './player/playerView';
@@ -51,6 +51,7 @@ const ENTER_HINT = 'F — entrar no carro';
 const STOP_TO_EXIT_HINT = 'Pare o carro para sair';
 const NO_EXIT_ROOM_HINT = 'Sem espaço para sair';
 const NOTICE_MS = 2000;
+const RESET_CAR_CLEARANCE = 0.3;
 
 type Mode = 'foot' | 'entering' | 'car';
 
@@ -183,7 +184,11 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let enterSeconds = 0;
   const enterFrom = { x: 0, y: 0, z: 0 };
   const enterTarget = { x: 0, y: 0, z: 0 };
-  const doorPoint = { x: 0, y: 0, z: 0 };
+  const door = { x: 0, y: 0, z: 0 };
+  let enterDoor = -1;
+  const lineOfSight = createLineOfSight(world, vehicle.body, player.collider);
+  const { halfExtents } = defaultCarConfig.chassis;
+  const resetCarRadius = Math.hypot(halfExtents.x, halfExtents.z) + defaultPlayerConfig.capsule.radius + RESET_CAR_CLEARANCE;
   let notice: string | null = null;
   let noticeUntil = Number.NEGATIVE_INFINITY;
   let place = roadIndex ? CITY_FALLBACK_PLACE : TRACK_PLACE;
@@ -206,7 +211,12 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const resetPlayer = () => {
     const { x, z } = player.body.translation();
     if (roadIndex) {
-      const road = roadIndex.nearest(x, z, (point) => isOpenStreet(world, point.x, point.z));
+      const car = vehicle.body.translation();
+      const road = roadIndex.nearest(
+        x,
+        z,
+        (point) => Math.hypot(point.x - car.x, point.z - car.z) > resetCarRadius && isOpenStreet(world, point.x, point.z),
+      );
       player.placeAt(road.x, road.z, closerHeading(road.yaw, player.yaw));
     } else {
       player.placeAt(x, z, player.yaw);
@@ -220,13 +230,24 @@ export async function startGame(host: HTMLElement): Promise<void> {
     noticeUntil = now + NOTICE_MS;
   };
 
-  const isNearDoor = () => {
-    driverDoorPoint(vehicle, defaultPlayerConfig, doorPoint);
+  const enterableDoor = () => {
+    if (mode !== 'foot' || vehicle.speedMs() >= defaultPlayerConfig.car.enterMaxSpeed) return -1;
     const p = player.body.translation();
-    return Math.hypot(p.x - doorPoint.x, p.y - doorPoint.y, p.z - doorPoint.z) <= defaultPlayerConfig.car.enterRange;
+    let nearest = -1;
+    let nearestDistance = defaultPlayerConfig.car.enterRange;
+    for (let i = 0; i < DOOR_COUNT; i++) {
+      doorPoint(vehicle, defaultPlayerConfig, i, door);
+      const distance = Math.hypot(p.x - door.x, p.y - door.y, p.z - door.z);
+      if (distance <= nearestDistance && lineOfSight(p, door, 0)) {
+        nearest = i;
+        nearestDistance = distance;
+      }
+    }
+    return nearest;
   };
 
-  const startEntering = () => {
+  const startEntering = (index: number) => {
+    enterDoor = index;
     const p = player.body.translation();
     enterFrom.x = p.x;
     enterFrom.y = p.y;
@@ -239,10 +260,10 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const advanceEntering = (dt: number) => {
     enterSeconds += dt;
     const t = Math.min(1, enterSeconds / defaultPlayerConfig.car.enterSeconds);
-    driverDoorPoint(vehicle, defaultPlayerConfig, doorPoint);
-    enterTarget.x = enterFrom.x + (doorPoint.x - enterFrom.x) * t;
+    doorPoint(vehicle, defaultPlayerConfig, enterDoor, door);
+    enterTarget.x = enterFrom.x + (door.x - enterFrom.x) * t;
     enterTarget.y = enterFrom.y;
-    enterTarget.z = enterFrom.z + (doorPoint.z - enterFrom.z) * t;
+    enterTarget.z = enterFrom.z + (door.z - enterFrom.z) * t;
     player.body.setNextKinematicTranslation(enterTarget);
   };
 
@@ -268,7 +289,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       return;
     }
     const car = vehicle.body.translation();
-    const spot = findExitSpot(world, exitCandidates(vehicle, defaultPlayerConfig), defaultPlayerConfig, vehicle.body, roadIndex ? WATER_LEVEL : null);
+    const spot = findExitSpot(world, vehicle, defaultPlayerConfig, lineOfSight, roadIndex ? WATER_LEVEL : null);
     if (spot) {
       exitTo(spot.x, spot.z, Math.atan2(car.x - spot.x, car.z - spot.z), spot.y);
     } else if (roadIndex && isAdrift(world, vehicle.body)) {
@@ -304,9 +325,10 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
     const frameInput = bench?.active ? NEUTRAL_INPUT : input.read();
     const interactPressed = mode === 'car' ? frameInput.driver.interact : frameInput.foot.interact;
+    const reachableDoor = enterableDoor();
     if (interactPressed && !interactHeld) {
       if (mode === 'car') tryExit(now);
-      else if (mode === 'foot' && isNearDoor() && vehicle.speedMs() < defaultPlayerConfig.car.enterMaxSpeed) startEntering();
+      else if (reachableDoor >= 0) startEntering(reachableDoor);
     }
     interactHeld = interactPressed;
     const driving = mode === 'car';
@@ -375,7 +397,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       dt,
     );
     if (notice && now >= noticeUntil) notice = null;
-    const hint = notice ?? (mode === 'foot' && isNearDoor() ? ENTER_HINT : null);
+    const hint = notice ?? (mode === 'foot' && reachableDoor >= 0 ? ENTER_HINT : null);
     hud.update({ speedMs, gear: inCar ? vehicle.drivetrain.gear : null, hour: clock.hour, place, hint });
     post.update(sky.state);
     post.render();

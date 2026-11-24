@@ -10,7 +10,7 @@ The game drives through South Beach, Miami, built from an OpenStreetMap snapshot
 
 ## Controls
 
-The game starts on foot next to the car (`?bench` starts in the car). Near the driver's door, F gets in; in the car,
+The game starts on foot next to the car (`?bench` starts in the car). Next to either door or the back of the car, F gets in; in the car,
 F gets out once the car is nearly stopped, on the driver's side, the passenger's side or behind, whichever is free.
 
 Keyboard and mouse, on foot:

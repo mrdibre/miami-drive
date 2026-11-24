@@ -5,12 +5,17 @@ import type { PlayerConfig } from './playerConfig';
 
 type Vec3 = { x: number; y: number; z: number };
 
+export type LineOfSight = (from: Vec3, to: Vec3, margin: number) => boolean;
+
+export const DOOR_COUNT = 3;
+
 const GROUND_PROBE_LIFT = 1;
 const GROUND_PROBE_DEPTH = 3;
 const MIN_GROUND_NORMAL_Y = 0.7;
 const ADRIFT_GROUND_PROBE = 4;
 const IDENTITY: RAPIER.Rotation = { x: 0, y: 0, z: 0, w: 1 };
 const DOWN: Vec3 = { x: 0, y: -1, z: 0 };
+const FLAGS = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
 
 function carToWorld(body: RAPIER.RigidBody, local: Vec3, out: Vec3): Vec3 {
   const q = body.rotation();
@@ -24,50 +29,55 @@ function carToWorld(body: RAPIER.RigidBody, local: Vec3, out: Vec3): Vec3 {
   return out;
 }
 
-const driverDoorLocal: Vec3 = { x: 0, y: 0, z: 0 };
+const doorLocal: Vec3 = { x: 0, y: 0, z: 0 };
 
-export function driverDoorPoint(vehicle: Vehicle, cfg: PlayerConfig, out: Vec3 = { x: 0, y: 0, z: 0 }): Vec3 {
-  driverDoorLocal.x = -(vehicle.cfg.chassis.halfExtents.x + cfg.car.doorGap);
-  driverDoorLocal.z = cfg.car.doorOffsetZ;
-  return carToWorld(vehicle.body, driverDoorLocal, out);
-}
-
-export function exitCandidates(vehicle: Vehicle, cfg: PlayerConfig): Vec3[] {
+export function doorPoint(vehicle: Vehicle, cfg: PlayerConfig, index: number, out: Vec3): Vec3 {
   const { halfExtents } = vehicle.cfg.chassis;
   const side = halfExtents.x + cfg.car.doorGap;
-  return [
-    { x: -side, y: 0, z: cfg.car.doorOffsetZ },
-    { x: side, y: 0, z: cfg.car.doorOffsetZ },
-    { x: 0, y: 0, z: halfExtents.z + cfg.car.rearGap },
-  ].map((local) => carToWorld(vehicle.body, local, { x: 0, y: 0, z: 0 }));
+  const rear = index === 2;
+  doorLocal.x = rear ? 0 : index === 0 ? -side : side;
+  doorLocal.z = rear ? halfExtents.z + cfg.car.rearGap : cfg.car.doorOffsetZ;
+  return carToWorld(vehicle.body, doorLocal, out);
+}
+
+export function createLineOfSight(world: RAPIER.World, car: RAPIER.RigidBody, player: RAPIER.Collider): LineOfSight {
+  const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+  return (from, to, margin) => {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const distance = Math.hypot(dx, dy, dz);
+    if (distance === 0) return true;
+    ray.origin.x = from.x;
+    ray.origin.y = from.y;
+    ray.origin.z = from.z;
+    ray.dir.x = dx / distance;
+    ray.dir.y = dy / distance;
+    ray.dir.z = dz / distance;
+    return world.castRay(ray, distance + margin, true, FLAGS, undefined, player, car) === null;
+  };
 }
 
 export function findExitSpot(
   world: RAPIER.World,
-  candidates: readonly Vec3[],
+  vehicle: Vehicle,
   cfg: PlayerConfig,
-  car: RAPIER.RigidBody,
+  lineOfSight: LineOfSight,
   waterLevel: number | null,
 ): Vec3 | null {
+  const car = vehicle.body;
   const shape = new RAPIER.Capsule(cfg.capsule.halfHeight, cfg.capsule.radius);
-  const flags = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
   const centre = car.translation();
+  const candidate: Vec3 = { x: 0, y: 0, z: 0 };
 
-  const reachable = (spot: Vec3) => {
-    const dx = spot.x - centre.x;
-    const dy = spot.y - centre.y;
-    const dz = spot.z - centre.z;
-    const distance = Math.hypot(dx, dy, dz);
-    const ray = new RAPIER.Ray(centre, { x: dx / distance, y: dy / distance, z: dz / distance });
-    return world.castRay(ray, distance + cfg.capsule.radius, true, flags, undefined, undefined, car) === null;
-  };
-
-  const groundY = (spot: Vec3): number | null => {
-    const top = spot.y + GROUND_PROBE_LIFT;
-    const ray = new RAPIER.Ray({ x: spot.x, y: top, z: spot.z }, DOWN);
-    const hit = world.castRayAndGetNormal(ray, GROUND_PROBE_LIFT + GROUND_PROBE_DEPTH, true, flags, undefined, undefined, car);
-    if (hit) return hit.normal.y >= MIN_GROUND_NORMAL_Y ? top - hit.timeOfImpact : null;
-    return waterLevel;
+  const groundY = (): number | null => {
+    const top = candidate.y + GROUND_PROBE_LIFT;
+    const reach = GROUND_PROBE_LIFT + GROUND_PROBE_DEPTH;
+    const ray = new RAPIER.Ray({ x: candidate.x, y: top, z: candidate.z }, DOWN);
+    const toWater = waterLevel === null ? 0 : top - waterLevel;
+    const hit = world.castRayAndGetNormal(ray, Math.max(reach, toWater), true, FLAGS, undefined, undefined, car);
+    if (hit) return hit.timeOfImpact <= reach && hit.normal.y >= MIN_GROUND_NORMAL_Y ? top - hit.timeOfImpact : null;
+    return toWater > 0 ? waterLevel : null;
   };
 
   const isFree = (position: Vec3) => {
@@ -80,14 +90,15 @@ export function findExitSpot(
         overlap = true;
         return false;
       },
-      flags,
+      FLAGS,
     );
     return !overlap;
   };
 
-  for (const candidate of candidates) {
-    if (!reachable(candidate)) continue;
-    const ground = groundY(candidate);
+  for (let i = 0; i < DOOR_COUNT; i++) {
+    doorPoint(vehicle, cfg, i, candidate);
+    if (!lineOfSight(centre, candidate, cfg.capsule.radius)) continue;
+    const ground = groundY();
     if (ground === null) continue;
     if (isFree({ x: candidate.x, y: ground + standingHeight(cfg), z: candidate.z })) return { x: candidate.x, y: ground, z: candidate.z };
   }
@@ -96,5 +107,5 @@ export function findExitSpot(
 
 export function isAdrift(world: RAPIER.World, car: RAPIER.RigidBody): boolean {
   const ray = new RAPIER.Ray(car.translation(), DOWN);
-  return world.castRay(ray, ADRIFT_GROUND_PROBE, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, car) === null;
+  return world.castRay(ray, ADRIFT_GROUND_PROBE, true, FLAGS, undefined, undefined, car) === null;
 }
