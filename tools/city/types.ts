@@ -1,5 +1,6 @@
 export type Vec2 = { x: number; z: number };
 export type Ring = Vec2[];
+export type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 
 export type RoadKind = 'major' | 'secondary' | 'local' | 'service' | 'path';
 export type BuildingStyle = 'deco' | 'residential' | 'tower';
@@ -37,7 +38,7 @@ export interface CityFeatures {
   areas: Area[];
   lamps: Vec2[];
   trees: Vec2[];
-  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  bounds: Rect;
 }
 
 export interface Extraction {
