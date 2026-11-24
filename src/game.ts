@@ -5,6 +5,7 @@ import { createGameClock } from './core/gameClock';
 import { createInputSource } from './core/input';
 import { createDebugPanel } from './debug/debugPanel';
 import { createPhysicsWorld } from './physics/physicsWorld';
+import { createPostProcessing } from './render/postProcessing';
 import { createRenderer } from './render/renderer';
 import { showFatalError } from './ui/fatalError';
 import { createAttribution } from './ui/attribution';
@@ -84,7 +85,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const hud = createHud(document.body);
   const telemetry = createTelemetry();
   const sky = createSky(renderer, scene, camera);
-  const debugPanel = createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky });
+  const post = createPostProcessing(renderer, scene, camera);
+  const debugPanel = createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post });
   let lastTime: number | null = null;
   let resetHeld = false;
   let place = roadIndex ? CITY_FALLBACK_PLACE : TRACK_PLACE;
@@ -148,7 +150,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
     );
     hud.update({ speedMs: vehicle.speedMs(), gear: vehicle.drivetrain.gear, hour: clock.hour, place });
     debugPanel.update(dt * 1000);
-    renderer.render(scene, camera);
+    post.update(sky.state);
+    post.render();
   };
 
   const frame = (now: number) => {

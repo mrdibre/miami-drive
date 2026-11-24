@@ -7,6 +7,7 @@ import { palette } from '../theme/palette';
 import { defaultCarConfig, wheelGeometry } from '../vehicle/carConfig';
 import type { Telemetry } from '../vehicle/telemetry';
 import type { Vehicle } from '../vehicle/vehicle';
+import type { PostProcessing } from '../render/postProcessing';
 import type { Sky } from '../world/sky';
 
 interface DebugPanelDeps {
@@ -17,6 +18,7 @@ interface DebugPanelDeps {
   world: RAPIER.World;
   scene: Scene;
   sky: Sky;
+  post: PostProcessing;
 }
 
 type Tree = Record<string, unknown>;
@@ -110,7 +112,7 @@ function createColliderWireframe(scene: Scene, world: RAPIER.World) {
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
-export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky }: DebugPanelDeps): {
+export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene, sky, post }: DebugPanelDeps): {
   update(frameMs: number): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
@@ -158,8 +160,9 @@ export function createDebugPanel({ vehicle, clock, telemetry, renderer, world, s
   renderFolder.add(stats, 'fps').name('FPS').disable().listen();
   renderFolder.add(stats, 'frameMs').name('Frame time').disable().listen();
   renderFolder.add(stats, 'drawCalls').name('Draw calls').disable().listen();
-  const options = { colliders: false, shadows: true, shadowMapSize: 2048 };
+  const options = { colliders: false, shadows: true, shadowMapSize: 2048, bloom: true };
   renderFolder.add(options, 'shadows').name('Shadows').onChange((on: boolean) => sky.setShadows(on));
+  renderFolder.add(options, 'bloom').name('Bloom').onChange((on: boolean) => post.setBloom(on));
   renderFolder
     .add(options, 'shadowMapSize', SHADOW_MAP_SIZES)
     .name('Shadow map')
