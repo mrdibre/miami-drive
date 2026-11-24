@@ -38,6 +38,28 @@ export interface CarConfig {
     rateIn: number;
     rateOut: number;
   };
+  engine: {
+    idleRpm: number;
+    redlineRpm: number;
+    torqueCurve: ReadonlyArray<readonly [rpm: number, torqueNm: number]>;
+    engineBrakeNm: number;
+    clutchEngageRpm: number;
+  };
+  gearbox: {
+    ratios: readonly number[];
+    reverse: number;
+    final: number;
+    efficiency: number;
+    upshiftRpm: number;
+    downshiftRpm: number;
+  };
+  differential: {
+    lockCoeff: number;
+  };
+  brakes: {
+    maxTorque: { front: number; rear: number };
+    handbrakeTorque: number;
+  };
 }
 
 const mass = 1400;
@@ -88,6 +110,34 @@ export const defaultCarConfig: CarConfig = {
     speedFalloff: 25,
     rateIn: 2.5,
     rateOut: 4,
+  },
+  engine: {
+    idleRpm: 900,
+    redlineRpm: 7000,
+    torqueCurve: [
+      [900, 220],
+      [2000, 320],
+      [4500, 400],
+      [6000, 370],
+      [7000, 320],
+    ],
+    engineBrakeNm: 60,
+    clutchEngageRpm: 2000,
+  },
+  gearbox: {
+    ratios: [3.6, 2.2, 1.5, 1.15, 0.92, 0.75],
+    reverse: 3.3,
+    final: 3.7,
+    efficiency: 0.85,
+    upshiftRpm: 6500,
+    downshiftRpm: 2500,
+  },
+  differential: {
+    lockCoeff: 80,
+  },
+  brakes: {
+    maxTorque: { front: 3000, rear: 2000 },
+    handbrakeTorque: 2500,
   },
 };
 
