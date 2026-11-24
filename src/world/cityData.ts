@@ -4,6 +4,7 @@ export interface CityManifest {
   spawn: { x: number; z: number; yaw: number };
   roadNames: string[];
   roadPoints: number[][];
+  shore: { minX: number; minZ: number; width: number; height: number; texelMeters: number };
   attribution: string;
 }
 
@@ -32,6 +33,7 @@ export interface CityTile {
 export interface CityData {
   manifest: CityManifest;
   tiles: Map<string, CityTile>;
+  shore: CityManifest['shore'] & { data: Uint8Array };
 }
 
 interface RawMesh {
@@ -58,6 +60,12 @@ async function fetchJson<T>(url: string): Promise<T> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   return (await response.json()) as T;
+}
+
+async function fetchBytes(url: string): Promise<Uint8Array> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 export class CityLoadError extends Error {
@@ -104,10 +112,11 @@ function toTile(raw: RawTile): CityTile {
 export async function loadCity(): Promise<CityData> {
   try {
     const manifest = await fetchJson<CityManifest>(`${CITY_URL}manifest.json`);
-    const entries = await Promise.all(
-      manifest.tiles.map(async (key) => [key, toTile(await fetchJson<RawTile>(`${CITY_URL}tiles/${key}.json`))] as const),
-    );
-    return { manifest, tiles: new Map(entries) };
+    const [entries, shoreData] = await Promise.all([
+      Promise.all(manifest.tiles.map(async (key) => [key, toTile(await fetchJson<RawTile>(`${CITY_URL}tiles/${key}.json`))] as const)),
+      fetchBytes(`${CITY_URL}shore.bin`),
+    ]);
+    return { manifest, tiles: new Map(entries), shore: { ...manifest.shore, data: shoreData } };
   } catch (cause) {
     throw new CityLoadError({ cause });
   }
