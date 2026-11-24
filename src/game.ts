@@ -7,24 +7,37 @@ import { createDebugPanel } from './debug/debugPanel';
 import { createPhysicsWorld } from './physics/physicsWorld';
 import { createRenderer } from './render/renderer';
 import { showFatalError } from './ui/fatalError';
+import { createAttribution } from './ui/attribution';
 import { createHud } from './ui/hud';
 import { defaultCarConfig } from './vehicle/carConfig';
 import { createTelemetry } from './vehicle/telemetry';
 import { createVehicle } from './vehicle/vehicle';
 import { createVehicleView, type Snapshot } from './vehicle/vehicleView';
-import { addCityColliders } from './world/cityColliders';
+import { addCityColliders, isOpenStreet } from './world/cityColliders';
 import { loadCity } from './world/cityData';
 import { createCityScene } from './world/cityScene';
+import { createRoadIndex, type RoadIndex } from './world/roadIndex';
 import { addTestTrackColliders, createTestTrackScene } from './world/testTrack';
 
 const MAX_FRAME_SECONDS = 0.25;
 const PHYSICS_STEP_SECONDS = 1 / 60;
 const TRACK_SPAWN = { position: { x: 0, y: 1, z: 10 }, yaw: 0 };
+const TRACK_PLACE = 'PISTA DE TESTES';
+const CITY_FALLBACK_PLACE = 'SOUTH BEACH';
+const PLACE_RADIUS = 30;
+const PLACE_INTERVAL_MS = 500;
+const FALL_LIMIT_Y = -2;
+
+function cityPlace(roadIndex: RoadIndex, x: number, z: number): string {
+  const road = roadIndex.nearest(x, z, (point) => point.name !== null);
+  return road.distance <= PLACE_RADIUS && road.name ? road.name.toUpperCase() : CITY_FALLBACK_PLACE;
+}
 
 export async function startGame(host: HTMLElement): Promise<void> {
   const { renderer, scene, camera } = await createRenderer(host);
   const world = await createPhysicsWorld();
   let spawn = TRACK_SPAWN;
+  let roadIndex: RoadIndex | null = null;
   if (new URLSearchParams(location.search).has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
@@ -32,6 +45,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
     const city = await loadCity();
     addCityColliders(world, city);
     scene.add(createCityScene(city));
+    roadIndex = createRoadIndex(city.manifest);
+    createAttribution(document.body);
     const { x, z, yaw } = city.manifest.spawn;
     spawn = { position: { x, y: 1, z }, yaw };
   }
@@ -58,17 +73,28 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const debugPanel = createDebugPanel({ vehicle, clock, telemetry, renderer, world, scene });
   let lastTime: number | null = null;
   let resetHeld = false;
+  let place = roadIndex ? CITY_FALLBACK_PLACE : TRACK_PLACE;
+  let placeUpdatedAt = Number.NEGATIVE_INFINITY;
+
+  const resetVehicle = () => {
+    if (roadIndex) {
+      const { x, z } = vehicle.body.translation();
+      // Some OSM road points sit on causeways without colliders or under buildings; landing there would loop the respawn.
+      const road = roadIndex.nearest(x, z, (point) => isOpenStreet(world, point.x, point.z));
+      vehicle.placeAt(road.x, road.z, road.yaw);
+    } else {
+      vehicle.reset();
+    }
+    telemetry.abortRuns();
+    captureSnapshot();
+  };
 
   const advanceFrame = (now: number) => {
     const dt = lastTime === null ? 0 : Math.min((now - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = now;
 
     const driverInput = input.read();
-    if (driverInput.reset && !resetHeld) {
-      vehicle.reset();
-      telemetry.abortRuns();
-      captureSnapshot();
-    }
+    if (driverInput.reset && !resetHeld) resetVehicle();
     resetHeld = driverInput.reset;
 
     clock.advance(dt);
@@ -86,6 +112,14 @@ export async function startGame(host: HTMLElement): Promise<void> {
       });
     }
 
+    if (roadIndex && vehicle.body.translation().y < FALL_LIMIT_Y) resetVehicle();
+
+    if (roadIndex && now - placeUpdatedAt >= PLACE_INTERVAL_MS) {
+      placeUpdatedAt = now;
+      const { x, z } = vehicle.body.translation();
+      place = cityPlace(roadIndex, x, z);
+    }
+
     view.sync(vehicle, snapshot, alpha);
     chaseCamera.update(
       {
@@ -96,7 +130,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       },
       dt,
     );
-    hud.update({ speedMs: vehicle.speedMs(), gear: vehicle.drivetrain.gear, hour: clock.hour });
+    hud.update({ speedMs: vehicle.speedMs(), gear: vehicle.drivetrain.gear, hour: clock.hour, place });
     debugPanel.update(dt * 1000);
     renderer.render(scene, camera);
   };

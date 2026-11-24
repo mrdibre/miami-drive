@@ -68,3 +68,14 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+.attribution {
+  position: fixed;
+  left: 12px;
+  bottom: 10px;
+  color: color-mix(in srgb, var(--attribution-cream) 70%, transparent);
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  pointer-events: none;
+  user-select: none;
+}

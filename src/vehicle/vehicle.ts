@@ -33,6 +33,7 @@ export interface Vehicle {
   cfg: CarConfig;
   step(input: DriverInput, dt: number): void;
   reset(): void;
+  placeAt(x: number, z: number, yaw: number): void;
   applyMassProperties(): void;
   speedMs(): number;
   lateralAccel(): number;
@@ -51,6 +52,7 @@ const HOLD_DAMPING = 0.5;
 const NO_STABILITY_BRAKE = { wheel: null, torque: 0 };
 const RESET_PROBE_HEIGHT = 50;
 const RESET_CLEARANCE = 1;
+const RESET_FALLBACK_HEIGHT = 1;
 const ROLLING_FADE_SPEED = 0.3;
 // The tire's slip stiffness makes explicit wheel-spin integration diverge at the 60 Hz physics rate, so each step is split.
 const WHEEL_SUBSTEPS = 50;
@@ -329,10 +331,10 @@ export function createVehicle(
     return pedal + stability + hand;
   }
 
-  function reset(): void {
-    const { x, y, z } = body.translation();
+  function placeAt(x: number, z: number, yaw: number): void {
+    const probeY = body.translation().y + RESET_PROBE_HEIGHT;
     const hit = world.castRay(
-      new RAPIER.Ray({ x, y: y + RESET_PROBE_HEIGHT, z }, { x: 0, y: -1, z: 0 }),
+      new RAPIER.Ray({ x, y: probeY, z }, { x: 0, y: -1, z: 0 }),
       Number.POSITIVE_INFINITY,
       true,
       undefined,
@@ -340,10 +342,9 @@ export function createVehicle(
       undefined,
       body,
     );
-    const f = forward();
-    const resetY = hit ? y + RESET_PROBE_HEIGHT - hit.timeOfImpact + RESET_CLEARANCE : y;
-    body.setTranslation({ x, y: resetY, z }, true);
-    body.setRotation(yawQuaternion(Math.atan2(-f.x, -f.z)), true);
+    const y = hit ? probeY - hit.timeOfImpact + RESET_CLEARANCE : RESET_FALLBACK_HEIGHT;
+    body.setTranslation({ x, y, z }, true);
+    body.setRotation(yawQuaternion(yaw), true);
     body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     velocityBeforeStep = { x: 0, y: 0, z: 0 };
@@ -359,6 +360,12 @@ export function createVehicle(
     }
   }
 
+  function reset(): void {
+    const { x, z } = body.translation();
+    const f = forward();
+    placeAt(x, z, Math.atan2(-f.x, -f.z));
+  }
+
   return {
     body,
     wheels,
@@ -366,6 +373,7 @@ export function createVehicle(
     cfg,
     step,
     reset,
+    placeAt,
     applyMassProperties,
     speedMs,
     lateralAccel: lateralAccelFromVelocityChange,
