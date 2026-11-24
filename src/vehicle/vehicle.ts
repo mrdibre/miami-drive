@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { DriverInput } from '../core/input';
+import { CAR_COLLISION_GROUPS, GROUP_CAR, GROUP_WORLD, queryGroups } from '../physics/collisionGroups';
 import { absBrakeTorque, stabilityBrake, tractionControlFactor } from './assists';
 import { createBuoyancy } from './buoyancy';
 import { wheelGeometry, type CarConfig, type WheelGeometry, type WheelId } from './carConfig';
@@ -53,6 +54,7 @@ const RESET_FALLBACK_HEIGHT = 1;
 const ROLLING_FADE_SPEED = 0.3;
 // The tire's slip stiffness makes explicit wheel-spin integration diverge at the 60 Hz physics rate, so each step is split.
 const WHEEL_SUBSTEPS = 50;
+const GROUND_QUERY_GROUPS = queryGroups(GROUP_WORLD | GROUP_CAR);
 
 const isFrontAxle = (g: WheelGeometry) => g.z < 0;
 
@@ -90,7 +92,10 @@ export function createVehicle(
       .setTranslation(spawn.position.x, spawn.position.y, spawn.position.z)
       .setRotation(yawQuaternion(spawn.yaw)),
   );
-  world.createCollider(RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z).setDensity(0), body);
+  world.createCollider(
+    RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z).setDensity(0).setCollisionGroups(CAR_COLLISION_GROUPS),
+    body,
+  );
 
   function applyMassProperties(): void {
     const { chassis } = cfg;
@@ -156,7 +161,15 @@ export function createVehicle(
       wheel.steerAngle = g.steered ? steerAngle : 0;
       const origin = add(position, rotate(rotation, { x: g.x, y: cfg.wheels.mountHeight, z: g.z }));
       const reach = cfg.suspension.restLength + cfg.wheels.radius;
-      const hit = world.castRayAndGetNormal(new RAPIER.Ray(origin, down), reach, true, undefined, undefined, undefined, body);
+      const hit = world.castRayAndGetNormal(
+        new RAPIER.Ray(origin, down),
+        reach,
+        true,
+        undefined,
+        GROUND_QUERY_GROUPS,
+        undefined,
+        body,
+      );
       const previousCompression = wheel.compression;
       if (!hit) {
         wheel.grounded = false;
@@ -322,7 +335,7 @@ export function createVehicle(
       Number.POSITIVE_INFINITY,
       true,
       undefined,
-      undefined,
+      GROUND_QUERY_GROUPS,
       undefined,
       body,
     );

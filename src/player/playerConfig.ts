@@ -25,8 +25,18 @@ export interface PlayerConfig {
     maxSlopeClimbDeg: number;
     minSlopeSlideDeg: number;
     snapToGround: number;
+    characterMass: number;
+    pushMaxBodySpeed: number;
   };
   turnRate: number;
+  knockback: {
+    minRelativeSpeed: number;
+    carVelocityScale: number;
+    sideSpeed: number;
+    liftSpeed: number;
+    stunSeconds: number;
+    airDrag: number;
+  };
   swim: {
     speed: number;
     surfaceDepth: number;
@@ -73,8 +83,18 @@ export const defaultPlayerConfig: PlayerConfig = {
     maxSlopeClimbDeg: 45,
     minSlopeSlideDeg: 50,
     snapToGround: 0.3,
+    characterMass: 80,
+    pushMaxBodySpeed: 0.5,
   },
   turnRate: 10,
+  knockback: {
+    minRelativeSpeed: 2.5,
+    carVelocityScale: 0.9,
+    sideSpeed: 2,
+    liftSpeed: 3,
+    stunSeconds: 1.2,
+    airDrag: 0.5,
+  },
   swim: {
     speed: 1.2,
     surfaceDepth: 0.6,

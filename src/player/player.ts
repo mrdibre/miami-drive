@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { FootInput } from '../core/input';
+import { GROUP_CAR, GROUP_WORLD, PLAYER_COLLISION_GROUPS, queryGroups } from '../physics/collisionGroups';
 import type { PlayerConfig } from './playerConfig';
 
 type Vec3 = { x: number; y: number; z: number };
@@ -10,8 +11,12 @@ export interface Player {
   step(input: FootInput, cameraYaw: number, dt: number): void;
   placeAt(x: number, z: number, yaw: number, groundY?: number): void;
   setActive(active: boolean): void;
+  knockBack(vx: number, vy: number, vz: number): void;
+  carry(vx: number, vz: number): void;
+  setPushesBodies(enabled: boolean): void;
   readonly grounded: boolean;
   readonly swimming: boolean;
+  readonly stunned: boolean;
   readonly velocity: Readonly<Vec3>;
   readonly yaw: number;
 }
@@ -32,6 +37,8 @@ const LEDGE_SLIDE_START = 0.4;
 const BLOCK_EPSILON = 1e-5;
 const MIN_STEER_INPUT = 0.1;
 const DOWN: Vec3 = { x: 0, y: -1, z: 0 };
+const OBSTACLE_GROUPS = queryGroups(GROUP_WORLD | GROUP_CAR);
+const STUNNED_OBSTACLE_GROUPS = queryGroups(GROUP_WORLD);
 
 const wrapAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -66,7 +73,10 @@ export function createPlayer(
   const body = world.createRigidBody(
     RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(spawn.x, spawn.y, spawn.z).setRotation(rotation),
   );
-  const collider = world.createCollider(RAPIER.ColliderDesc.capsule(halfHeight, radius), body);
+  const collider = world.createCollider(
+    RAPIER.ColliderDesc.capsule(halfHeight, radius).setCollisionGroups(PLAYER_COLLISION_GROUPS),
+    body,
+  );
   const shape = new RAPIER.Capsule(halfHeight, radius);
   const controller = world.createCharacterController(cfg.controller.offset);
 
@@ -87,6 +97,11 @@ export function createPlayer(
   let sinceGrounded = Number.POSITIVE_INFINITY;
   let sinceJumpPressed = Number.POSITIVE_INFINITY;
   let jumpHeld = false;
+  let stunSeconds = 0;
+  let carryX = 0;
+  let carryZ = 0;
+  let pushAllowed = true;
+  let pressingDynamic = false;
 
   function applyControllerConfig(): void {
     const c = cfg.controller;
@@ -95,13 +110,14 @@ export function createPlayer(
     controller.setMaxSlopeClimbAngle(c.maxSlopeClimbDeg * DEG_TO_RAD);
     controller.setMinSlopeSlideAngle(c.minSlopeSlideDeg * DEG_TO_RAD);
     controller.enableSnapToGround(c.snapToGround);
+    controller.setCharacterMass(c.characterMass);
   }
 
   function castDown(x: number, y: number, z: number, maxToi: number) {
     probe.origin.x = x;
     probe.origin.y = y;
     probe.origin.z = z;
-    return world.castRayAndGetNormal(probe, maxToi, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, collider);
+    return world.castRayAndGetNormal(probe, maxToi, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, OBSTACLE_GROUPS, collider);
   }
 
   function updateSwimming(position: Vec3): void {
@@ -121,7 +137,15 @@ export function createPlayer(
 
   function isFree(position: Vec3): boolean {
     overlapFound = false;
-    world.intersectionsWithShape(position, identity, shape, markOverlap, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, collider);
+    world.intersectionsWithShape(
+      position,
+      identity,
+      shape,
+      markOverlap,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      OBSTACLE_GROUPS,
+      collider,
+    );
     return !overlapFound;
   }
 
@@ -188,6 +212,13 @@ export function createPlayer(
     if (grounded && velocity.y < 0) velocity.y = 0;
   }
 
+  function isPressingDynamicBody(): boolean {
+    for (let i = 0; i < controller.numComputedCollisions(); i++) {
+      if (controller.computedCollision(i, collision) && collision.collider?.parent()?.isDynamic()) return true;
+    }
+    return false;
+  }
+
   function step(input: FootInput, cameraYaw: number, dt: number): void {
     applyControllerConfig();
     if (climbing) {
@@ -195,26 +226,37 @@ export function createPlayer(
       return;
     }
     const position = body.translation();
+    const stunned = stunSeconds > 0;
+    stunSeconds = Math.max(0, stunSeconds - dt);
+    const jump = input.jump && !stunned;
+    const moveX = stunned ? 0 : input.moveX;
+    const moveZ = stunned ? 0 : input.moveZ;
 
-    if (input.jump && !jumpHeld) sinceJumpPressed = 0;
+    if (jump && !jumpHeld) sinceJumpPressed = 0;
     else sinceJumpPressed += dt;
-    jumpHeld = input.jump;
+    jumpHeld = jump;
     sinceGrounded = grounded ? 0 : sinceGrounded + dt;
     updateSwimming(position);
 
-    const magnitude = Math.hypot(input.moveX, input.moveZ);
+    const magnitude = Math.hypot(moveX, moveZ);
     const scale = magnitude > 1 ? 1 / magnitude : 1;
     const inputLength = magnitude * scale;
-    const right = input.moveX * scale;
-    const forward = -input.moveZ * scale;
+    const right = moveX * scale;
+    const forward = -moveZ * scale;
     const sin = Math.sin(cameraYaw);
     const cos = Math.cos(cameraYaw);
     const dirX = -sin * forward + cos * right;
     const dirZ = -cos * forward - sin * right;
     const speed = swimming ? cfg.swim.speed : input.run ? cfg.speed.run : cfg.speed.walk;
-    const accel = (swimming || grounded ? cfg.acceleration.ground : cfg.acceleration.air) * dt;
-    velocity.x = moveToward(velocity.x, dirX * speed, accel);
-    velocity.z = moveToward(velocity.z, dirZ * speed, accel);
+    if (stunned && !grounded && !swimming) {
+      const drag = Math.max(0, 1 - cfg.knockback.airDrag * dt);
+      velocity.x *= drag;
+      velocity.z *= drag;
+    } else {
+      const accel = (swimming || grounded ? cfg.acceleration.ground : cfg.acceleration.air) * dt;
+      velocity.x = moveToward(velocity.x, dirX * speed, accel);
+      velocity.z = moveToward(velocity.z, dirZ * speed, accel);
+    }
 
     if (swimming && waterLevel !== null) {
       const { surfaceDepth, springStiffness, springDamping } = cfg.swim;
@@ -228,11 +270,20 @@ export function createPlayer(
       velocity.y = Math.max(velocity.y - cfg.gravity * dt, -cfg.maxFallSpeed);
     }
 
-    desired.x = velocity.x * dt;
+    desired.x = (velocity.x + carryX) * dt;
     desired.y = velocity.y * dt;
-    desired.z = velocity.z * dt;
-    controller.computeColliderMovement(collider, desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS);
+    desired.z = (velocity.z + carryZ) * dt;
+    carryX = 0;
+    carryZ = 0;
+    controller.setApplyImpulsesToDynamicBodies(pushAllowed && !pressingDynamic);
+    controller.computeColliderMovement(
+      collider,
+      desired,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      stunned ? STUNNED_OBSTACLE_GROUPS : OBSTACLE_GROUPS,
+    );
     controller.computedMovement(moved);
+    pressingDynamic = isPressingDynamicBody();
 
     next.x = position.x + moved.x;
     next.y = position.y + moved.y;
@@ -275,6 +326,7 @@ export function createPlayer(
     climbing = false;
     grounded = false;
     swimming = false;
+    stunSeconds = 0;
     sinceGrounded = Number.POSITIVE_INFINITY;
     sinceJumpPressed = Number.POSITIVE_INFINITY;
   }
@@ -285,6 +337,27 @@ export function createPlayer(
     velocity.y = 0;
     velocity.z = 0;
     climbing = false;
+    stunSeconds = 0;
+  }
+
+  function knockBack(vx: number, vy: number, vz: number): void {
+    velocity.x = vx;
+    velocity.y = vy;
+    velocity.z = vz;
+    climbing = false;
+    grounded = false;
+    sinceGrounded = Number.POSITIVE_INFINITY;
+    sinceJumpPressed = Number.POSITIVE_INFINITY;
+    stunSeconds = cfg.knockback.stunSeconds;
+  }
+
+  function carry(vx: number, vz: number): void {
+    carryX = vx;
+    carryZ = vz;
+  }
+
+  function setPushesBodies(enabled: boolean): void {
+    pushAllowed = enabled;
   }
 
   return {
@@ -293,11 +366,17 @@ export function createPlayer(
     step,
     placeAt,
     setActive,
+    knockBack,
+    carry,
+    setPushesBodies,
     get grounded() {
       return grounded;
     },
     get swimming() {
       return swimming;
+    },
+    get stunned() {
+      return stunSeconds > 0;
     },
     velocity,
     get yaw() {

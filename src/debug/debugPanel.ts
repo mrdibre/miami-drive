@@ -15,6 +15,7 @@ import type { Sky } from '../world/sky';
 interface DebugPanelDeps {
   vehicle: Vehicle;
   playerConfig: PlayerConfig;
+  launchCarAtPlayer(): void;
   clock: GameClock;
   telemetry: Telemetry;
   renderer: WebGPURenderer;
@@ -125,7 +126,7 @@ const smooth = (current: number, sample: number) =>
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
-export function createDebugPanel({ vehicle, playerConfig, clock, telemetry, renderer, world, scene, sky, post, water, quality, setQuality }: DebugPanelDeps): {
+export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clock, telemetry, renderer, world, scene, sky, post, water, quality, setQuality }: DebugPanelDeps): {
   update(frameMs: number, gpuMs: number | null): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
@@ -163,6 +164,7 @@ export function createDebugPanel({ vehicle, playerConfig, clock, telemetry, rend
   const playerTree = playerConfig as unknown as Tree;
   addFields(playerFolder, playerTree, structuredClone(defaultPlayerConfig) as unknown as Tree, '', PLAYER_SOURCE_ONLY_PATHS);
   addSourceOnlyNote(playerFolder, playerTree, PLAYER_SOURCE_ONLY_PATHS, 'playerConfig.ts');
+  playerFolder.add({ launch: launchCarAtPlayer }, 'launch').name('Lançar carro no jogador');
 
   const telemetryFolder = gui.addFolder('Telemetry');
   const readout = { zeroTo100: '-', brake100To0: '-', peakLateralG: '0.00 g', rpm: '0', grounded: '-' };

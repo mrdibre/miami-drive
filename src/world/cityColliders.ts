@@ -1,4 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import { WORLD_COLLISION_GROUPS } from '../physics/collisionGroups';
 import type { CityData, CityTile } from './cityData';
 
 const FRICTION = 1.0;
@@ -12,7 +13,8 @@ function addPosts(world: RAPIER.World, points: Float32Array, radius: number, hal
     world.createCollider(
       RAPIER.ColliderDesc.cylinder(halfHeight, radius)
         .setTranslation(points[i]!, halfHeight, points[i + 1]!)
-        .setFriction(FRICTION),
+        .setFriction(FRICTION)
+        .setCollisionGroups(WORLD_COLLISION_GROUPS),
     );
   }
 }
@@ -37,7 +39,11 @@ export function addCityColliders(world: RAPIER.World, city: CityData): void {
   for (const tile of city.tiles.values()) {
     const collidable = mergeCollidable(tile);
     if (collidable.indices.length > 0) {
-      world.createCollider(RAPIER.ColliderDesc.trimesh(collidable.positions, collidable.indices).setFriction(FRICTION));
+      world.createCollider(
+        RAPIER.ColliderDesc.trimesh(collidable.positions, collidable.indices)
+          .setFriction(FRICTION)
+          .setCollisionGroups(WORLD_COLLISION_GROUPS),
+      );
     }
     addPosts(world, tile.lamps, LAMP_RADIUS, LAMP_HALF_HEIGHT);
     addPosts(world, tile.palms, PALM_RADIUS, PALM_HALF_HEIGHT);

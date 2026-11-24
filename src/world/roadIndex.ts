@@ -1,4 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import { GROUP_WORLD, queryGroups } from '../physics/collisionGroups';
 import type { CityManifest } from './cityData';
 
 const CELL_SIZE = 50;
@@ -6,6 +7,7 @@ const STREET_PROBE_HEIGHT = 100;
 const STREET_MAX_GROUND_Y = 0.5;
 const STREET_FOOTPRINT_RADIUS = 3;
 const STREET_FOOTPRINT_SAMPLES = 8;
+const STREET_QUERY_GROUPS = queryGroups(GROUP_WORLD);
 
 export interface IndexedPoint {
   x: number;
@@ -76,7 +78,8 @@ function isStreetLevel(world: RAPIER.World, x: number, z: number): boolean {
     new RAPIER.Ray({ x, y: STREET_PROBE_HEIGHT, z }, { x: 0, y: -1, z: 0 }),
     2 * STREET_PROBE_HEIGHT,
     true,
-    RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC,
+    undefined,
+    STREET_QUERY_GROUPS,
   );
   return hit !== null && STREET_PROBE_HEIGHT - hit.timeOfImpact <= STREET_MAX_GROUND_Y;
 }
