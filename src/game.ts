@@ -18,7 +18,7 @@ import { createVehicleLights } from './vehicle/vehicleLights';
 import { createVehicleView, type Snapshot } from './vehicle/vehicleView';
 import { addCityColliders } from './world/cityColliders';
 import { loadCity, type CityData } from './world/cityData';
-import { createCityScene, LAMP_HEIGHT, type CityScene } from './world/cityScene';
+import { createCityScene, LAMP_HEIGHT, WATER_LEVEL, type CityScene } from './world/cityScene';
 import { createRoadIndex, isOpenStreet, type RoadIndex } from './world/roadIndex';
 import { createSky } from './world/sky';
 import { createStreetLights, type StreetLights } from './world/streetLights';
@@ -31,7 +31,8 @@ const TRACK_PLACE = 'PISTA DE TESTES';
 const CITY_FALLBACK_PLACE = 'SOUTH BEACH';
 const PLACE_RADIUS = 30;
 const PLACE_INTERVAL_MS = 500;
-const FALL_LIMIT_Y = -2;
+const FALL_LIMIT_Y = -3.5;
+const CAMERA_WATER_CLEARANCE = 0.4;
 const LOADING_TEXT = 'Carregando a cidade…';
 
 function cityPlace(roadIndex: RoadIndex, x: number, z: number): string {
@@ -72,11 +73,11 @@ export async function startGame(host: HTMLElement): Promise<void> {
     spawn = { position: { x, y: 1, z }, yaw };
   }
 
-  const vehicle = createVehicle(world, defaultCarConfig, spawn);
+  const vehicle = createVehicle(world, defaultCarConfig, spawn, roadIndex ? WATER_LEVEL : null);
   const view = createVehicleView(defaultCarConfig);
   const lights = createVehicleLights(defaultCarConfig, view.root);
   scene.add(view.root);
-  const chaseCamera = createChaseCamera(camera, renderer.domElement);
+  const chaseCamera = createChaseCamera(camera, renderer.domElement, roadIndex ? WATER_LEVEL + CAMERA_WATER_CLEARANCE : null);
   const input = createInputSource(window);
 
   const snapshot: Snapshot = { position: new Vector3(), quaternion: new Quaternion() };

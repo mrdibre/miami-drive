@@ -22,7 +22,7 @@ import { palette } from '../theme/palette';
 import type { BuildingMesh, CityData, MeshArrays } from './cityData';
 import { createLampPoolTexture } from './streetLights';
 
-const OCEAN_Y = -0.3;
+export const WATER_LEVEL = -0.3;
 const OCEAN_MARGIN = 2000;
 export const LAMP_HEIGHT = 5;
 const PALM_TRUNK_HEIGHT = 7;
@@ -132,7 +132,7 @@ export function createCityScene(city: CityData): CityScene {
 
   const size = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) + OCEAN_MARGIN * 2;
   const water = createWater(shore.texture, shore.area, size);
-  water.mesh.position.set((bounds.minX + bounds.maxX) / 2, OCEAN_Y, (bounds.minZ + bounds.maxZ) / 2);
+  water.mesh.position.set((bounds.minX + bounds.maxX) / 2, WATER_LEVEL, (bounds.minZ + bounds.maxZ) / 2);
   group.add(water.mesh);
   return { group, setReflections: water.setReflections };
 }
