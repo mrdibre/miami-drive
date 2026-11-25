@@ -8,6 +8,7 @@ const JUNCTION_MIN_ARMS = 3;
 const STOP_LINE_CLEARANCE = 1;
 const RIGHT_TURN_RADIUS = 5;
 const MIN_JUNCTION_LINK = 6;
+const CLUSTER_CHORD_LINK = 2 * MIN_JUNCTION_LINK;
 const SIGNAL_SNAP = 20;
 const TRANSITION_SETBACK = 8;
 const MAX_SHARED_OFFSET_STEP = 0.05;
@@ -282,8 +283,11 @@ function clusterJunctions(nodes: Map<string, GraphNode>, corridors: Corridor[]):
     return at;
   };
   for (const [key, node] of nodes) if (node.arms.length >= JUNCTION_MIN_ARMS) parent.set(key, key);
-  const inner = corridors.filter((c) => c.length < nodes.get(c.from)!.trim + nodes.get(c.to)!.trim + MIN_JUNCTION_LINK);
+  const trims = (c: Corridor): number => nodes.get(c.from)!.trim + nodes.get(c.to)!.trim;
+  const inner = corridors.filter((c) => c.length < trims(c) + MIN_JUNCTION_LINK);
   for (const corridor of inner) parent.set(root(corridor.from), root(corridor.to));
+  // A short road between two members of one cluster cuts across its box: a lane on it would stop past the cluster's centre.
+  inner.push(...corridors.filter((c) => !inner.includes(c) && root(c.from) === root(c.to) && c.length < trims(c) + CLUSTER_CHORD_LINK));
   const clusters: Cluster[] = [];
   const ids = new Map<string, number>();
   for (const key of parent.keys()) {

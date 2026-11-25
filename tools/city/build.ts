@@ -41,6 +41,9 @@ const SPAWN_STREET = 'Ocean Drive';
 const KERB_CAR_OFFSET = 1.1;
 const PARKED_CAR_LANE_CLEARANCE = 2.6;
 const SPAWN_JUNCTION_CLEARANCE = 30;
+// The game puts the player this far out to the car's kerb side (chassis half-width 0.9 + door gap 2 in game.ts).
+const PLAYER_SPAWN_KERB_OFFSET = 2.9;
+const PLAYER_SPAWN_FOOTPRINT_CLEARANCE = 1;
 const DECO_COLORS: Color[] = [cityPalette.blush, cityPalette.mint, cityPalette.cream];
 const STYLE_COLORS: Record<Exclude<BuildingStyle, 'deco'>, Color> = {
   residential: cityPalette.residential,
@@ -264,6 +267,8 @@ function kerbSpawn(roads: Road[], mask: LandMask, footprints: FootprintIndex, ju
       const z = point.z - Math.sin(yaw) * kerb;
       if (best && Math.hypot(x, z) >= Math.hypot(best.x, best.z)) continue;
       if (!mask.contains({ x, z }) || footprints.near({ x, z }, ROAD_POINT_FOOTPRINT_CLEARANCE)) continue;
+      const player = { x: x + Math.cos(yaw) * PLAYER_SPAWN_KERB_OFFSET, z: z - Math.sin(yaw) * PLAYER_SPAWN_KERB_OFFSET };
+      if (!mask.contains(player) || footprints.near(player, PLAYER_SPAWN_FOOTPRINT_CLEARANCE)) continue;
       if (junctions.some((j) => Math.hypot(j.x - x, j.z - z) < SPAWN_JUNCTION_CLEARANCE)) continue;
       best = { x: round(x, 2), z: round(z, 2), yaw: round(yaw, 3) };
     }
