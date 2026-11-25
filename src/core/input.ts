@@ -13,7 +13,7 @@ export interface DriverInput {
 export interface FootInput {
   moveX: number;
   moveZ: number;
-  run: boolean;
+  sprint: boolean;
   jump: boolean;
   interact: boolean;
   reset: boolean;
@@ -80,7 +80,7 @@ function keyboardToInput(pressed: ReadonlySet<string>): InputFrame {
     foot: {
       moveX: axis(left, right),
       moveZ: axis(forward, back),
-      run: anyPressed(pressed, 'ShiftLeft', 'ShiftRight'),
+      sprint: anyPressed(pressed, 'ShiftLeft', 'ShiftRight'),
       jump: space,
       interact,
       reset,
@@ -116,7 +116,7 @@ function gamepadToInput(pad: PadSnapshot | null): InputFrame | null {
     foot: {
       moveX: applyDeadzone(pad.axes[0] ?? 0, MOVE_DEADZONE),
       moveZ: applyDeadzone(pad.axes[1] ?? 0, MOVE_DEADZONE),
-      run: buttonPressed(pad, 4),
+      sprint: buttonPressed(pad, 4),
       jump: buttonPressed(pad, 0),
       interact,
       reset,
@@ -142,7 +142,7 @@ function mergeFoot(a: FootInput, b: FootInput): FootInput {
   return {
     moveX: padMoves ? b.moveX : a.moveX,
     moveZ: padMoves ? b.moveZ : a.moveZ,
-    run: a.run || b.run,
+    sprint: a.sprint || b.sprint,
     jump: a.jump || b.jump,
     interact: a.interact || b.interact,
     reset: a.reset || b.reset,

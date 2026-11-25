@@ -63,16 +63,22 @@ export function autoShift(state: DrivetrainState, cfg: CarConfig['gearbox']): nu
   return gear;
 }
 
+export function wantsDirectionChange(pedals: { throttle: number; brake: number }, forwardSpeedMs: number, gear: number): boolean {
+  if (Math.abs(forwardSpeedMs) >= STANDSTILL_SPEED_MS) return false;
+  if (gear === REVERSE) return pedals.throttle > 0 && pedals.brake === 0;
+  return pedals.brake > 0 && pedals.throttle === 0;
+}
+
+// The pedal must be held at a standstill before the direction flips, or a crash taken on the brakes would throw the car into reverse at once.
 export function resolvePedals(
   pedals: { throttle: number; brake: number },
   forwardSpeedMs: number,
   gear: number,
+  directionChangeReady: boolean,
 ): { throttle: number; brake: number; gear: number } {
   let resolvedGear = gear;
-  if (Math.abs(forwardSpeedMs) < STANDSTILL_SPEED_MS) {
-    if (pedals.brake > 0 && pedals.throttle === 0) resolvedGear = REVERSE;
-    else if (pedals.throttle > 0 && pedals.brake === 0) resolvedGear = 1;
-  }
+  if (directionChangeReady) resolvedGear = gear === REVERSE ? 1 : REVERSE;
+  else if (gear > 1 && Math.abs(forwardSpeedMs) < STANDSTILL_SPEED_MS && pedals.throttle > 0 && pedals.brake === 0) resolvedGear = 1;
   if (resolvedGear === REVERSE) {
     return { throttle: pedals.brake, brake: pedals.throttle, gear: resolvedGear };
   }

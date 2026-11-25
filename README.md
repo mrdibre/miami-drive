@@ -21,8 +21,8 @@ A traffic car you take loses its AI driver and, once you leave it, stays parked 
 
 Keyboard and mouse, on foot:
 
-- WASD or arrows: walk, relative to the camera
-- Shift: run
+- WASD or arrows: jog, relative to the camera
+- Shift: sprint
 - Space: jump
 - F: get in a car
 - R: respawn (in the city, on the nearest street)
@@ -40,8 +40,8 @@ In both: mouse drag orbits the camera, and ` (backquote) opens the debug panel.
 
 Gamepad, on foot:
 
-- Left stick: walk
-- LB: run
+- Left stick: jog
+- LB: sprint
 - A: jump
 - X: get in a car
 - Y: respawn

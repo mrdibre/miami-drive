@@ -11,6 +11,7 @@ import {
   engineRpm,
   resolvePedals,
   splitLsd,
+  wantsDirectionChange,
   type DrivetrainState,
 } from './drivetrain';
 import { maxSteerAngle, smoothSteer } from './steering';
@@ -123,6 +124,7 @@ export function createVehicle(
   }));
   const drivetrain: DrivetrainState = { gear: 1, rpm: cfg.engine.idleRpm };
   let smoothedSteer = 0;
+  let directionChangeSeconds = 0;
   let velocityBeforeStep: Vec3 = { x: 0, y: 0, z: 0 };
   let lastDt = 1 / 60;
 
@@ -148,7 +150,9 @@ export function createVehicle(
     lastDt = dt;
 
     const geometry = wheelGeometry(cfg.wheels);
-    const pedals = resolvePedals(input, forwardSpeedMs(), drivetrain.gear);
+    const startSpeed = forwardSpeedMs();
+    directionChangeSeconds = wantsDirectionChange(input, startSpeed, drivetrain.gear) ? directionChangeSeconds + dt : 0;
+    const pedals = resolvePedals(input, startSpeed, drivetrain.gear, directionChangeSeconds >= cfg.gearbox.standstillShiftDelay);
     drivetrain.gear = pedals.gear;
     const speed = speedMs();
     smoothedSteer = input.analogSteer ? input.steer : smoothSteer(smoothedSteer, input.steer, dt, cfg.steering);
@@ -348,6 +352,7 @@ export function createVehicle(
     velocityBeforeStep = { x: 0, y: 0, z: 0 };
     drivetrain.gear = 1;
     smoothedSteer = 0;
+    directionChangeSeconds = 0;
     buoyancy?.reset();
     for (const wheel of wheels) {
       wheel.omega = 0;

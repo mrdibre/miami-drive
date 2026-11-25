@@ -28,7 +28,9 @@ import { createVehicleLights } from './vehicle/vehicleLights';
 import { createVehicleView, type Snapshot } from './vehicle/vehicleView';
 import { addCityColliders } from './world/cityColliders';
 import { loadCity, type CityData } from './world/cityData';
-import { createCityScene, LAMP_HEIGHT, WATER_LEVEL, type CityScene } from './world/cityScene';
+import { defaultBreakablesConfig } from './world/breakablesConfig';
+import { createCityScene, WATER_LEVEL, type CityScene } from './world/cityScene';
+import { createLampPosts, LAMP_HEIGHT, type LampPosts } from './world/lampPosts';
 import { createRoadIndex, isOpenStreet, type RoadIndex } from './world/roadIndex';
 import { createSky } from './world/sky';
 import { createStreetLights, type StreetLights } from './world/streetLights';
@@ -46,7 +48,7 @@ const CAMERA_WATER_CLEARANCE = 0.4;
 const LOADING_TEXT = 'Carregando a cidade…';
 const NEUTRAL_INPUT: InputFrame = {
   driver: { throttle: 0, brake: 0, steer: 0, analogSteer: false, handbrake: false, interact: false, reset: false },
-  foot: { moveX: 0, moveZ: 0, run: false, jump: false, interact: false, reset: false },
+  foot: { moveX: 0, moveZ: 0, sprint: false, jump: false, interact: false, reset: false },
 };
 const PLAYER_SPAWN_DOOR_GAP = 2;
 const PLAYER_SPAWN_DOOR_Z = -0.3;
@@ -86,6 +88,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let roadIndex: RoadIndex | null = null;
   let streetLights: StreetLights | null = null;
   let cityScene: CityScene | null = null;
+  let lampPosts: LampPosts | null = null;
   let bench: Benchmark | null = null;
   let trafficGraph: TrafficGraph | null = null;
   if (params.has('pista')) {
@@ -94,15 +97,20 @@ export async function startGame(host: HTMLElement): Promise<void> {
   } else {
     const loading = createLoadingOverlay(document.body, LOADING_TEXT);
     let city: CityData;
+    let lampPool: CityScene['lampPool'];
     try {
       city = await loadCity();
       addCityColliders(world, city);
       cityScene = createCityScene(city);
+      lampPool = cityScene.lampPool;
       scene.add(cityScene.group);
     } finally {
       loading.remove();
     }
-    streetLights = createStreetLights([...city.tiles.values()].map((tile) => tile.lamps), LAMP_HEIGHT);
+    const lamps = [...city.tiles.values()].map((tile) => tile.lamps);
+    lampPosts = createLampPosts(world, lamps, defaultCarConfig.chassis.halfExtents, defaultBreakablesConfig.lamps, lampPool.setLit);
+    scene.add(lampPosts.group);
+    streetLights = createStreetLights(lamps, LAMP_HEIGHT, lampPosts.standing);
     scene.add(streetLights.group);
     roadIndex = createRoadIndex(city.manifest);
     trafficGraph = createTrafficGraph(city.traffic);
@@ -147,6 +155,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     trafficGraph && !bench ? createTraffic(world, scene, trafficGraph, defaultTrafficConfig, ownCar, WATER_LEVEL) : null;
   traffic?.park(ownCar);
   const cars: readonly Car[] = traffic ? traffic.cars : [ownCar];
+  const carBodies = cars.map((car) => car.vehicle.body);
   const footObstacle = { x: 0, z: 0, radius: defaultPlayerConfig.capsule.radius };
   const trafficObstacles: TrafficObstacles = { player: null };
   const playerSnapshot: Snapshot = { position: new Vector3(), quaternion: new Quaternion() };
@@ -219,6 +228,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     trafficGraph,
     traffic,
     trafficConfig: defaultTrafficConfig,
+    breakablesConfig: defaultBreakablesConfig,
     quality,
     setQuality: (level) => {
       setQuality(level);
@@ -453,6 +463,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
           trafficObstacles.player = onFoot ? footObstacle : null;
           traffic.step(PHYSICS_STEP_SECONDS, trafficObstacles);
         }
+        lampPosts?.breakOnImpact(carBodies, PHYSICS_STEP_SECONDS);
         world.step();
         if (driven) {
           telemetry.update({
@@ -501,6 +512,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
       dt,
     );
     traffic?.updateRing(followed.position, camera);
+    lampPosts?.sync();
+    lampPosts?.restoreHidden(followed.position.x, followed.position.z, camera);
     if (notice && now >= noticeUntil) notice = null;
     const hint = notice ?? (mode === 'foot' && enterable ? ENTER_HINT : null);
     hud.update({ speedMs, gear: inCar ? vehicle.drivetrain.gear : null, hour: clock.hour, place, hint });

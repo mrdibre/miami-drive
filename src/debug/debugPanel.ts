@@ -26,6 +26,7 @@ import { QUALITY_PRESETS, type QualityLevel } from '../render/quality';
 import { MAX_TRAFFIC_CARS, type Traffic } from '../traffic/traffic';
 import { defaultTrafficConfig, type TrafficConfig } from '../traffic/trafficConfig';
 import type { TrafficGraph } from '../traffic/trafficGraph';
+import { defaultBreakablesConfig, type BreakablesConfig } from '../world/breakablesConfig';
 import type { Sky } from '../world/sky';
 
 interface DebugPanelDeps {
@@ -44,6 +45,7 @@ interface DebugPanelDeps {
   trafficGraph: TrafficGraph | null;
   traffic: Traffic | null;
   trafficConfig: TrafficConfig;
+  breakablesConfig: BreakablesConfig;
   quality: QualityLevel;
   setQuality(level: QualityLevel): void;
 }
@@ -187,7 +189,7 @@ const smooth = (current: number, sample: number) =>
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
-export function createDebugPanel({ vehicle, drivenVehicle, playerConfig, launchCarAtPlayer, clock, telemetry, renderer, world, scene, sky, post, water, trafficGraph, traffic, trafficConfig, quality, setQuality }: DebugPanelDeps): {
+export function createDebugPanel({ vehicle, drivenVehicle, playerConfig, launchCarAtPlayer, clock, telemetry, renderer, world, scene, sky, post, water, trafficGraph, traffic, trafficConfig, breakablesConfig, quality, setQuality }: DebugPanelDeps): {
   update(frameMs: number, gpuMs: number | null): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
@@ -228,6 +230,9 @@ export function createDebugPanel({ vehicle, drivenVehicle, playerConfig, launchC
   addFields(playerFolder, playerTree, structuredClone(defaultPlayerConfig) as unknown as Tree, '', PLAYER_SOURCE_ONLY_PATHS);
   addSourceOnlyNote(playerFolder, playerTree, PLAYER_SOURCE_ONLY_PATHS, 'playerConfig.ts');
   playerFolder.add({ launch: launchCarAtPlayer }, 'launch').name('Lançar carro no jogador');
+
+  const breakablesFolder = gui.addFolder('Breakables').close();
+  addFields(breakablesFolder, breakablesConfig as unknown as Tree, structuredClone(defaultBreakablesConfig) as unknown as Tree, '', NO_SOURCE_ONLY_PATHS);
 
   const telemetryFolder = gui.addFolder('Telemetry');
   const readout = { zeroTo100: '-', brake100To0: '-', peakLateralG: '0.00 g', rpm: '0', grounded: '-' };

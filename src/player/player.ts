@@ -245,7 +245,7 @@ export function createPlayer(
     const cos = Math.cos(cameraYaw);
     const dirX = -sin * forward + cos * right;
     const dirZ = -cos * forward - sin * right;
-    const speed = swimming ? cfg.swim.speed : input.run ? cfg.speed.run : cfg.speed.walk;
+    const speed = swimming ? cfg.swim.speed : input.sprint ? cfg.speed.sprint : cfg.speed.jog;
     if (stunned && !grounded && !swimming) {
       const drag = Math.max(0, 1 - cfg.knockback.airDrag * dt);
       velocity.x *= drag;
