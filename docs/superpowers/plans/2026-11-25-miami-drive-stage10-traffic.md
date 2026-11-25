@@ -96,8 +96,8 @@
   - A junction is a point shared by at least 3 arms of traffic roads, using the existing `pointKey`.
   - Junctions linked by a road too short to hold both stop-line trims plus 6 m of lane (dual-carriageway crossings) merge into one junction cluster with one id, one signal flag and one group axis; connectors run straight across the cluster.
   - A signal snaps to the nearest junction within 20 m.
-  - Lanes are trimmed back from each junction by the widest half-width there plus 1 m. That trimmed end is the stop line.
-  - Each connector is a quadratic Bézier from the end of the incoming lane to the start of the outgoing lane, with its control point at the intersection of the two lane tangents. When the tangents are near-parallel, use the midpoint.
+  - Lanes are trimmed back from each junction by the widest half-width there plus 1 m, or by 5 m plus the widest lane offset if that is more, so a right turn fits the car's turning circle. That trimmed end is the stop line.
+  - Each connector is a cubic Bézier from the end of the incoming lane to the start of the outgoing lane, tangent to both lanes (a straight run along the longer leg, then a near-circular arc; or a chord-scaled S-curve when the tangents don't meet ahead). A connector whose minimum radius, lane joins included, is under 4.5 m (the car's turning circle) is dropped, junction U-turns included.
   - No U-turn connector at junctions that offer another way out.
   - A two-way lane end that is not a junction (a dead end or map edge) gets a U-turn connector onto the opposite lane.
 - **Signal groups:** `group` is 0 when the lane's final heading is within 45° of the junction's first arm's axis, and 1 otherwise.

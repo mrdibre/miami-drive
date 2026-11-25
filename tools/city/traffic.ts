@@ -6,19 +6,24 @@ import type { Road, TrafficGraphData, TrafficKind, Vec2 } from './types.ts';
 const KINDS_SLOWEST_FIRST: readonly TrafficKind[] = ['local', 'secondary', 'major'];
 const JUNCTION_MIN_ARMS = 3;
 const STOP_LINE_CLEARANCE = 1;
+const RIGHT_TURN_RADIUS = 5;
 const MIN_JUNCTION_LINK = 6;
 const SIGNAL_SNAP = 20;
 const TRANSITION_SETBACK = 8;
 const MAX_SHARED_OFFSET_STEP = 0.05;
 const MAX_TURN_COS = Math.cos((30 * Math.PI) / 180);
+const MAX_JOINT_TURN_COS = Math.cos((15 * Math.PI) / 180);
 const MIN_LANE_LENGTH = 2;
 const MIN_PIECE_LENGTH = 0.5;
 const DUPLICATE_POINT = 0.01;
 const MIN_POINT_SPACING = 0.5;
+const CONNECTOR_POINT_SPACING = 1;
 const MIN_MITER_COS = 0.5;
-const NEAR_PARALLEL = Math.sin((10 * Math.PI) / 180);
 const GROUP_AXIS_COS = Math.cos(Math.PI / 4);
-const CURVE_STEPS = 8;
+const CURVE_STEPS = 12;
+const CHORD_TANGENT_REACH = 0.4;
+const NEAR_PARALLEL = Math.sin((10 * Math.PI) / 180);
+const MIN_TURN_RADIUS = 4.5;
 const BULB_RADIUS = 5.5;
 const BULB_APPROACH = 12;
 const BULB_ARC_STEPS = 12;
@@ -82,6 +87,7 @@ export interface TrafficBuild {
   lanes: number;
   connectors: number;
   clusteredNodes: number;
+  tooTight: number;
   keptLaneShare: number;
 }
 
@@ -99,7 +105,7 @@ const right = (d: Vec2): Vec2 => ({ x: -d.z, z: d.x });
 const reverse = (d: Vec2): Vec2 => ({ x: -d.x, z: -d.z });
 const along = (p: Vec2, d: Vec2, distance: number): Vec2 => ({ x: p.x + d.x * distance, z: p.z + d.z * distance });
 const midpoint = (a: Vec2, b: Vec2): Vec2 => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
-const isSharpTurn = (incoming: Vec2, outgoing: Vec2): boolean => incoming.x * outgoing.x + incoming.z * outgoing.z < MAX_TURN_COS;
+const isSharpTurn = (incoming: Vec2, outgoing: Vec2, limitCos = MAX_TURN_COS): boolean => incoming.x * outgoing.x + incoming.z * outgoing.z < limitCos;
 const startDirection = (points: Vec2[]): Vec2 => direction(points[0]!, points[1]!);
 const endDirection = (points: Vec2[]): Vec2 => direction(points[points.length - 2]!, points[points.length - 1]!);
 
@@ -128,26 +134,50 @@ function offsetPolyline(points: Vec2[], distance: number): Vec2[] {
   );
 }
 
-function quadratic(p0: Vec2, control: Vec2, p2: Vec2): Vec2[] {
+function cubic(p0: Vec2, c0: Vec2, c1: Vec2, p3: Vec2): Vec2[] {
   const points: Vec2[] = [];
   for (let i = 0; i <= CURVE_STEPS; i++) {
     const t = i / CURVE_STEPS;
-    const a = (1 - t) * (1 - t);
-    const b = 2 * (1 - t) * t;
-    const c = t * t;
-    points.push({ x: a * p0.x + b * control.x + c * p2.x, z: a * p0.z + b * control.z + c * p2.z });
+    const a = (1 - t) ** 3;
+    const b = 3 * (1 - t) ** 2 * t;
+    const c = 3 * (1 - t) * t * t;
+    const d = t ** 3;
+    points.push({ x: a * p0.x + b * c0.x + c * c1.x + d * p3.x, z: a * p0.z + b * c0.z + c * c1.z + d * p3.z });
   }
   return points;
 }
 
-function turnControl(p0: Vec2, t0: Vec2, p2: Vec2, t2: Vec2): Vec2 {
-  const cross = t0.x * t2.z - t0.z * t2.x;
-  if (Math.abs(cross) < NEAR_PARALLEL) return midpoint(p0, p2);
-  const dx = p2.x - p0.x;
-  const dz = p2.z - p0.z;
-  const s = (dx * t2.z - dz * t2.x) / cross;
-  const u = (dx * t0.z - dz * t0.x) / cross;
-  return s > 0 && u < 0 ? along(p0, t0, s) : midpoint(p0, p2);
+function tangentCurve(p0: Vec2, t0: Vec2, p3: Vec2, t3: Vec2): Vec2[] {
+  const dx = p3.x - p0.x;
+  const dz = p3.z - p0.z;
+  const reach = Math.hypot(dx, dz) * CHORD_TANGENT_REACH;
+  const spread = cubic(p0, along(p0, t0, reach), along(p3, t3, -reach), p3);
+  const cross = t0.x * t3.z - t0.z * t3.x;
+  const toCorner = (dx * t3.z - dz * t3.x) / cross;
+  const fromCorner = -(dx * t0.z - dz * t0.x) / cross;
+  if (Math.abs(cross) < NEAR_PARALLEL || toCorner <= 0 || fromCorner <= 0) return spread;
+  // With unequal legs, a straight run along the longer one keeps the arc round instead of tightening at the short end.
+  const leg = Math.min(toCorner, fromCorner);
+  const arcStart = along(p0, t0, toCorner - leg);
+  const arcEnd = along(p3, t3, leg - fromCorner);
+  const turn = Math.acos(Math.max(-1, Math.min(1, t0.x * t3.x + t0.z * t3.z)));
+  const arcReach = (leg / Math.tan(turn / 2)) * (4 / 3) * Math.tan(turn / 4);
+  const rounded = dedupe([p0, ...cubic(arcStart, along(arcStart, t0, arcReach), along(arcEnd, t3, -arcReach), arcEnd), p3], MIN_POINT_SPACING / 5);
+  return minRadius(rounded) > minRadius(spread) ? rounded : spread;
+}
+
+function minRadius(points: Vec2[]): number {
+  let smallest = Infinity;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [a, b, c] = [points[i - 1]!, points[i]!, points[i + 1]!];
+    const twiceArea = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x));
+    const doubledBack = (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z) < 0;
+    if (doubledBack) return 0;
+    if (twiceArea === 0) continue;
+    const sides = Math.hypot(b.x - a.x, b.z - a.z) * Math.hypot(c.x - b.x, c.z - b.z) * Math.hypot(c.x - a.x, c.z - a.z);
+    smallest = Math.min(smallest, sides / (2 * twiceArea));
+  }
+  return smallest;
 }
 
 function bulb(p0: Vec2, forward: Vec2, p2: Vec2): Vec2[] {
@@ -207,7 +237,11 @@ function collectNodes(pieces: Piece[]): Map<string, GraphNode> {
     add(piece.endKey, piece.points.at(-1)!, { piece: i, atStart: false, direction: startDirection([...piece.points].reverse()) });
   });
   for (const node of nodes.values()) {
-    if (node.arms.length >= JUNCTION_MIN_ARMS) node.trim = Math.max(...node.arms.map((arm) => pieces[arm.piece]!.road.width / 2)) + STOP_LINE_CLEARANCE;
+    if (node.arms.length < JUNCTION_MIN_ARMS) continue;
+    const roads = node.arms.map((arm) => pieces[arm.piece]!.road);
+    const curbClear = Math.max(...roads.map((road) => road.width / 2)) + STOP_LINE_CLEARANCE;
+    const rightTurnClear = RIGHT_TURN_RADIUS + Math.max(...roads.map(laneOffsetOf));
+    node.trim = Math.max(curbClear, rightTurnClear);
   }
   return nodes;
 }
@@ -275,7 +309,7 @@ function needsTransition(node: GraphNode, pieces: Piece[]): boolean {
   if (node.arms.length !== 2) return false;
   const [a, b] = node.arms as [Arm, Arm];
   const offsetStep = Math.abs(laneOffsetOf(pieces[a.piece]!.road) - laneOffsetOf(pieces[b.piece]!.road));
-  return offsetStep > MAX_SHARED_OFFSET_STEP || isSharpTurn(reverse(a.direction), b.direction);
+  return offsetStep > MAX_SHARED_OFFSET_STEP || isSharpTurn(reverse(a.direction), b.direction, MAX_JOINT_TURN_COS);
 }
 
 function buildLanes(pieces: Piece[], nodes: Map<string, GraphNode>, innerPieces: Set<number>): Lane[] {
@@ -418,7 +452,15 @@ export function buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask
   for (const lane of lanes) lane.points.splice(0, lane.points.length, ...dedupe(lane.points, MIN_POINT_SPACING));
 
   const isOpen = (p: Vec2): boolean => mask.contains(p) && !footprints.near(p, BULB_CLEARANCE);
-  const connect = (from: number, to: number, points: Vec2[], junction: number): void => {
+  let tooTight = 0;
+  const connect = (from: number, to: number, curve: Vec2[], junction: number): void => {
+    const points = dedupe(curve, CONNECTOR_POINT_SPACING).map((p) => ({ x: round2(p.x), z: round2(p.z) }));
+    const approach = lanes[from]!.points.at(-2)!;
+    const exit = lanes[to]!.points[1]!;
+    if (minRadius([approach, ...points, exit]) < MIN_TURN_RADIUS) {
+      tooTight++;
+      return;
+    }
     segments[from]!.next.push(segments.length);
     segments.push({ points, kind: slower(lanes[from]!.kind, lanes[to]!.kind), next: [to], junction, endJunction: -1, group: 0 });
     linked.add(from);
@@ -426,11 +468,11 @@ export function buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask
   const turn = (from: number, to: number): Vec2[] => {
     const p0 = lanes[from]!.points.at(-1)!;
     const p2 = lanes[to]!.points[0]!;
-    return quadratic(p0, turnControl(p0, endDirection(lanes[from]!.points), p2, startDirection(lanes[to]!.points)), p2);
+    return tangentCurve(p0, endDirection(lanes[from]!.points), p2, startDirection(lanes[to]!.points));
   };
   for (const [from, to] of transitions) {
     const points = turn(from, to);
-    if (mask.contains(points[CURVE_STEPS / 2]!)) connect(from, to, points, -1);
+    if (mask.contains(points[points.length >> 1]!)) connect(from, to, points, -1);
   }
 
   clusters.forEach((cluster, id) => {
@@ -443,7 +485,7 @@ export function buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask
         const targets = exits.length > 0 ? exits : leaving.has(inArm) ? [inArm] : [];
         for (const outArm of targets) {
           const points = turn(from, leaving.get(outArm)!);
-          if (mask.contains(points[CURVE_STEPS / 2]!)) connect(from, leaving.get(outArm)!, points, id);
+          if (mask.contains(points[points.length >> 1]!)) connect(from, leaving.get(outArm)!, points, id);
         }
       }
     }
@@ -524,6 +566,7 @@ export function buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask
     lanes: keptLanes,
     connectors: outSegments.length - keptLanes,
     clusteredNodes: clusters.filter((cluster) => cluster.members.length > 1).reduce((sum, cluster) => sum + cluster.members.length, 0),
+    tooTight,
     keptLaneShare,
   };
 }
