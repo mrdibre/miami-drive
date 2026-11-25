@@ -24,6 +24,9 @@ export interface TrafficConfig {
     speedGain: number;
     referenceBand: number;
   };
+  perception: {
+    horizon: number;
+  };
   signals: {
     green: number;
     yellow: number;
@@ -54,6 +57,9 @@ export const defaultTrafficConfig: TrafficConfig = {
   pedals: {
     speedGain: 0.5,
     referenceBand: 1.5,
+  },
+  perception: {
+    horizon: 60,
   },
   signals: {
     green: 15,

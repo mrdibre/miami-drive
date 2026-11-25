@@ -135,7 +135,7 @@
   - `distanceToSegmentEnd(): number`
   - `lateralError(): number`
   - `headingError(): number`
-  - `upcoming(visit)` visits the current and next segment indices with their distance ahead. Task 3 uses it for perception.
+  - `upcoming(visit)` visits every queued route segment, starting with the current one, whose start is less than `perception.horizon` (default 60 m) ahead, with the distance from the car to its start (negative for the current segment). Task 3 uses it for perception.
 - **Cursor and routing:** the cursor advances by projecting the car onto its current segment. It moves to `next` when it passes the end. At a lane end it picks the next segment at random from `next`, decided once when the lane is entered so perception can see it.
 - **Steering:**
   - Pure pursuit to the point one lookahead ahead along the route: `steer = atan(2·wheelbase·sin α / L) / maxSteerAngle(speed)`, clamped to [−1, 1], with `analogSteer: true`.

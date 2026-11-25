@@ -33,6 +33,7 @@ const CURVE_SAMPLE_SPACING = 1;
 const CURVE_SAMPLE_CAPACITY = 512;
 const MIN_CURVATURE = 1e-4;
 const EPSILON = 0.01;
+const MIN_DESIRED_SPEED = 0.1;
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 const wrapAngle = (angle: number) => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
@@ -43,6 +44,7 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
   const queue = new Int32Array(ROUTE_CAPACITY);
   let count = 0;
   let previous = -1;
+  let odometer = 0;
   const pose: LanePose = { x: 0, z: 0, yaw: 0 };
   const sampleYaw = new Float64Array(CURVE_SAMPLE_CAPACITY);
   const sampleSpeed = new Float64Array(CURVE_SAMPLE_CAPACITY);
@@ -56,6 +58,7 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
 
   function pickNext(segment: number): number {
     const next = segments[segment]!.next;
+    if (next.length === 0) throw new Error(`Traffic segment ${segment} has no next segment`);
     return next[Math.floor(Math.random() * next.length)]!;
   }
 
@@ -65,7 +68,10 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
   }
 
   function fillRoute(): void {
-    const needed = cfg.turn.horizon + cfg.turn.window + cfg.steering.lookaheadMax + PROJECTION_AHEAD;
+    const needed = Math.max(
+      cfg.turn.horizon + cfg.turn.window + cfg.steering.lookaheadMax + PROJECTION_AHEAD,
+      cfg.perception.horizon,
+    );
     let ahead = -route.distance;
     for (let slot = 0; slot < count; slot++) ahead += lengthOf(slot);
     while (count < ROUTE_CAPACITY && ahead < needed) {
@@ -124,7 +130,9 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
       }
       segmentStart += segment.length;
     }
+    odometer += bestDistance - route.distance;
     if (bestSlot > 0) {
+      for (let slot = 0; slot < bestSlot; slot++) odometer += lengthOf(slot);
       previous = queue[bestSlot - 1]!;
       queue.copyWithin(0, bestSlot, count);
       count -= bestSlot;
@@ -138,7 +146,8 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
     const windowSamples = Math.max(1, Math.round(window / CURVE_SAMPLE_SPACING));
     const last = Math.min(2 * windowSamples + Math.floor(horizon / CURVE_SAMPLE_SPACING), CURVE_SAMPLE_CAPACITY - 1);
     // Samples sit on a grid fixed to the route rather than to the car, so the distance to a bend shrinks smoothly instead of in steps.
-    const gridOffset = -windowSamples * CURVE_SAMPLE_SPACING - (route.distance % CURVE_SAMPLE_SPACING);
+    const phase = ((odometer % CURVE_SAMPLE_SPACING) + CURVE_SAMPLE_SPACING) % CURVE_SAMPLE_SPACING;
+    const gridOffset = -windowSamples * CURVE_SAMPLE_SPACING - phase;
     for (let i = 0; i <= last; i++) {
       const segment = sampleAhead(gridOffset + i * CURVE_SAMPLE_SPACING, pose);
       sampleYaw[i] = pose.yaw;
@@ -163,7 +172,7 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
 
   function idmAccel(speed: number, desired: number, constraint: DriverConstraint | null): number {
     const { timeHeadway, minGap, comfortDecel, maxAccel, accelExponent } = cfg.following;
-    const free = 1 - Math.pow(speed / desired, accelExponent);
+    const free = 1 - Math.pow(speed / Math.max(desired, MIN_DESIRED_SPEED), accelExponent);
     if (!constraint) return maxAccel * free;
     const closing = speed - constraint.leaderSpeed;
     const desiredGap = minGap + Math.max(0, speed * timeHeadway + (speed * closing) / (2 * Math.sqrt(maxAccel * comfortDecel)));
@@ -171,9 +180,9 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
     return maxAccel * (free - ratio * ratio);
   }
 
-  function steerToward(x: number, z: number, speed: number): number {
+  function steerToward(x: number, z: number, forwardSpeed: number, speed: number): number {
     const { lookaheadBase, lookaheadPerSpeed, lookaheadMin, lookaheadMax } = cfg.steering;
-    const lookahead = clamp(lookaheadBase + lookaheadPerSpeed * Math.max(speed, 0), lookaheadMin, lookaheadMax);
+    const lookahead = clamp(lookaheadBase + lookaheadPerSpeed * Math.max(forwardSpeed, 0), lookaheadMin, lookaheadMax);
     const wheelbase = vehicle.cfg.wheels.wheelbase;
     sampleAhead(lookahead - wheelbase / 2, pose);
     const sin = Math.sin(yaw);
@@ -185,13 +194,14 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
     const distance = Math.max(Math.hypot(dx, dz), EPSILON);
     const sinAlpha = (dx * cos - dz * sin) / distance;
     const angle = Math.atan((2 * wheelbase * sinAlpha) / distance);
-    return clamp(angle / maxSteerAngle(vehicle.speedMs(), vehicle.cfg.steering), -1, 1);
+    return clamp(angle / maxSteerAngle(speed, vehicle.cfg.steering), -1, 1);
   }
 
   function place(segment: number, distance: number): void {
     queue[0] = segment;
     count = 1;
     previous = -1;
+    odometer = 0;
     route.distance = distance;
     fillRoute();
     graph.sample(segment, distance, pose);
@@ -213,7 +223,7 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
     const forwardSpeed = -velocity.x * Math.sin(yaw) - velocity.z * Math.cos(yaw);
     project(position.x, position.z);
 
-    out.steer = steerToward(position.x, position.z, forwardSpeed);
+    out.steer = steerToward(position.x, position.z, forwardSpeed, Math.hypot(velocity.x, velocity.y, velocity.z));
     out.analogSteer = true;
     out.interact = false;
     out.reset = false;
@@ -240,8 +250,11 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
     lateralError: () => lateral,
     headingError: () => wrapAngle(yaw - laneYaw),
     upcoming(visit) {
-      visit(queue[0]!, -route.distance);
-      if (count > 1) visit(queue[1]!, lengthOf(0) - route.distance);
+      let startAhead = -route.distance;
+      for (let slot = 0; slot < count && startAhead < cfg.perception.horizon; slot++) {
+        visit(queue[slot]!, startAhead);
+        startAhead += lengthOf(slot);
+      }
     },
   };
 }
