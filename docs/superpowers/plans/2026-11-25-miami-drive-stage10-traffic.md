@@ -100,7 +100,7 @@
   - Each connector is a cubic Bézier from the end of the incoming lane to the start of the outgoing lane, tangent to both lanes (a straight run along the longer leg, then a near-circular arc; or a chord-scaled S-curve when the tangents don't meet ahead). A connector whose minimum radius, lane joins included, is under 4.5 m (the car's turning circle) is dropped, junction U-turns included.
   - No U-turn connector at junctions that offer another way out.
   - A two-way lane end that is not a junction (a dead end or map edge) gets a U-turn connector onto the opposite lane.
-- **Signal groups:** `group` is 0 when the lane's final heading is within 45° of the junction's first arm's axis, and 1 otherwise.
+- **Signal groups:** each approach's final heading is taken as an undirected axis. The build picks the split axis that leaves the widest angular gap between the two groups: approaches within 45° of it get `group` 0, the rest 1. A junction whose approaches all fall in one group has no crossing streams.
 - **Client side:**
   - `cityData.ts` loads `traffic.json` into `CityData.traffic`.
   - `createTrafficGraph(data)` returns `TrafficGraph` with:

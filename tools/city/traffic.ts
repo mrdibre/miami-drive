@@ -19,7 +19,8 @@ const DUPLICATE_POINT = 0.01;
 const MIN_POINT_SPACING = 0.5;
 const CONNECTOR_POINT_SPACING = 1;
 const MIN_MITER_COS = 0.5;
-const GROUP_AXIS_COS = Math.cos(Math.PI / 4);
+const GROUP_HALF_WIDTH = Math.PI / 4;
+const SPLIT_AXIS_STEP = Math.PI / 180;
 const CURVE_STEPS = 12;
 const CHORD_TANGENT_REACH = 0.4;
 const NEAR_PARALLEL = Math.sin((10 * Math.PI) / 180);
@@ -389,6 +390,34 @@ function largestComponent(segments: Segment[]): boolean[] {
 
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
+function axisGap(a: number, b: number): number {
+  const gap = Math.abs(a - b) % Math.PI;
+  return Math.min(gap, Math.PI - gap);
+}
+
+function assignSignalGroups(approaches: Segment[]): void {
+  const axes = approaches.map((segment) => {
+    const heading = endDirection(segment.points);
+    return Math.atan2(heading.z, heading.x);
+  });
+  let best: (0 | 1)[] = axes.map(() => 0);
+  let bestSeparation = -1;
+  for (let split = 0; split < Math.PI; split += SPLIT_AXIS_STEP) {
+    const groups = axes.map((axis): 0 | 1 => (axisGap(axis, split) <= GROUP_HALF_WIDTH ? 0 : 1));
+    let separation = Infinity;
+    axes.forEach((a, i) => axes.forEach((b, j) => {
+      if (groups[i] === 0 && groups[j] === 1) separation = Math.min(separation, axisGap(a, b));
+    }));
+    if (separation !== Infinity && separation > bestSeparation) {
+      best = groups;
+      bestSeparation = separation;
+    }
+  }
+  approaches.forEach((segment, i) => {
+    segment.group = best[i]!;
+  });
+}
+
 export function buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask, footprints: FootprintIndex): TrafficBuild {
   const pieces = splitPieces(roads.filter((road) => road.drivable && isTrafficKind(road.kind)));
   const nodes = collectNodes(pieces);
@@ -515,16 +544,12 @@ export function buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask
     }
     if (best >= 0) clusters[best]!.signal = true;
   }
-  const axes = clusters.map((cluster) => {
-    const arm = cluster.members.flatMap((key) => nodes.get(key)!.arms).find((candidate) => !innerPieces.has(candidate.piece))!;
-    return arm.direction;
-  });
+  const approaches = new Map<number, Segment[]>();
   for (const segment of segments) {
     if (segment.endJunction < 0 || !clusters[segment.endJunction]!.signal) continue;
-    const axis = axes[segment.endJunction]!;
-    const heading = endDirection(segment.points);
-    segment.group = Math.abs(axis.x * heading.x + axis.z * heading.z) >= GROUP_AXIS_COS ? 0 : 1;
+    approaches.set(segment.endJunction, [...(approaches.get(segment.endJunction) ?? []), segment]);
   }
+  for (const group of approaches.values()) assignSignalGroups(group);
 
   const kept = largestComponent(segments);
   const laneLength = (keep: (i: number) => boolean): number =>
