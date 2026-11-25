@@ -6,7 +6,22 @@ export interface DriverInput {
   steer: number;
   analogSteer: boolean;
   handbrake: boolean;
+  interact: boolean;
   reset: boolean;
+}
+
+export interface FootInput {
+  moveX: number;
+  moveZ: number;
+  run: boolean;
+  jump: boolean;
+  interact: boolean;
+  reset: boolean;
+}
+
+export interface InputFrame {
+  driver: DriverInput;
+  foot: FootInput;
 }
 
 interface PadSnapshot {
@@ -15,6 +30,7 @@ interface PadSnapshot {
 }
 
 const STEER_DEADZONE = 0.1;
+const MOVE_DEADZONE = 0.15;
 const TRIGGER_DEADZONE = 0.05;
 const PREVENT_DEFAULT_CODES: ReadonlySet<string> = new Set([
   'ArrowUp',
@@ -31,16 +47,34 @@ export const isEditableTarget = (target: EventTarget | null): boolean =>
 const anyPressed = (pressed: ReadonlySet<string>, ...codes: string[]) =>
   codes.some((code) => pressed.has(code));
 
-function keyboardToInput(pressed: ReadonlySet<string>): DriverInput {
+const axis = (negative: boolean, positive: boolean) => (positive ? 1 : 0) - (negative ? 1 : 0);
+
+function keyboardToInput(pressed: ReadonlySet<string>): InputFrame {
   const left = anyPressed(pressed, 'KeyA', 'ArrowLeft');
   const right = anyPressed(pressed, 'KeyD', 'ArrowRight');
+  const forward = anyPressed(pressed, 'KeyW', 'ArrowUp');
+  const back = anyPressed(pressed, 'KeyS', 'ArrowDown');
+  const space = pressed.has('Space');
+  const interact = pressed.has('KeyF');
+  const reset = pressed.has('KeyR');
   return {
-    throttle: anyPressed(pressed, 'KeyW', 'ArrowUp') ? 1 : 0,
-    brake: anyPressed(pressed, 'KeyS', 'ArrowDown') ? 1 : 0,
-    steer: (right ? 1 : 0) - (left ? 1 : 0),
-    analogSteer: false,
-    handbrake: pressed.has('Space'),
-    reset: pressed.has('KeyR'),
+    driver: {
+      throttle: forward ? 1 : 0,
+      brake: back ? 1 : 0,
+      steer: axis(left, right),
+      analogSteer: false,
+      handbrake: space,
+      interact,
+      reset,
+    },
+    foot: {
+      moveX: axis(left, right),
+      moveZ: axis(forward, back),
+      run: anyPressed(pressed, 'ShiftLeft', 'ShiftRight'),
+      jump: space,
+      interact,
+      reset,
+    },
   };
 }
 
@@ -53,20 +87,34 @@ function applyDeadzone(value: number, deadzone: number): number {
 
 const trigger = (value: number | undefined) => Math.max(0, applyDeadzone(value ?? 0, TRIGGER_DEADZONE));
 
-function gamepadToInput(pad: PadSnapshot | null): DriverInput | null {
+const buttonPressed = (pad: PadSnapshot, index: number) => pad.buttons[index]?.pressed ?? false;
+
+function gamepadToInput(pad: PadSnapshot | null): InputFrame | null {
   if (!pad) return null;
+  const interact = buttonPressed(pad, 2);
+  const reset = buttonPressed(pad, 3);
   return {
-    throttle: trigger(pad.buttons[7]?.value),
-    brake: trigger(pad.buttons[6]?.value),
-    steer: applyDeadzone(pad.axes[0] ?? 0, STEER_DEADZONE),
-    analogSteer: true,
-    handbrake: pad.buttons[1]?.pressed ?? false,
-    reset: pad.buttons[3]?.pressed ?? false,
+    driver: {
+      throttle: trigger(pad.buttons[7]?.value),
+      brake: trigger(pad.buttons[6]?.value),
+      steer: applyDeadzone(pad.axes[0] ?? 0, STEER_DEADZONE),
+      analogSteer: true,
+      handbrake: buttonPressed(pad, 1),
+      interact,
+      reset,
+    },
+    foot: {
+      moveX: applyDeadzone(pad.axes[0] ?? 0, MOVE_DEADZONE),
+      moveZ: applyDeadzone(pad.axes[1] ?? 0, MOVE_DEADZONE),
+      run: buttonPressed(pad, 4),
+      jump: buttonPressed(pad, 0),
+      interact,
+      reset,
+    },
   };
 }
 
-function mergeInputs(a: DriverInput, b: DriverInput | null): DriverInput {
-  if (!b) return a;
+function mergeDriver(a: DriverInput, b: DriverInput): DriverInput {
   const padSteers = Math.abs(b.steer) > Math.abs(a.steer);
   return {
     throttle: Math.max(a.throttle, b.throttle),
@@ -74,11 +122,29 @@ function mergeInputs(a: DriverInput, b: DriverInput | null): DriverInput {
     steer: padSteers ? b.steer : a.steer,
     analogSteer: padSteers,
     handbrake: a.handbrake || b.handbrake,
+    interact: a.interact || b.interact,
     reset: a.reset || b.reset,
   };
 }
 
-export function createInputSource(target: Window): { read(): DriverInput } {
+function mergeFoot(a: FootInput, b: FootInput): FootInput {
+  const padMoves = Math.hypot(b.moveX, b.moveZ) > Math.hypot(a.moveX, a.moveZ);
+  return {
+    moveX: padMoves ? b.moveX : a.moveX,
+    moveZ: padMoves ? b.moveZ : a.moveZ,
+    run: a.run || b.run,
+    jump: a.jump || b.jump,
+    interact: a.interact || b.interact,
+    reset: a.reset || b.reset,
+  };
+}
+
+function mergeInputs(a: InputFrame, b: InputFrame | null): InputFrame {
+  if (!b) return a;
+  return { driver: mergeDriver(a.driver, b.driver), foot: mergeFoot(a.foot, b.foot) };
+}
+
+export function createInputSource(target: Window): { read(): InputFrame } {
   const pressed = new Set<string>();
 
   const onKeyDown = (event: KeyboardEvent) => {

@@ -69,6 +69,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+.hud-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%);
+  padding: 12px 22px 10px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--hud-glass) 82%, transparent);
+  color: var(--hud-cream);
+  font-family: 'Poiret One', sans-serif;
+  font-size: 18px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
+
+.hud-hint::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--hud-sunset), var(--hud-coral), var(--hud-violet));
+}
+
+.hud-hint[hidden] {
+  display: none;
+}
+
 .attribution {
   position: fixed;
   left: 12px;

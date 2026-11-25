@@ -11,6 +11,7 @@ import {
   RingGeometry,
 } from 'three/webgpu';
 import { abs, color, float, fract, fwidth, max, min, mix, positionWorld, smoothstep } from 'three/tsl';
+import { WORLD_COLLISION_GROUPS } from '../physics/collisionGroups';
 import { palette } from '../theme/palette';
 
 const HALF_EXTENT = 1000;
@@ -30,9 +31,9 @@ const SLALOM_X = -40;
 
 export function addTestTrackColliders(world: RAPIER.World): void {
   world.createCollider(
-    RAPIER.ColliderDesc.cuboid(HALF_EXTENT, 0.5, HALF_EXTENT)
-      .setTranslation(0, -0.5, 0)
-      .setFriction(GROUND_FRICTION),
+    new RAPIER.ColliderDesc(new RAPIER.HalfSpace({ x: 0, y: 1, z: 0 }))
+      .setFriction(GROUND_FRICTION)
+      .setCollisionGroups(WORLD_COLLISION_GROUPS),
   );
 
   const walls: [number, number, number, number][] = [
@@ -45,7 +46,8 @@ export function addTestTrackColliders(world: RAPIER.World): void {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(halfX, WALL_HALF_HEIGHT, halfZ)
         .setTranslation(x, WALL_HALF_HEIGHT, z)
-        .setFriction(GROUND_FRICTION),
+        .setFriction(GROUND_FRICTION)
+        .setCollisionGroups(WORLD_COLLISION_GROUPS),
     );
   }
 }

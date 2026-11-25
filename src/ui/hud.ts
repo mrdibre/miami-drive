@@ -6,19 +6,30 @@ const UPDATE_INTERVAL_MS = 100;
 
 interface HudState {
   speedMs: number;
-  gear: number;
+  gear: number | null;
   hour: number;
   place: string;
+  hint: string | null;
+}
+
+const HUD_COLORS = {
+  '--hud-cream': palette.cream,
+  '--hud-sunset': palette.sunsetOrange,
+  '--hud-coral': palette.coral,
+  '--hud-violet': palette.violet,
+  '--hud-glass': palette.glass,
+};
+
+function createPanel(root: HTMLElement, className: string): HTMLElement {
+  const element = document.createElement('div');
+  element.className = className;
+  for (const [name, color] of Object.entries(HUD_COLORS)) element.style.setProperty(name, color);
+  root.appendChild(element);
+  return element;
 }
 
 export function createHud(root: HTMLElement): { update(state: HudState): void } {
-  const element = document.createElement('div');
-  element.className = 'hud';
-  element.style.setProperty('--hud-cream', palette.cream);
-  element.style.setProperty('--hud-sunset', palette.sunsetOrange);
-  element.style.setProperty('--hud-coral', palette.coral);
-  element.style.setProperty('--hud-violet', palette.violet);
-  element.style.setProperty('--hud-glass', palette.glass);
+  const element = createPanel(root, 'hud');
   element.innerHTML = `
     <div class="hud__place"></div>
     <div class="hud__speed"><span class="hud__speed-value"></span><span class="hud__speed-unit">km/h</span></div>
@@ -26,7 +37,8 @@ export function createHud(root: HTMLElement): { update(state: HudState): void } 
       <span><span class="hud__gear-label">Marcha</span><span class="hud__gear"></span></span>
       <span class="hud__clock"></span>
     </div>`;
-  root.appendChild(element);
+  const hint = createPanel(root, 'hud-hint');
+  hint.hidden = true;
 
   const place = element.querySelector<HTMLElement>('.hud__place')!;
   const speed = element.querySelector<HTMLElement>('.hud__speed-value')!;
@@ -43,6 +55,8 @@ export function createHud(root: HTMLElement): { update(state: HudState): void } 
       speed.textContent = formatSpeedKmh(state.speedMs);
       gear.textContent = gearLabel(state.gear);
       clock.textContent = formatClock(state.hour);
+      hint.hidden = state.hint === null;
+      if (state.hint !== null && hint.textContent !== state.hint) hint.textContent = state.hint;
     },
   };
 }

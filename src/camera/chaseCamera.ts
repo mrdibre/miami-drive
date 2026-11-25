@@ -1,19 +1,28 @@
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu';
 import { activeGamepad } from '../core/gamepad';
 
-interface CarPose {
+type CameraMode = 'car' | 'foot';
+
+interface TargetPose {
   position: Vector3;
   quaternion: Quaternion;
   speedMs: number;
   yawRate: number;
 }
 
+interface Framing {
+  distance: number;
+  height: number;
+  lookHeight: number;
+  lookAhead: number;
+}
+
 const BASE_DISTANCE = 6;
 const MAX_DISTANCE = 9;
 const DISTANCE_PER_MS = 0.05;
-const HEIGHT = 2.2;
-const LOOK_HEIGHT = 1;
-const LOOK_AHEAD = 3;
+const CAR_FRAMING = { height: 2.2, lookHeight: 1, lookAhead: 3 };
+const FOOT_FRAMING: Framing = { distance: 4, height: 1.8, lookHeight: 1.5, lookAhead: 0 };
+const MODE_BLEND_SECONDS = 0.5;
 const SMOOTHING_RATE = 6;
 const IDLE_SECONDS = 1.5;
 const RETURN_RATE = 3;
@@ -25,40 +34,34 @@ const TURN_LOOK_METERS_PER_RAD_S = 4;
 const MAX_TURN_LOOK = 3;
 const TURN_LOOK_RATE = 3;
 
-const UP = new Vector3(0, 1, 0);
-
 const wrapAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
-
-function chaseTarget(car: CarPose, orbitYaw: number, turnLook: number): { position: Vector3; lookAt: Vector3 } {
-  const forward = new Vector3(0, 0, -1).applyQuaternion(car.quaternion);
-  forward.y = 0;
-  forward.normalize();
-
-  const distance = Math.min(BASE_DISTANCE + car.speedMs * DISTANCE_PER_MS, MAX_DISTANCE);
-  const offset = forward.clone().multiplyScalar(-distance).applyAxisAngle(UP, orbitYaw);
-  const position = car.position.clone().add(offset);
-  position.y += HEIGHT;
-
-  const left = new Vector3().crossVectors(UP, forward);
-  const lookAt = car.position
-    .clone()
-    .add(new Vector3(0, LOOK_HEIGHT, 0))
-    .addScaledVector(forward, LOOK_AHEAD)
-    .addScaledVector(left, turnLook);
-  return { position, lookAt };
-}
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export function createChaseCamera(
   camera: PerspectiveCamera,
   dom: HTMLElement,
   minHeight: number | null,
-): { update(car: CarPose, dt: number): void; snap(): void } {
+): { update(target: TargetPose, dt: number): void; snap(): void; setMode(mode: CameraMode): void; yaw(): number } {
+  let mode: CameraMode = 'car';
+  let modeChanged = false;
+  let blend = 0;
   let orbitYaw = 0;
+  let footYaw = 0;
+  let viewYaw = 0;
   let turnLook = 0;
   let idleSeconds = IDLE_SECONDS;
   let dragging = false;
   let initialised = false;
   const smoothedLookAt = new Vector3();
+  const forward = new Vector3();
+  const targetPosition = new Vector3();
+  const targetLookAt = new Vector3();
+
+  const rotateView = (radians: number) => {
+    if (mode === 'car') orbitYaw = wrapAngle(orbitYaw + radians);
+    else footYaw = wrapAngle(footYaw + radians);
+    idleSeconds = 0;
+  };
 
   dom.addEventListener('pointerdown', (event) => {
     dragging = true;
@@ -71,9 +74,7 @@ export function createChaseCamera(
     dragging = false;
   });
   dom.addEventListener('pointermove', (event) => {
-    if (!dragging) return;
-    orbitYaw = wrapAngle(orbitYaw - event.movementX * DRAG_RADIANS_PER_PIXEL);
-    idleSeconds = 0;
+    if (dragging) rotateView(-event.movementX * DRAG_RADIANS_PER_PIXEL);
   });
 
   function readStick(): number {
@@ -81,29 +82,59 @@ export function createChaseCamera(
     return Number.isFinite(axis) && Math.abs(axis) > STICK_DEADZONE ? axis : 0;
   }
 
-  function update(car: CarPose, dt: number): void {
-    const stick = readStick();
-    if (stick !== 0) {
-      orbitYaw = wrapAngle(orbitYaw - stick * STICK_RADIANS_PER_SECOND * dt);
-      idleSeconds = 0;
+  function update(target: TargetPose, dt: number): void {
+    forward.set(0, 0, -1).applyQuaternion(target.quaternion);
+    forward.y = 0;
+    forward.normalize();
+    const heading = Math.atan2(-forward.x, -forward.z);
+    if (!initialised) {
+      blend = mode === 'foot' ? 1 : 0;
+      if (mode === 'foot') footYaw = heading;
+      modeChanged = false;
     }
+    if (modeChanged) {
+      if (mode === 'car') orbitYaw = wrapAngle(viewYaw - heading);
+      else footYaw = viewYaw;
+      modeChanged = false;
+    }
+
+    const stick = readStick();
+    if (stick !== 0) rotateView(-stick * STICK_RADIANS_PER_SECOND * dt);
     if (!dragging && stick === 0) {
       idleSeconds += dt;
-      if (idleSeconds > IDLE_SECONDS) orbitYaw *= Math.exp(-RETURN_RATE * dt);
+      if (idleSeconds > IDLE_SECONDS && mode === 'car') orbitYaw *= Math.exp(-RETURN_RATE * dt);
     }
 
-    const turnLookTarget = Math.max(-MAX_TURN_LOOK, Math.min(MAX_TURN_LOOK, car.yawRate * TURN_LOOK_METERS_PER_RAD_S));
+    const blendStep = dt / MODE_BLEND_SECONDS;
+    blend = mode === 'foot' ? Math.min(1, blend + blendStep) : Math.max(0, blend - blendStep);
+    viewYaw = mode === 'car' ? wrapAngle(heading + orbitYaw) : footYaw;
+
+    const turnLookTarget = Math.max(-MAX_TURN_LOOK, Math.min(MAX_TURN_LOOK, target.yawRate * TURN_LOOK_METERS_PER_RAD_S));
     turnLook += (turnLookTarget - turnLook) * (1 - Math.exp(-TURN_LOOK_RATE * dt));
 
-    const target = chaseTarget(car, orbitYaw, turnLook);
+    const carDistance = Math.min(BASE_DISTANCE + target.speedMs * DISTANCE_PER_MS, MAX_DISTANCE);
+    const distance = lerp(carDistance, FOOT_FRAMING.distance, blend);
+    const lookAhead = lerp(CAR_FRAMING.lookAhead, FOOT_FRAMING.lookAhead, blend);
+    const sideLook = turnLook * (1 - blend);
+    targetPosition.set(
+      target.position.x + Math.sin(viewYaw) * distance,
+      target.position.y + lerp(CAR_FRAMING.height, FOOT_FRAMING.height, blend),
+      target.position.z + Math.cos(viewYaw) * distance,
+    );
+    targetLookAt.set(
+      target.position.x + forward.x * lookAhead + forward.z * sideLook,
+      target.position.y + lerp(CAR_FRAMING.lookHeight, FOOT_FRAMING.lookHeight, blend),
+      target.position.z + forward.z * lookAhead - forward.x * sideLook,
+    );
+
     if (!initialised) {
-      camera.position.copy(target.position);
-      smoothedLookAt.copy(target.lookAt);
+      camera.position.copy(targetPosition);
+      smoothedLookAt.copy(targetLookAt);
       initialised = true;
     } else {
       const factor = 1 - Math.exp(-SMOOTHING_RATE * dt);
-      camera.position.lerp(target.position, factor);
-      smoothedLookAt.lerp(target.lookAt, factor);
+      camera.position.lerp(targetPosition, factor);
+      smoothedLookAt.lerp(targetLookAt, factor);
     }
     if (minHeight !== null) camera.position.y = Math.max(camera.position.y, minHeight);
     camera.lookAt(smoothedLookAt);
@@ -113,6 +144,14 @@ export function createChaseCamera(
     update,
     snap() {
       initialised = false;
+    },
+    setMode(next) {
+      if (next === mode) return;
+      mode = next;
+      modeChanged = true;
+    },
+    yaw() {
+      return Math.atan2(camera.position.x - smoothedLookAt.x, camera.position.z - smoothedLookAt.z);
     },
   };
 }
