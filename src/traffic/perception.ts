@@ -20,10 +20,39 @@ function endTurn({ xs, zs }: TrafficSegment): number {
   return wrapAngle(endYaw - startYaw);
 }
 
+function pointToPiece(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lengthSquared = dx * dx + dz * dz;
+  const t = lengthSquared === 0 ? 0 : Math.min(Math.max(((px - ax) * dx + (pz - az) * dz) / lengthSquared, 0), 1);
+  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
+}
+
+function piecesCross(ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): boolean {
+  const side = (px: number, pz: number, qx: number, qz: number, rx: number, rz: number) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+  const c1 = side(ax, az, bx, bz, cx, cz);
+  const c2 = side(ax, az, bx, bz, dx, dz);
+  const c3 = side(cx, cz, dx, dz, ax, az);
+  const c4 = side(cx, cz, dx, dz, bx, bz);
+  return c1 * c2 < 0 && c3 * c4 < 0;
+}
+
+function pieceDistance(a: TrafficSegment, i: number, b: TrafficSegment, j: number): number {
+  const [ax, az, bx, bz] = [a.xs[i]!, a.zs[i]!, a.xs[i + 1]!, a.zs[i + 1]!];
+  const [cx, cz, dx, dz] = [b.xs[j]!, b.zs[j]!, b.xs[j + 1]!, b.zs[j + 1]!];
+  if (piecesCross(ax, az, bx, bz, cx, cz, dx, dz)) return 0;
+  return Math.min(
+    pointToPiece(ax, az, cx, cz, dx, dz),
+    pointToPiece(bx, bz, cx, cz, dx, dz),
+    pointToPiece(cx, cz, ax, az, bx, bz),
+    pointToPiece(dx, dz, ax, az, bx, bz),
+  );
+}
+
 function closestApproach(a: TrafficSegment, b: TrafficSegment): number {
   let best = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < a.xs.length; i++) {
-    for (let j = 0; j < b.xs.length; j++) best = Math.min(best, Math.hypot(a.xs[i]! - b.xs[j]!, a.zs[i]! - b.zs[j]!));
+  for (let i = 0; i < a.xs.length - 1; i++) {
+    for (let j = 0; j < b.xs.length - 1; j++) best = Math.min(best, pieceDistance(a, i, b, j));
   }
   return best;
 }
@@ -55,6 +84,7 @@ export interface Sense {
   stuck: boolean;
   held: number;
   waitSeconds: number;
+  yieldSeconds: number;
   constraint: DriverConstraint;
   x: number;
   z: number;
@@ -102,6 +132,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       stuck: false,
       held: -1,
       waitSeconds: 0,
+      yieldSeconds: 0,
       constraint: { gap: Number.POSITIVE_INFINITY, leaderSpeed: 0 },
       x: 0,
       z: 0,
@@ -260,8 +291,11 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
   }
 
   // Entering a junction whose exit is queued would leave the car standing across it, in the way of the other approaches.
-  function exitBlocked(sense: Sense, k: number, front: number): boolean {
-    if (sense.leader < 0 || sense.leaderGap <= front || sense.leaderSpeed >= cfg.perception.clearSpeed) return false;
+  // Both this and mustYield give up after a long wait at the line on cars that stand still too, since those may be waiting on this car.
+  function exitBlocked(entries: readonly Sensed[], sense: Sense, k: number, front: number): boolean {
+    const { clearSpeed, reservationTimeout, deadlockSeconds } = cfg.perception;
+    if (sense.leader < 0 || sense.leaderGap <= front || sense.leaderSpeed >= clearSpeed) return false;
+    if (sense.yieldSeconds >= reservationTimeout && entries[sense.leader]!.sense.stillSeconds >= deadlockSeconds) return false;
     const across = k + 1 < sense.count ? segments[sense.segments[k + 1]!]!.length : 0;
     return sense.leaderGap < front + across + 2 * halfLength + cfg.following.minGap;
   }
@@ -279,21 +313,23 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     }
   }
 
-  // A car keeps out of a junction while a crossing path is occupied; turning left it also lets oncoming cars that are still moving go first.
+  // A car keeps out of a junction while a crossing path is occupied; turning left it also lets the first oncoming car go when that car is still moving.
   function mustYield(entries: readonly Sensed[], sense: Sense): boolean {
     const connector = sense.approachConnector;
     if (connector < 0) return false;
     const crossing = conflicts[connector]!;
     if (crossing.length === 0) return false;
-    const { leftYieldRange } = cfg.perception;
+    const { leftYieldRange, reservationTimeout, deadlockSeconds } = cfg.perception;
+    const patient = sense.yieldSeconds >= reservationTimeout;
     for (let j = 0; j < entries.length; j++) {
       const other = entries[j]!.sense;
-      if (other === sense || other.stuck) continue;
+      if (other === sense || other.stuck || (patient && other.stillSeconds >= deadlockSeconds)) continue;
       if (other.inConnector >= 0 && crossing.includes(other.inConnector)) return true;
       if (other.approachConnector < 0 || !crossing.includes(other.approachConnector)) continue;
       if (other.approachFront < 0) return true;
       const oncoming = turnsLeft[connector] && !turnsLeft[other.approachConnector];
-      if (oncoming && other.approachFront < leftYieldRange && other.speed > STANDSTILL_SPEED_MS) return true;
+      const leading = other.leaderGap >= other.approachFront;
+      if (oncoming && leading && other.approachFront < leftYieldRange && other.speed > STANDSTILL_SPEED_MS) return true;
     }
     return false;
   }
@@ -303,6 +339,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     const { minGap, comfortDecel } = cfg.following;
     const speed = Math.max(sense.speed, 0);
     let blocked = false;
+    let yielding = false;
     let firstEnd = true;
     for (let k = 0; k < sense.count; k++) {
       const segment = segments[sense.segments[k]!]!;
@@ -313,7 +350,10 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       const unsignalledFirst = first && !junctions[junction]!.signal;
       firstEnd = false;
       if (front < 0) continue;
-      if (first && (exitBlocked(sense, k, front) || (front <= (speed * speed) / (2 * comfortDecel) + reserveMargin && mustYield(entries, sense)))) {
+      const committing = front <= (speed * speed) / (2 * comfortDecel) + reserveMargin;
+      const yields = first && ((committing && mustYield(entries, sense)) || exitBlocked(entries, sense, k, front));
+      if (yields) yielding = sense.leaderGap >= front && front <= waitZone;
+      if (yields) {
         if (sense.held === junction) forget(sense);
         holdAt(sense, front + minGap);
       } else if (junctions[junction]!.signal) {
@@ -324,13 +364,14 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
         if (reservedBy[junction]) {
           blocked = firstInLine && front <= waitZone;
           if (sense.waitSeconds < reservationTimeout) holdAt(sense, front + minGap);
-        } else if (firstInLine && sense.held < 0 && front <= (speed * speed) / (2 * comfortDecel) + reserveMargin) {
+        } else if (firstInLine && sense.held < 0 && committing) {
           reservedBy[junction] = sense;
           sense.held = junction;
         }
       }
     }
     sense.waitSeconds = blocked ? sense.waitSeconds + dt : 0;
+    sense.yieldSeconds = yielding ? sense.yieldSeconds + dt : 0;
   }
 
   // A cycle of cars each waiting on the next never clears by itself; once all of them have stood still for a moment, the one with the most room stops waiting.
@@ -375,7 +416,10 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       if (car.role !== 'traffic' || sense.stuck || !car.driver) continue;
       senseCars(entries, i);
       if (player) sensePlayer(sense, player);
-      senseStopLines(entries, sense, dt);
+    }
+    for (let i = 0; i < entries.length; i++) {
+      const { car, sense } = entries[i]!;
+      if (car.role === 'traffic' && !sense.stuck && car.driver) senseStopLines(entries, sense, dt);
     }
     for (let i = 0; i < entries.length; i++) {
       const sense = entries[i]!.sense;

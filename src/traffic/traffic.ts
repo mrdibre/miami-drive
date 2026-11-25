@@ -151,7 +151,8 @@ export function createTraffic(
   };
 
   // A car standing still this long is held by something it cannot pass, such as the player's car in its lane, so it is recycled like a stuck one but keeps driving while in view.
-  const isRecyclable = (slot: Slot) => slot.sense.stuck || slot.sense.stillSeconds > cfg.recovery.standstillSeconds;
+  const isRecyclable = (slot: Slot) =>
+    slot.car.role === 'traffic' && (slot.sense.stuck || slot.sense.stillSeconds > cfg.recovery.standstillSeconds);
 
   const countTraffic = (recyclable: boolean) => {
     let count = 0;
