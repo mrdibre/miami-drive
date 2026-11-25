@@ -291,11 +291,11 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
   }
 
   // Entering a junction whose exit is queued would leave the car standing across it, in the way of the other approaches.
-  // Both this and mustYield give up after a long wait at the line on cars that stand still too, since those may be waiting on this car.
-  function exitBlocked(entries: readonly Sensed[], sense: Sense, k: number, front: number): boolean {
-    const { clearSpeed, reservationTimeout, deadlockSeconds } = cfg.perception;
+  // Both this and mustYield, once patient after a long wait at the line, ignore cars that stand still too, since those may be waiting on this car.
+  function exitBlocked(entries: readonly Sensed[], sense: Sense, k: number, front: number, patient: boolean): boolean {
+    const { clearSpeed, deadlockSeconds } = cfg.perception;
     if (sense.leader < 0 || sense.leaderGap <= front || sense.leaderSpeed >= clearSpeed) return false;
-    if (sense.yieldSeconds >= reservationTimeout && entries[sense.leader]!.sense.stillSeconds >= deadlockSeconds) return false;
+    if (patient && entries[sense.leader]!.sense.stillSeconds >= deadlockSeconds) return false;
     const across = k + 1 < sense.count ? segments[sense.segments[k + 1]!]!.length : 0;
     return sense.leaderGap < front + across + 2 * halfLength + cfg.following.minGap;
   }
@@ -314,13 +314,12 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
   }
 
   // A car keeps out of a junction while a crossing path is occupied; turning left it also lets the first oncoming car go when that car is still moving.
-  function mustYield(entries: readonly Sensed[], sense: Sense): boolean {
+  function mustYield(entries: readonly Sensed[], sense: Sense, patient: boolean): boolean {
     const connector = sense.approachConnector;
     if (connector < 0) return false;
     const crossing = conflicts[connector]!;
     if (crossing.length === 0) return false;
-    const { leftYieldRange, reservationTimeout, deadlockSeconds } = cfg.perception;
-    const patient = sense.yieldSeconds >= reservationTimeout;
+    const { leftYieldRange, deadlockSeconds } = cfg.perception;
     for (let j = 0; j < entries.length; j++) {
       const other = entries[j]!.sense;
       if (other === sense || other.stuck || (patient && other.stillSeconds >= deadlockSeconds)) continue;
@@ -332,6 +331,10 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       if (oncoming && leading && other.approachFront < leftYieldRange && other.speed > STANDSTILL_SPEED_MS) return true;
     }
     return false;
+  }
+
+  function holdsAtLine(entries: readonly Sensed[], sense: Sense, k: number, front: number, committing: boolean, patient: boolean): boolean {
+    return (committing && mustYield(entries, sense, patient)) || exitBlocked(entries, sense, k, front, patient);
   }
 
   function senseStopLines(entries: readonly Sensed[], sense: Sense, dt: number): void {
@@ -351,9 +354,11 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       firstEnd = false;
       if (front < 0) continue;
       const committing = front <= (speed * speed) / (2 * comfortDecel) + reserveMargin;
-      const yields = first && ((committing && mustYield(entries, sense)) || exitBlocked(entries, sense, k, front));
-      if (yields) yielding = sense.leaderGap >= front && front <= waitZone;
-      if (yields) {
+      // The wait keeps counting while the hold would apply without patience, so the override stays on until the car is past the line.
+      const wouldHold = first && holdsAtLine(entries, sense, k, front, committing, false);
+      if (wouldHold) yielding = sense.leaderGap >= front && front <= waitZone;
+      const patient = yielding && sense.yieldSeconds >= reservationTimeout;
+      if (wouldHold && (!patient || holdsAtLine(entries, sense, k, front, committing, true))) {
         if (sense.held === junction) forget(sense);
         holdAt(sense, front + minGap);
       } else if (junctions[junction]!.signal) {
