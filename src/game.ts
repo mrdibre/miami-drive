@@ -14,6 +14,7 @@ import { createPlayerView } from './player/playerView';
 import { createPostProcessing } from './render/postProcessing';
 import { applyQuality, loadQuality, QUALITY_PRESETS, saveQuality, type QualityLevel } from './render/quality';
 import { createRenderer } from './render/renderer';
+import { createTrafficGraph, type TrafficGraph } from './traffic/trafficGraph';
 import { showFatalError } from './ui/fatalError';
 import { createAttribution } from './ui/attribution';
 import { createHud } from './ui/hud';
@@ -85,6 +86,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let streetLights: StreetLights | null = null;
   let cityScene: CityScene | null = null;
   let bench: Benchmark | null = null;
+  let traffic: TrafficGraph | null = null;
   if (params.has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
@@ -102,6 +104,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     streetLights = createStreetLights([...city.tiles.values()].map((tile) => tile.lamps), LAMP_HEIGHT);
     scene.add(streetLights.group);
     roadIndex = createRoadIndex(city.manifest);
+    traffic = createTrafficGraph(city.traffic);
     createAttribution(document.body, city.manifest.attribution);
     if (params.has('bench')) {
       bench = createBenchmark(city.manifest, () => `${QUALITY_PRESETS[quality].label} · resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`);
@@ -185,6 +188,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     sky,
     post,
     water: cityScene,
+    traffic,
     quality,
     setQuality: (level) => {
       setQuality(level);

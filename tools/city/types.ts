@@ -20,6 +20,7 @@ export interface Road {
   width: number;
   drivable: boolean;
   sidewalks: boolean;
+  oneway: boolean;
   points: Vec2[];
 }
 
@@ -38,7 +39,28 @@ export interface CityFeatures {
   areas: Area[];
   lamps: Vec2[];
   trees: Vec2[];
+  signals: Vec2[];
   bounds: Rect;
+}
+
+export interface TrafficJunction {
+  x: number;
+  z: number;
+  signal: boolean;
+}
+
+export interface TrafficSegment {
+  points: [number, number][];
+  speed: number;
+  next: number[];
+  junction: number;
+  endJunction: number;
+  group: 0 | 1;
+}
+
+export interface TrafficGraphData {
+  junctions: TrafficJunction[];
+  segments: TrafficSegment[];
 }
 
 export interface Extraction {

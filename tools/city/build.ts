@@ -9,8 +9,9 @@ import { neonStrips } from './neon.ts';
 import { extractFeatures } from './osm.ts';
 import { cityPalette } from './palette.ts';
 import { createFootprintIndex, createRoadClearance, placeLamps, placePalms } from './placements.ts';
-import { polylineLength, samplePolyline, slicePolyline } from './polyline.ts';
+import { pointKey, polylineLength, samplePolyline, slicePolyline } from './polyline.ts';
 import { bakeShoreField } from './shoreField.ts';
+import { buildTrafficGraph } from './traffic.ts';
 import { centroid, pointInRing, signedArea } from './projection.ts';
 import type { Area, Building, BuildingStyle, Rect, Ring, Road, RoadKind, Vec2 } from './types.ts';
 
@@ -95,10 +96,6 @@ function tileRuns(points: Vec2[]): { key: string; points: Vec2[] }[] {
     else runs.push({ key, start: i, end: i + 1 });
   }
   return runs.map((run) => ({ key: run.key, points: points.slice(run.start, Math.min(run.end + 2, points.length)) }));
-}
-
-function pointKey(p: Vec2): string {
-  return `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
 }
 
 function junctionCuts(roads: Road[]): (road: Road) => [number, number][] {
@@ -356,6 +353,7 @@ function main(): void {
     .filter((point) => point[3] === spawnName)
     .reduce((best, point) => (Math.hypot(point[0], point[1]) < Math.hypot(best[0], best[1]) ? point : best));
   const spawn = { x: spawnPoint[0], z: spawnPoint[1], yaw: round(northFacing(spawnPoint[2]), 3) };
+  const traffic = buildTrafficGraph(roads, features.signals, mask);
 
   rmSync(OUTPUT, { recursive: true, force: true });
   mkdirSync(`${OUTPUT}/tiles`, { recursive: true });
@@ -390,6 +388,7 @@ function main(): void {
   const shore = bakeShoreField(mask, shoreArea, SHORE_TEXEL);
   writeFileSync(`${OUTPUT}/shore.bin`, shore.data);
   bytes += shore.data.byteLength;
+  write(`${OUTPUT}/traffic.json`, traffic.graph);
   write(`${OUTPUT}/manifest.json`, {
     bounds: {
       minX: round(features.bounds.minX, 2),
@@ -416,6 +415,8 @@ function main(): void {
   console.log(`palms: ${palms.length}`);
   console.log(`shore field: ${shore.width}×${shore.height}, ${skirtWalls} skirt walls`);
   console.log(`land fraction: ${landFraction.toFixed(3)}`);
+  const signalled = traffic.graph.junctions.filter((j) => j.signal).length;
+  console.log(`traffic: ${traffic.lanes} lanes, ${traffic.connectors} connectors, ${traffic.graph.junctions.length} junctions (${signalled} signalled from ${features.signals.length} OSM signals), ${(traffic.keptLaneShare * 100).toFixed(1)}% of lane length kept after pruning`);
   console.log(`spawn: (${spawn.x}, ${spawn.z}) yaw ${spawn.yaw} on ${SPAWN_STREET}`);
   console.log(`output: ${(bytes / 1024 / 1024).toFixed(1)} MB`);
   console.log(`build: ${((performance.now() - startedAt) / 1000).toFixed(1)} s`);

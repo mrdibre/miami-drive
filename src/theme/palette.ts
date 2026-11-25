@@ -25,6 +25,8 @@ export const palette = {
   windowCool: '#e8f0ff',
   headlight: '#fff4e0',
   tailLight: '#ff2a1f',
+  signalRed: '#ff3b30',
+  signalGreen: '#34d27b',
   nightSky: '#0b0d24',
   nightHorizon: '#2a2350',
   sunHorizon: '#ff8a3d',

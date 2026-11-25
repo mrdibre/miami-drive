@@ -245,6 +245,7 @@ export function extractFeatures(osm: { elements: unknown[] }): Extraction {
       width,
       drivable,
       sidewalks: drivable && spec.kind !== 'service' && tags.sidewalk !== 'no' && tags.sidewalk !== 'none',
+      oneway: tags.oneway === 'yes' || tags.junction === 'roundabout',
       points,
     });
   }
@@ -275,10 +276,12 @@ export function extractFeatures(osm: { elements: unknown[] }): Extraction {
 
   const lamps: Vec2[] = [];
   const trees: Vec2[] = [];
+  const signals: Vec2[] = [];
   for (const element of elements) {
     if (element.type !== 'node' || !element.tags) continue;
     const point = nodes.get(element.id)!;
     if (element.tags.highway === 'street_lamp') lamps.push(point);
+    else if (element.tags.highway === 'traffic_signals') signals.push(point);
     else if (element.tags.natural === 'tree') trees.push(point);
   }
 
@@ -291,6 +294,7 @@ export function extractFeatures(osm: { elements: unknown[] }): Extraction {
     areas,
     lamps,
     trees,
+    signals,
     bounds: { minX: southWest.x, maxX: northEast.x, minZ: northEast.z, maxZ: southWest.z },
   };
   return { features, warnings };

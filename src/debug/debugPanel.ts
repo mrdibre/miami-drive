@@ -1,6 +1,19 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import GUI from 'lil-gui';
-import { BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, type Scene, type WebGPURenderer } from 'three/webgpu';
+import {
+  BufferGeometry,
+  Color,
+  CylinderGeometry,
+  Float32BufferAttribute,
+  Group,
+  InstancedMesh,
+  LineBasicMaterial,
+  LineSegments,
+  Matrix4,
+  MeshBasicMaterial,
+  type Scene,
+  type WebGPURenderer,
+} from 'three/webgpu';
 import type { GameClock } from '../core/gameClock';
 import { isEditableTarget } from '../core/input';
 import { defaultPlayerConfig, type PlayerConfig } from '../player/playerConfig';
@@ -10,6 +23,7 @@ import type { Telemetry } from '../vehicle/telemetry';
 import type { Vehicle } from '../vehicle/vehicle';
 import type { PostProcessing } from '../render/postProcessing';
 import { QUALITY_PRESETS, type QualityLevel } from '../render/quality';
+import type { TrafficGraph } from '../traffic/trafficGraph';
 import type { Sky } from '../world/sky';
 
 interface DebugPanelDeps {
@@ -24,6 +38,7 @@ interface DebugPanelDeps {
   sky: Sky;
   post: PostProcessing;
   water: { setReflections(enabled: boolean): void } | null;
+  traffic: TrafficGraph | null;
   quality: QualityLevel;
   setQuality(level: QualityLevel): void;
 }
@@ -35,6 +50,9 @@ const MAX_FACTOR = 3;
 const FRAME_SMOOTHING = 0.05;
 const TOGGLE_CODE = 'Backquote';
 const SHADOW_MAP_SIZES = [1024, 2048, 4096] as const;
+const TRAFFIC_LINE_Y = 0.3;
+const STOP_DOT_RADIUS = 0.6;
+const STOP_DOT_HEIGHT = 0.2;
 const QUALITY_OPTIONS = Object.fromEntries(
   Object.entries(QUALITY_PRESETS).map(([level, preset]) => [preset.label, level]),
 ) as Record<string, QualityLevel>;
@@ -120,13 +138,50 @@ function createColliderWireframe(scene: Scene, world: RAPIER.World) {
   return { refresh, remove };
 }
 
+function createTrafficOverlay(graph: TrafficGraph): Group {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const lane = new Color(palette.cream);
+  const connector = new Color(palette.violet);
+  const stops: { x: number; z: number }[][] = [[], []];
+  for (const segment of graph.segments) {
+    const tint = segment.junction < 0 ? lane : connector;
+    for (let i = 0; i < segment.xs.length - 1; i++) {
+      positions.push(segment.xs[i]!, TRAFFIC_LINE_Y, segment.zs[i]!, segment.xs[i + 1]!, TRAFFIC_LINE_Y, segment.zs[i + 1]!);
+      colors.push(tint.r, tint.g, tint.b, tint.r, tint.g, tint.b);
+    }
+    if (segment.endJunction >= 0 && graph.junctions[segment.endJunction]!.signal) {
+      const last = segment.xs.length - 1;
+      stops[segment.group]!.push({ x: segment.xs[last]!, z: segment.zs[last]! });
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  const lines = new LineSegments(geometry, new LineBasicMaterial({ vertexColors: true }));
+  lines.frustumCulled = false;
+  const overlay = new Group();
+  overlay.add(lines);
+  const dot = new CylinderGeometry(STOP_DOT_RADIUS, STOP_DOT_RADIUS, STOP_DOT_HEIGHT);
+  const matrix = new Matrix4();
+  [palette.signalGreen, palette.signalRed].forEach((tint, group) => {
+    const points = stops[group]!;
+    if (points.length === 0) return;
+    const dots = new InstancedMesh(dot, new MeshBasicMaterial({ color: tint }), points.length);
+    points.forEach((p, i) => dots.setMatrixAt(i, matrix.makeTranslation(p.x, TRAFFIC_LINE_Y, p.z)));
+    dots.frustumCulled = false;
+    overlay.add(dots);
+  });
+  return overlay;
+}
+
 const smooth = (current: number, sample: number) =>
   current === 0 ? sample : current + (sample - current) * FRAME_SMOOTHING;
 
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
-export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clock, telemetry, renderer, world, scene, sky, post, water, quality, setQuality }: DebugPanelDeps): {
+export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clock, telemetry, renderer, world, scene, sky, post, water, traffic, quality, setQuality }: DebugPanelDeps): {
   update(frameMs: number, gpuMs: number | null): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
@@ -210,6 +265,18 @@ export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clo
   renderFolder.add(options, 'colliders').name('Collider wireframe').onChange((on: boolean) => {
     if (!on) wireframe.remove();
   });
+
+  if (traffic) {
+    const trafficFolder = gui.addFolder('Traffic');
+    let overlay: Group | null = null;
+    trafficFolder.add({ lanes: false }, 'lanes').name('Traffic lanes').onChange((on: boolean) => {
+      if (on && !overlay) {
+        overlay = createTrafficOverlay(traffic);
+        scene.add(overlay);
+      }
+      if (overlay) overlay.visible = on;
+    });
+  }
 
   let visible = false;
   window.addEventListener('keydown', (event) => {

@@ -6,7 +6,9 @@ A browser driving game built with three.js (WebGPU) and Rapier physics.
 
 The game drives through South Beach, Miami, built from an OpenStreetMap snapshot (© OpenStreetMap contributors).
 `npm run city:build` turns the committed snapshot into `public/city/` (it runs before `dev` and `build`), and
-`npm run city:fetch` refreshes the snapshot from Overpass. Add `?pista` to the URL for the test track.
+`npm run city:fetch` refreshes the snapshot from Overpass. The build also writes `traffic.json`, a lane graph
+(right-hand lanes, curved junction connectors and signalled stop lines, pruned to its largest strongly connected part)
+that the debug panel's `Traffic lanes` toggle draws. Add `?pista` to the URL for the test track.
 
 ## Controls
 
