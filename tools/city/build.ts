@@ -353,7 +353,7 @@ function main(): void {
     .filter((point) => point[3] === spawnName)
     .reduce((best, point) => (Math.hypot(point[0], point[1]) < Math.hypot(best[0], best[1]) ? point : best));
   const spawn = { x: spawnPoint[0], z: spawnPoint[1], yaw: round(northFacing(spawnPoint[2]), 3) };
-  const traffic = buildTrafficGraph(roads, features.signals, mask);
+  const traffic = buildTrafficGraph(roads, features.signals, mask, footprints);
 
   rmSync(OUTPUT, { recursive: true, force: true });
   mkdirSync(`${OUTPUT}/tiles`, { recursive: true });
@@ -416,7 +416,7 @@ function main(): void {
   console.log(`shore field: ${shore.width}×${shore.height}, ${skirtWalls} skirt walls`);
   console.log(`land fraction: ${landFraction.toFixed(3)}`);
   const signalled = traffic.graph.junctions.filter((j) => j.signal).length;
-  console.log(`traffic: ${traffic.lanes} lanes, ${traffic.connectors} connectors, ${traffic.graph.junctions.length} junctions (${signalled} signalled from ${features.signals.length} OSM signals), ${(traffic.keptLaneShare * 100).toFixed(1)}% of lane length kept after pruning`);
+  console.log(`traffic: ${traffic.lanes} lanes, ${traffic.connectors} connectors, ${traffic.graph.junctions.length} junctions (${traffic.clusteredNodes} OSM junction nodes merged into clusters; ${signalled} signalled from ${features.signals.length} OSM signals), ${(traffic.keptLaneShare * 100).toFixed(1)}% of lane length kept after pruning`);
   console.log(`spawn: (${spawn.x}, ${spawn.z}) yaw ${spawn.yaw} on ${SPAWN_STREET}`);
   console.log(`output: ${(bytes / 1024 / 1024).toFixed(1)} MB`);
   console.log(`build: ${((performance.now() - startedAt) / 1000).toFixed(1)} s`);

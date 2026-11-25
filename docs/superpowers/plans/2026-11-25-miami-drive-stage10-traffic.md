@@ -77,14 +77,14 @@
 - **Build side:**
   - `Road` gains `oneway: boolean`.
   - `CityFeatures` gains `signals: Vec2[]`, the OSM nodes tagged `highway=traffic_signals`.
-  - `buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask): TrafficGraphData` in `tools/city/traffic.ts`. `build.ts` writes it to `public/city/traffic.json` and logs the lane, connector, junction and signal counts and the share of lane length kept after pruning.
+  - `buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask, footprints: FootprintIndex)` in `tools/city/traffic.ts` returns the `TrafficGraphData` plus build stats. `build.ts` writes the graph to `public/city/traffic.json` and logs the lane, connector, junction and signal counts and the share of lane length kept after pruning.
 - **The JSON (`TrafficGraphData`):** coordinates are rounded to 2 decimals.
   ```ts
   interface TrafficGraphData {
     junctions: { x: number; z: number; signal: boolean }[];
     segments: {
       points: [number, number][];
-      speed: number;                 // m/s
+      kind: 'major' | 'secondary' | 'local'; // lane speed class, resolved to m/s by trafficConfig; a connector takes the slower of its two lanes
       next: number[];                // segment indices; never empty
       junction: number;              // -1 for a lane; junction index for a connector inside it
       endJunction: number;           // junction a lane ends at (-1 for connectors)
@@ -94,6 +94,7 @@
   ```
 - **Junction rules:**
   - A junction is a point shared by at least 3 arms of traffic roads, using the existing `pointKey`.
+  - Junctions linked by a road too short to hold both stop-line trims plus 6 m of lane (dual-carriageway crossings) merge into one junction cluster with one id, one signal flag and one group axis; connectors run straight across the cluster.
   - A signal snaps to the nearest junction within 20 m.
   - Lanes are trimmed back from each junction by the widest half-width there plus 1 m. That trimmed end is the stop line.
   - Each connector is a quadratic Bézier from the end of the incoming lane to the start of the outgoing lane, with its control point at the intersection of the two lane tangents. When the tangents are near-parallel, use the midpoint.

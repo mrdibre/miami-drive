@@ -2,11 +2,13 @@ const CELL_SIZE = 50;
 const CELL_KEY_OFFSET = 32768;
 const CELL_KEY_STRIDE = 65536;
 
+export type TrafficKind = 'major' | 'secondary' | 'local';
+
 export interface TrafficGraphData {
   junctions: { x: number; z: number; signal: boolean }[];
   segments: {
     points: [number, number][];
-    speed: number;
+    kind: TrafficKind;
     next: number[];
     junction: number;
     endJunction: number;
@@ -19,7 +21,7 @@ export interface TrafficSegment {
   zs: Float32Array;
   distances: Float32Array;
   length: number;
-  speed: number;
+  kind: TrafficKind;
   next: readonly number[];
   junction: number;
   endJunction: number;
@@ -62,7 +64,7 @@ function toSegment(raw: TrafficGraphData['segments'][number]): TrafficSegment {
     zs,
     distances,
     length: distances[count - 1]!,
-    speed: raw.speed,
+    kind: raw.kind,
     next: raw.next,
     junction: raw.junction,
     endJunction: raw.endJunction,
