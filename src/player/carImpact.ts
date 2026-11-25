@@ -86,16 +86,16 @@ export function createCarImpact(world: RAPIER.World, player: Player, cfg: Player
     const { pushMaxBodySpeed } = cfg.controller;
     let allSlow = true;
     contacts.length = 0;
-    for (const { vehicle } of cars) {
+    for (const { vehicle, snapshot } of cars) {
       const { body } = vehicle;
-      const car = body.translation();
-      if ((car.x - p.x) ** 2 + (car.z - p.z) ** 2 > IMPACT_RANGE * IMPACT_RANGE) {
+      const { position } = snapshot;
+      if ((position.x - p.x) ** 2 + (position.z - p.z) ** 2 > IMPACT_RANGE * IMPACT_RANGE) {
         knocked.delete(body);
         continue;
       }
       const v = body.velocityAtPoint(p);
       if (Math.hypot(v.x, v.z) > pushMaxBodySpeed) allSlow = false;
-      if (chassis.intersectsShape(car, body.rotation(), capsule, p, IDENTITY)) contacts.push(body);
+      if (chassis.intersectsShape(body.translation(), body.rotation(), capsule, p, IDENTITY)) contacts.push(body);
       else knocked.delete(body);
     }
     player.setPushesBodies(allSlow);

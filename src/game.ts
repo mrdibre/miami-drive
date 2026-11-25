@@ -293,7 +293,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     let nearestDistance = enterRange;
     reachable.door = -1;
     for (const car of cars) {
-      const centre = car.vehicle.body.translation();
+      const centre = car.snapshot.position;
       if (Math.hypot(centre.x - p.x, centre.z - p.z) > searchRange || car.vehicle.speedMs() >= enterMaxSpeed) continue;
       for (let i = 0; i < DOOR_COUNT; i++) {
         doorPoint(car.vehicle, defaultPlayerConfig, i, door);
@@ -313,6 +313,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     traffic?.lock(car);
     locked = true;
     current = car;
+    telemetry.abortRuns();
     enterDoor = index;
     const p = player.body.translation();
     enterFrom.x = p.x;
@@ -341,6 +342,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
   const exitTo = (x: number, z: number, yaw: number, groundY?: number) => {
     traffic?.park(current);
+    telemetry.abortRuns();
     player.setActive(true);
     player.placeAt(x, z, yaw, groundY);
     capturePlayerSnapshot();
@@ -357,6 +359,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     if (Math.hypot(car.x - p.x, car.z - p.z) <= defaultTrafficConfig.ring.despawnHidden) return;
     traffic?.lock(null);
     locked = false;
+    current = ownCar;
   };
 
   const tryExit = (now: number) => {
