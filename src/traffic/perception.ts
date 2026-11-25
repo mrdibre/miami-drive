@@ -88,6 +88,7 @@ export interface Sense {
   waitSeconds: number;
   yieldSeconds: number;
   lineSeconds: number;
+  heldAtLine: boolean;
   constraint: DriverConstraint;
   x: number;
   z: number;
@@ -142,6 +143,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       waitSeconds: 0,
       yieldSeconds: 0,
       lineSeconds: 0,
+      heldAtLine: false,
       constraint: { gap: Number.POSITIVE_INFINITY, leaderSpeed: 0 },
       x: 0,
       z: 0,
@@ -184,6 +186,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     sense.stillSeconds = 0;
     sense.yieldSeconds = 0;
     sense.lineSeconds = 0;
+    sense.heldAtLine = false;
   }
 
   function readPose(car: Car, sense: Sense, dt: number): void {
@@ -327,7 +330,8 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       const segment = segments[sense.segments[k]!]!;
       if (segment.endJunction < 0) continue;
       sense.approachLane = sense.segments[k]!;
-      sense.approachFront = sense.starts[k]! + segment.length - halfLength;
+      const front = sense.starts[k]! + segment.length - halfLength;
+      sense.approachFront = sense.heldAtLine ? Math.max(front, 0) : front;
       if (k + 1 < sense.count) sense.approachConnector = sense.segments[k + 1]!;
       break;
     }
@@ -390,6 +394,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     const speed = Math.max(sense.speed, 0);
     let blocked = false;
     let yielding = false;
+    let heldFirst = false;
     let firstEnd = true;
     for (let k = 0; k < sense.count; k++) {
       const segment = segments[sense.segments[k]!]!;
@@ -399,7 +404,8 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       const first = firstEnd;
       const unsignalledFirst = first && !junctions[junction]!.signal;
       firstEnd = false;
-      if (front < 0) continue;
+      // A held car that creeps a few centimetres over its line has not been let go, so the line still holds it until a step passes without a hold.
+      if (front < 0 && !(first && sense.heldAtLine)) continue;
       const committing = front <= (speed * speed) / (2 * comfortDecel) + reserveMargin;
       // The wait keeps counting while the hold would apply without patience, so the override stays on until the car is past the line.
       const wouldHold = first && holdsAtLine(entries, sense, k, front, committing, false);
@@ -408,14 +414,21 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       if (wouldHold && (!patient || holdsAtLine(entries, sense, k, front, committing, true))) {
         if (sense.held === junction) forget(sense);
         holdAt(sense, front + minGap);
+        heldFirst = first;
       } else if (junctions[junction]!.signal) {
         const state = signals.state(junction, segment.group);
-        if (state === 'red' || (state === 'yellow' && (speed * speed) / (2 * yellowDecel) <= front)) holdAt(sense, front + minGap);
+        if (state === 'red' || (state === 'yellow' && (speed * speed) / (2 * yellowDecel) <= Math.max(front, 0))) {
+          holdAt(sense, front + minGap);
+          heldFirst ||= first;
+        }
       } else if (unsignalledFirst && sense.held !== junction) {
         const firstInLine = sense.leaderGap >= front;
         if (reservedBy[junction]) {
           blocked = firstInLine && front <= waitZone;
-          if (sense.waitSeconds < reservationTimeout) holdAt(sense, front + minGap);
+          if (sense.waitSeconds < reservationTimeout) {
+            holdAt(sense, front + minGap);
+            heldFirst = true;
+          }
         } else if (firstInLine && sense.held < 0 && committing) {
           reservedBy[junction] = sense;
           sense.held = junction;
@@ -424,6 +437,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     }
     sense.waitSeconds = blocked ? sense.waitSeconds + dt : 0;
     sense.yieldSeconds = yielding ? sense.yieldSeconds + dt : 0;
+    sense.heldAtLine = heldFirst;
   }
 
   // A cycle of cars each waiting on the next never clears by itself; once all of them have stood still for a moment, the one with the most room stops waiting.
