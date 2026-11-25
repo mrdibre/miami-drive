@@ -47,6 +47,7 @@ export interface Traffic {
   release(car: Car): void;
   park(car: Car): void;
   lock(car: Car | null): void;
+  applyMassProperties(): void;
 }
 
 interface Slot {
@@ -200,9 +201,8 @@ export function createTraffic(
       car.role = 'traffic';
       car.driver = slot.ownDriver;
       slot.ownDriver.place(segment, distance);
-      slot.sense.stuck = false;
+      perception.reset(slot.sense);
       slot.offSeconds = 0;
-      slot.sense.stillSeconds = 0;
       activate(slot);
       const { minGap, comfortDecel } = cfg.following;
       const room = perception.gapAhead(active, active.length - 1) - minGap;
@@ -298,6 +298,9 @@ export function createTraffic(
     },
     lock(car) {
       locked = car;
+    },
+    applyMassProperties() {
+      for (const slot of slots) if (slot.spawnable) slot.car.vehicle.applyMassProperties();
     },
   };
 }

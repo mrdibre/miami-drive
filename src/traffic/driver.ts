@@ -10,18 +10,10 @@ export interface DriverConstraint {
   leaderSpeed: number;
 }
 
-export interface RouteCursor {
-  segment: number;
-  distance: number;
-  next: number;
-}
-
 export interface Driver {
-  readonly route: Readonly<RouteCursor>;
   place(segment: number, distance: number): void;
   limitSpeed(maxSpeed: number): void;
   step(dt: number, constraint: DriverConstraint | null, out: DriverInput): void;
-  distanceToSegmentEnd(): number;
   lateralError(): number;
   headingError(): number;
   upcoming(visit: (segment: number, startAhead: number) => void): void;
@@ -41,7 +33,7 @@ const wrapAngle = (angle: number) => angle - 2 * Math.PI * Math.round(angle / (2
 
 export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: TrafficConfig): Driver {
   const { segments } = graph;
-  const route: RouteCursor = { segment: -1, distance: 0, next: -1 };
+  let cursor = 0;
   const queue = new Int32Array(ROUTE_CAPACITY);
   let count = 0;
   let previous = -1;
@@ -63,28 +55,22 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
     return next[Math.floor(Math.random() * next.length)]!;
   }
 
-  function syncCursor(): void {
-    route.segment = queue[0]!;
-    route.next = count > 1 ? queue[1]! : -1;
-  }
-
   function fillRoute(): void {
     const needed = Math.max(
       cfg.turn.horizon + cfg.turn.window + cfg.steering.lookaheadMax + PROJECTION_AHEAD,
       cfg.perception.horizon,
     );
-    let ahead = -route.distance;
+    let ahead = -cursor;
     for (let slot = 0; slot < count; slot++) ahead += lengthOf(slot);
     while (count < ROUTE_CAPACITY && ahead < needed) {
       queue[count] = pickNext(queue[count - 1]!);
       ahead += lengthOf(count);
       count++;
     }
-    syncCursor();
   }
 
   function sampleAhead(ahead: number, out: LanePose): number {
-    let s = route.distance + ahead;
+    let s = cursor + ahead;
     if (s < 0 && previous >= 0) {
       graph.sample(previous, segments[previous]!.length + s, out);
       return previous;
@@ -101,8 +87,8 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
   function project(x: number, z: number): void {
     let bestSquared = Number.POSITIVE_INFINITY;
     let bestSlot = 0;
-    let bestDistance = route.distance;
-    let segmentStart = -route.distance;
+    let bestDistance = cursor;
+    let segmentStart = -cursor;
     for (let slot = 0; slot < count && segmentStart < PROJECTION_AHEAD; slot++) {
       const segment = segments[queue[slot]!]!;
       const from = -segmentStart - PROJECTION_BEHIND;
@@ -131,14 +117,14 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
       }
       segmentStart += segment.length;
     }
-    odometer += bestDistance - route.distance;
+    odometer += bestDistance - cursor;
     if (bestSlot > 0) {
       for (let slot = 0; slot < bestSlot; slot++) odometer += lengthOf(slot);
       previous = queue[bestSlot - 1]!;
       queue.copyWithin(0, bestSlot, count);
       count -= bestSlot;
     }
-    route.distance = bestDistance;
+    cursor = bestDistance;
     fillRoute();
   }
 
@@ -203,7 +189,7 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
     count = 1;
     previous = -1;
     odometer = 0;
-    route.distance = distance;
+    cursor = distance;
     fillRoute();
     graph.sample(segment, distance, pose);
     const { x, z, yaw: spawnYaw } = pose;
@@ -247,17 +233,15 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
   }
 
   return {
-    route,
     place,
     limitSpeed(maxSpeed) {
       if (maxSpeed < speedReference) launch(Math.max(maxSpeed, 0));
     },
     step,
-    distanceToSegmentEnd: () => segments[route.segment]!.length - route.distance,
     lateralError: () => lateral,
     headingError: () => wrapAngle(yaw - laneYaw),
     upcoming(visit) {
-      let startAhead = -route.distance;
+      let startAhead = -cursor;
       for (let slot = 0; slot < count && startAhead < cfg.perception.horizon; slot++) {
         visit(queue[slot]!, startAhead);
         startAhead += lengthOf(slot);

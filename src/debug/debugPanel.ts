@@ -215,7 +215,9 @@ export function createDebugPanel({ vehicle, drivenVehicle, playerConfig, launchC
   addSourceOnlyNote(car, vehicle.cfg as unknown as Tree, CAR_SOURCE_ONLY_PATHS, 'carConfig.ts');
   const { chassis } = vehicle.cfg;
   car.onChange(({ object }) => {
-    if (object === chassis || object === chassis.inertia) vehicle.applyMassProperties();
+    if (object !== chassis && object !== chassis.inertia) return;
+    vehicle.applyMassProperties();
+    traffic?.applyMassProperties();
   });
 
   const assistsFolder = gui.addFolder('Assists');

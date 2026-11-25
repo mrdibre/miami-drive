@@ -129,14 +129,13 @@
 **Interfaces:**
 - **`trafficConfig.ts`:** exports `TrafficConfig` and `defaultTrafficConfig`, holding every number in Global Constraints. Task 3 adds the ring and recovery fields.
 - **`createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: TrafficConfig)`** returns `Driver`:
-  - `route` is a cursor `{ segment: number; distance: number }`, plus the chosen next segment.
   - `place(segment, distance)` puts the car on the lane at lane speed: `vehicle.placeAt`, then a linear velocity along the heading. Wheel ω is set to match.
+  - `limitSpeed(maxSpeed)` lowers that launch speed, so a car spawned behind another can stop in time.
   - `step(dt, constraint: { gap: number; leaderSpeed: number } | null, out: DriverInput): void` writes the inputs.
-  - `distanceToSegmentEnd(): number`
   - `lateralError(): number`
   - `headingError(): number`
   - `upcoming(visit)` visits every queued route segment, starting with the current one, whose start is less than `perception.horizon` (default 60 m) ahead, with the distance from the car to its start (negative for the current segment). Task 3 uses it for perception.
-- **Cursor and routing:** the cursor advances by projecting the car onto its current segment. It moves to `next` when it passes the end. At a lane end it picks the next segment at random from `next`, decided once when the lane is entered so perception can see it.
+- **Cursor and routing:** the cursor is internal state. It advances by projecting the car onto its current segment. It moves to `next` when it passes the end. At a lane end it picks the next segment at random from `next`, decided once when the lane is entered so perception can see it.
 - **Steering:**
   - Pure pursuit to the point one lookahead ahead along the route: `steer = atan(2·wheelbase·sin α / L) / maxSteerAngle(speed)`, clamped to [−1, 1], with `analogSteer: true`.
   - Check the sign against `Vehicle.step`: there, `steerAngle = −steer · max`. Positive steer must turn toward +X when facing −Z.
@@ -144,7 +143,7 @@
   - The target speed is the minimum of the lane speed and the curvature speed over the next 30 m, from the connectors' radius.
   - The command is IDM acceleration toward the target speed, with `constraint` as the leader.
   - Map it to pedals: throttle = clamp(a/maxAccel + P·(v* − v), 0, 1); brake = clamp(−a/comfortDecel, 0, 1).
-  - **Standstill:** below 0.5 m/s with a stop wanted, output `brake 0, throttle 0, handbrake true`. This matters because `resolvePedals` turns brake at a standstill into reverse.
+  - **Standstill:** below the drivetrain's standstill speed with a stop wanted, output `brake 0, throttle 0, handbrake true`. This matters because `resolvePedals` turns brake at a standstill into reverse.
 
 - [ ] **Step 1:** Write `trafficConfig.ts` and `driver.ts`.
 - [ ] **Step 2:** Write a headless scratchpad sim: Rapier with a HalfSpace ground, a hand-built `TrafficGraph` of a 200 m straight, a 90° right turn of radius 12 m and another straight, and one car with the real `createVehicle`. Measure it against these thresholds:
@@ -157,20 +156,22 @@
 ### Task 3: Traffic manager, signals, perception
 
 **Files:**
-- Create: `src/traffic/traffic.ts`, `src/traffic/signals.ts`, `src/traffic/signalView.ts`
+- Create: `src/traffic/traffic.ts`, `src/traffic/perception.ts`, `src/traffic/signals.ts`, `src/traffic/signalView.ts`
 - Modify: `src/traffic/trafficConfig.ts`, `src/vehicle/vehicleView.ts`, `src/vehicle/vehicleLights.ts`, `src/vehicle/vehicle.ts`, `src/theme/palette.ts`, `src/render/quality.ts`, `src/game.ts`, `src/debug/debugPanel.ts`
 
 **Interfaces:**
 - **`Car` (`src/traffic/traffic.ts`):** `{ vehicle; view; lights; snapshot; role: 'player' | 'traffic' | 'parked'; driver: Driver | null; inputs: DriverInput }`. The player's car is a `Car` too, created by `game.ts` and handed to the manager.
-- **`createTraffic(world, scene, graph, cfg, playerCar: Car)`** returns `Traffic`:
+- **`createTraffic(world, scene, graph, cfg, playerCar: Car, waterLevel)`** returns `Traffic`. The pool cars float like the player's car:
   - `cars: readonly Car[]`: the active ones, including player and parked.
   - `setTarget(count)`
-  - `step(dt, focus: { x; z }, obstacles: { player: { x; z; radius } | null })`: one fixed step. It runs perception, drivers and `vehicle.step` for every non-player active car. The player's car is stepped by `game.ts`.
+  - `step(dt, obstacles: { player: { x; z; radius } | null })`: one fixed step. It runs perception, drivers and `vehicle.step` for every non-player active car. The player's car is stepped by `game.ts`.
   - `syncViews(alpha)`
   - `updateRing(focus, camera)`: spawns and despawns, once per frame.
   - `release(car)`: the player took this car, so its role becomes `player` and its driver is dropped.
   - `park(car)`: the player left it, so its role becomes `parked`.
-  - `lock(car | null)`: never recycle this car.
+  - `lock(car | null)`: never recycle this car. The player's own coral car is never recycled either.
+  - `applyMassProperties()`: re-applies chassis mass and inertia to every pooled car after a debug edit, since all cars share `defaultCarConfig`.
+  - `trafficCount` and `recyclableCount` back the debug readouts.
 - **`vehicle.ts`:** `Vehicle` gains `setEnabled(on: boolean)`. It wraps `body.setEnabled` and keeps the pool's idle bodies out of the world.
 - **`vehicleView.ts`:** `createVehicleView(cfg, bodyColor = palette.coral)`.
 - **`vehicleLights.ts`:** `createVehicleLights(cfg, root, { beams })`. Traffic cars get `beams: false`, emissive lamps only; the player's car keeps its SpotLights. When the player takes a traffic car, the beams are not transferred. Make that a ruling here and keep it simple.
@@ -178,9 +179,9 @@
   - `createSignals(graph, cfg)` returns `{ update(seconds): void; state(junction, group): 'green' | 'yellow' | 'red' }`.
   - It uses real elapsed seconds, not game hours.
   - `signalView.ts` adds one `InstancedMesh` of small emissive spheres, one per signalled stop line, 4 m up at the right road edge, coloured by state each frame. The colours are palette tokens `signalGreen`, `signalYellow` and `signalRed`.
-- **Perception (per car, per step):** take the nearest of the following as the `constraint`:
+- **Perception (`perception.ts`, per car, per step):** take the nearest of the following as the `constraint`:
   - Any other active car, the player's car or the player on foot that is ahead within 40 m.
-    - The path test applies to everything: the obstacle occupies the car's upcoming segments within 1.6 m of them. For a car, its centre or either bumper counts.
+    - The path test applies to everything: the obstacle occupies the car's upcoming segments within 1.6 m of them. For a car, its centre or any corner ahead of this car's front bumper counts.
     - The heading-line test applies only to obstacles that are not moving traffic: the player, the player's car, parked cars and stuck cars. It means forward distance > 0 and < 10 m, with lateral offset from this car's heading line < 1.6 m. It is not used between moving traffic cars, because a turning car's heading sweeps across other lanes.
     - When nearest-car leaders form a cycle and every car in it has stood still for 1 s, the car with the most room to its leader stops waiting on it, unless that leader is closer than 1 m.
   - The stop line, as a stopped leader at gap 0, when the car's upcoming lane ends at a signal that is red, or yellow while the car can still stop at 3 m/s².
@@ -192,9 +193,11 @@
 - **Ring:** per frame, `updateRing` despawns per Global Constraints, then spawns at most one car per frame until the target count is reached.
   - Candidate spots are random lane points 80–220 m away that are not visible (outside the camera frustum, or beyond 150 m), with 12 m clearance from every car and from the player.
   - The spot must also pass `isOpenStreet`.
-  - The car comes out of the pool, `setEnabled(true)`, and is placed with `driver.place`.
+  - The car comes out of the pool, `setEnabled(true)`, and is placed with `driver.place`. Its perception timers are reset. Its launch speed is capped so it can stop behind the nearest car on its route.
+  - Every traffic-role car counts toward the target, including stuck and blocked ones, so the ring never exceeds the target.
 - **Stuck:** per Global Constraints. A stuck car gets `PARKED_INPUT` and its driver idles.
-- **Debug `Traffic` folder:** the config fields, a `Cars` slider (0–32, defaulting to the preset), the active and stuck counts, and the `Traffic lanes` overlay from Task 1.
+- **Blocked:** a traffic car standing still for 60 s, for example behind the player's car in its lane, keeps driving but is recycled like a stuck one once out of view. Parked cars are exempt; they follow only the despawn radii.
+- **Debug `Traffic` folder:** the config fields, a `Cars` slider (0–32, defaulting to the preset), the active count and the stuck-or-blocked count, and the `Traffic lanes` overlay from Task 1.
 
 - [ ] **Step 1:** Make the `vehicleView`, `vehicleLights`, `vehicle.setEnabled`, palette and quality changes.
 - [ ] **Step 2:** Implement `signals.ts`, `signalView.ts` and `traffic.ts`.

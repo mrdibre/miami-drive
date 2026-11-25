@@ -120,6 +120,7 @@ export interface Perception {
   createSense(): Sense;
   perceive(entries: readonly Sensed[], player: TrafficObstacles['player'], dt: number): void;
   forget(sense: Sense): void;
+  reset(sense: Sense): void;
   gapAhead(entries: readonly Sensed[], index: number): number;
 }
 
@@ -175,6 +176,14 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     if (sense.held >= 0 && reservedBy[sense.held] === sense) reservedBy[sense.held] = null;
     sense.held = -1;
     sense.waitSeconds = 0;
+  }
+
+  function reset(sense: Sense): void {
+    forget(sense);
+    sense.stuck = false;
+    sense.stillSeconds = 0;
+    sense.yieldSeconds = 0;
+    sense.lineSeconds = 0;
   }
 
   function readPose(car: Car, sense: Sense, dt: number): void {
@@ -476,5 +485,5 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     }
   }
 
-  return { createSense, perceive, forget, gapAhead };
+  return { createSense, perceive, forget, reset, gapAhead };
 }
