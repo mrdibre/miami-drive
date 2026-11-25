@@ -5,7 +5,7 @@ import type { PlayerConfig } from './playerConfig';
 
 type Vec3 = { x: number; y: number; z: number };
 
-export type LineOfSight = (from: Vec3, to: Vec3, margin: number) => boolean;
+export type LineOfSight = (from: Vec3, to: Vec3, margin: number, car: RAPIER.RigidBody) => boolean;
 
 export const DOOR_COUNT = 3;
 
@@ -40,9 +40,9 @@ export function doorPoint(vehicle: Vehicle, cfg: PlayerConfig, index: number, ou
   return carToWorld(vehicle.body, doorLocal, out);
 }
 
-export function createLineOfSight(world: RAPIER.World, car: RAPIER.RigidBody, player: RAPIER.Collider): LineOfSight {
+export function createLineOfSight(world: RAPIER.World, player: RAPIER.Collider): LineOfSight {
   const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
-  return (from, to, margin) => {
+  return (from, to, margin, car) => {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const dz = to.z - from.z;
@@ -97,7 +97,7 @@ export function findExitSpot(
 
   for (let i = 0; i < DOOR_COUNT; i++) {
     doorPoint(vehicle, cfg, i, candidate);
-    if (!lineOfSight(centre, candidate, cfg.capsule.radius)) continue;
+    if (!lineOfSight(centre, candidate, cfg.capsule.radius, car)) continue;
     const ground = groundY();
     if (ground === null) continue;
     if (isFree({ x: candidate.x, y: ground + standingHeight(cfg), z: candidate.z })) return { x: candidate.x, y: ground, z: candidate.z };

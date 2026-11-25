@@ -58,7 +58,7 @@ interface Slot {
   offSeconds: number;
 }
 
-function captureSnapshot(car: Car): void {
+export function captureSnapshot(car: Car): void {
   const t = car.vehicle.body.translation();
   const r = car.vehicle.body.rotation();
   car.snapshot.position.set(t.x, t.y, t.z);

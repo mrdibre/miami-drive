@@ -30,6 +30,7 @@ import type { Sky } from '../world/sky';
 
 interface DebugPanelDeps {
   vehicle: Vehicle;
+  drivenVehicle(): Vehicle;
   playerConfig: PlayerConfig;
   launchCarAtPlayer(): void;
   clock: GameClock;
@@ -186,7 +187,7 @@ const smooth = (current: number, sample: number) =>
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
-export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clock, telemetry, renderer, world, scene, sky, post, water, trafficGraph, traffic, trafficConfig, quality, setQuality }: DebugPanelDeps): {
+export function createDebugPanel({ vehicle, drivenVehicle, playerConfig, launchCarAtPlayer, clock, telemetry, renderer, world, scene, sky, post, water, trafficGraph, traffic, trafficConfig, quality, setQuality }: DebugPanelDeps): {
   update(frameMs: number, gpuMs: number | null): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
@@ -317,8 +318,9 @@ export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clo
       readout.zeroTo100 = formatOrDash(zeroTo100s, 2, 's');
       readout.brake100To0 = formatOrDash(brake100To0m, 1, 'm');
       readout.peakLateralG = `${peakLateralG.toFixed(2)} g`;
-      readout.rpm = vehicle.drivetrain.rpm.toFixed(0);
-      readout.grounded = wheelIds.filter((_, i) => vehicle.wheels[i].grounded).join(' ') || '-';
+      const driven = drivenVehicle();
+      readout.rpm = driven.drivetrain.rpm.toFixed(0);
+      readout.grounded = wheelIds.filter((_, i) => driven.wheels[i].grounded).join(' ') || '-';
 
       if (traffic) {
         trafficOptions.active = String(traffic.trafficCount);

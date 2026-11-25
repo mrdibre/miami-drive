@@ -14,15 +14,17 @@ none). Add `?pista` to the URL for the test track.
 
 ## Controls
 
-The game starts on foot next to the car (`?bench` starts in the car). Next to either door or the back of the car, F gets in; in the car,
-F gets out once the car is nearly stopped, on the driver's side, the passenger's side or behind, whichever is free.
+The game starts on foot next to your car, parked at the kerb of Ocean Drive (`?bench` starts in the car). F gets into any car that
+is stopped or nearly stopped, yours or a traffic car, from either door or the back; in the car, F gets out once the car is
+nearly stopped, on the driver's side, the passenger's side or behind, whichever is free.
+A traffic car you take loses its AI driver and, once you leave it, stays parked until you are far away; your own car is never recycled.
 
 Keyboard and mouse, on foot:
 
 - WASD or arrows: walk, relative to the camera
 - Shift: run
 - Space: jump
-- F: get in the car
+- F: get in a car
 - R: respawn (in the city, on the nearest street)
 
 Keyboard and mouse, in the car:
@@ -41,7 +43,7 @@ Gamepad, on foot:
 - Left stick: walk
 - LB: run
 - A: jump
-- X: get in the car
+- X: get in a car
 - Y: respawn
 
 Gamepad, in the car:

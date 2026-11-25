@@ -9,9 +9,10 @@ import { neonStrips } from './neon.ts';
 import { extractFeatures } from './osm.ts';
 import { cityPalette } from './palette.ts';
 import { createFootprintIndex, createRoadClearance, placeLamps, placePalms } from './placements.ts';
+import type { FootprintIndex } from './placements.ts';
 import { pointKey, polylineLength, samplePolyline, slicePolyline } from './polyline.ts';
 import { bakeShoreField } from './shoreField.ts';
-import { buildTrafficGraph } from './traffic.ts';
+import { buildTrafficGraph, laneOffsetOf } from './traffic.ts';
 import { centroid, pointInRing, signedArea } from './projection.ts';
 import type { Area, Building, BuildingStyle, Rect, Ring, Road, RoadKind, Vec2 } from './types.ts';
 
@@ -37,6 +38,9 @@ const ROAD_POINT_FOOTPRINT_CLEARANCE = 3;
 const STYLE_CODES: Record<BuildingStyle, number> = { deco: 0, residential: 1, tower: 2 };
 const PARAPET_HEIGHT: Record<BuildingStyle, number> = { deco: 0.9, residential: 0.6, tower: 1.2 };
 const SPAWN_STREET = 'Ocean Drive';
+const KERB_CAR_OFFSET = 1.1;
+const PARKED_CAR_LANE_CLEARANCE = 2.6;
+const SPAWN_JUNCTION_CLEARANCE = 30;
 const DECO_COLORS: Color[] = [cityPalette.blush, cityPalette.mint, cityPalette.cream];
 const STYLE_COLORS: Record<Exclude<BuildingStyle, 'deco'>, Color> = {
   residential: cityPalette.residential,
@@ -248,6 +252,26 @@ function northFacing(yaw: number): number {
   return yaw > 0 ? yaw - Math.PI : yaw + Math.PI;
 }
 
+function kerbSpawn(roads: Road[], mask: LandMask, footprints: FootprintIndex, junctions: Vec2[]): { x: number; z: number; yaw: number } {
+  let best: { x: number; z: number; yaw: number } | null = null;
+  for (const road of roads) {
+    if (!road.drivable || road.name !== SPAWN_STREET) continue;
+    const kerb = road.width / 2 - KERB_CAR_OFFSET;
+    if (kerb - laneOffsetOf(road) < PARKED_CAR_LANE_CLEARANCE) continue;
+    for (const { point, direction } of samplePolyline(road.points, ROAD_POINT_SPACING, 0)) {
+      const yaw = road.oneway ? yawOf(direction) : northFacing(yawOf(direction));
+      const x = point.x + Math.cos(yaw) * kerb;
+      const z = point.z - Math.sin(yaw) * kerb;
+      if (best && Math.hypot(x, z) >= Math.hypot(best.x, best.z)) continue;
+      if (!mask.contains({ x, z }) || footprints.near({ x, z }, ROAD_POINT_FOOTPRINT_CLEARANCE)) continue;
+      if (junctions.some((j) => Math.hypot(j.x - x, j.z - z) < SPAWN_JUNCTION_CLEARANCE)) continue;
+      best = { x: round(x, 2), z: round(z, 2), yaw: round(yaw, 3) };
+    }
+  }
+  if (!best) throw new Error(`No kerb on ${SPAWN_STREET} leaves its traffic lane clear for the spawn car`);
+  return best;
+}
+
 function main(): void {
   const startedAt = performance.now();
   const { features, warnings } = extractFeatures(JSON.parse(readFileSync(SNAPSHOT, 'utf8')));
@@ -347,13 +371,8 @@ function main(): void {
       roadPoints.push([point.x, point.z, round(yawOf(sample.direction), 3), nameIndex]);
     }
   }
-  const spawnName = roadNames.indexOf(SPAWN_STREET);
-  if (spawnName === -1) throw new Error(`No drivable road named ${SPAWN_STREET} for the spawn point`);
-  const spawnPoint = roadPoints
-    .filter((point) => point[3] === spawnName)
-    .reduce((best, point) => (Math.hypot(point[0], point[1]) < Math.hypot(best[0], best[1]) ? point : best));
-  const spawn = { x: spawnPoint[0], z: spawnPoint[1], yaw: round(northFacing(spawnPoint[2]), 3) };
   const traffic = buildTrafficGraph(roads, features.signals, mask, footprints);
+  const spawn = kerbSpawn(roads, mask, footprints, traffic.graph.junctions);
 
   rmSync(OUTPUT, { recursive: true, force: true });
   mkdirSync(`${OUTPUT}/tiles`, { recursive: true });
