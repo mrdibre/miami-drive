@@ -27,7 +27,11 @@ function createLampMaterial(hex: string, strength: Node<'float'>): MeshStandardN
   return material;
 }
 
-export function createVehicleLights(cfg: CarConfig, root: Group): { update(brake: number): void } {
+export interface VehicleLights {
+  update(brake: number): void;
+}
+
+export function createVehicleLights(cfg: CarConfig, root: Group, { beams: withBeams }: { beams: boolean }): VehicleLights {
   const { halfExtents } = cfg.chassis;
   const cornerX = halfExtents.x - CORNER_INSET;
   const lampGeometry = new BoxGeometry(LAMP_SIZE.x, LAMP_SIZE.y, LAMP_SIZE.z);
@@ -43,14 +47,14 @@ export function createVehicleLights(cfg: CarConfig, root: Group): { update(brake
     head.position.set(side * cornerX, 0, -halfExtents.z);
     const tail = new Mesh(lampGeometry, tailMaterial);
     tail.position.set(side * cornerX, 0, halfExtents.z);
-
+    root.add(head, tail);
+    if (!withBeams) continue;
     const beam = new SpotLight(palette.headlight, 0, BEAM_DISTANCE, BEAM_ANGLE, BEAM_PENUMBRA, BEAM_DECAY);
     beam.position.copy(head.position);
     const target = new Object3D();
     target.position.set(side * cornerX, BEAM_TARGET.y, BEAM_TARGET.z);
     beam.target = target;
-
-    root.add(head, tail, beam, target);
+    root.add(beam, target);
     beams.push(beam);
   }
 

@@ -27,6 +27,8 @@ export const palette = {
   tailLight: '#ff2a1f',
   signalRed: '#ff3b30',
   signalGreen: '#34d27b',
+  signalYellow: '#ffc531',
+  trafficBodies: ['#f4ece2', '#8fd1cf', '#3c6e9e', '#2b2d33', '#c9c4bb', '#ffb347', '#7a8f6a'],
   nightSky: '#0b0d24',
   nightHorizon: '#2a2350',
   sunHorizon: '#ff8a3d',

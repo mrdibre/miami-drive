@@ -26,11 +26,30 @@ export interface TrafficConfig {
   };
   perception: {
     horizon: number;
+    range: number;
+    halfWidth: number;
+    yellowDecel: number;
+    reserveMargin: number;
+    reservationTimeout: number;
   };
   signals: {
     green: number;
     yellow: number;
     allRed: number;
+  };
+  ring: {
+    spawnMin: number;
+    spawnMax: number;
+    hiddenBeyond: number;
+    despawnHidden: number;
+    despawnAlways: number;
+    clearance: number;
+  };
+  recovery: {
+    offLane: number;
+    offHeading: number;
+    seconds: number;
+    standstillSeconds: number;
   };
 }
 
@@ -60,10 +79,29 @@ export const defaultTrafficConfig: TrafficConfig = {
   },
   perception: {
     horizon: 60,
+    range: 40,
+    halfWidth: 1.6,
+    yellowDecel: 3,
+    reserveMargin: 5,
+    reservationTimeout: 20,
   },
   signals: {
     green: 15,
     yellow: 3,
     allRed: 2,
+  },
+  ring: {
+    spawnMin: 80,
+    spawnMax: 220,
+    hiddenBeyond: 150,
+    despawnHidden: 260,
+    despawnAlways: 350,
+    clearance: 12,
+  },
+  recovery: {
+    offLane: 3,
+    offHeading: Math.PI / 4,
+    seconds: 2,
+    standstillSeconds: 60,
   },
 };

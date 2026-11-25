@@ -37,6 +37,7 @@ export interface Vehicle {
   step(input: DriverInput, dt: number): void;
   reset(): void;
   placeAt(x: number, z: number, yaw: number): void;
+  setEnabled(on: boolean): void;
   heading(): number;
   applyMassProperties(): void;
   speedMs(): number;
@@ -376,6 +377,7 @@ export function createVehicle(
     step,
     reset,
     placeAt,
+    setEnabled: (on) => body.setEnabled(on),
     heading,
     applyMassProperties,
     speedMs,

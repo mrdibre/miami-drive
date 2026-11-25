@@ -23,6 +23,8 @@ import type { Telemetry } from '../vehicle/telemetry';
 import type { Vehicle } from '../vehicle/vehicle';
 import type { PostProcessing } from '../render/postProcessing';
 import { QUALITY_PRESETS, type QualityLevel } from '../render/quality';
+import { MAX_TRAFFIC_CARS, type Traffic } from '../traffic/traffic';
+import { defaultTrafficConfig, type TrafficConfig } from '../traffic/trafficConfig';
 import type { TrafficGraph } from '../traffic/trafficGraph';
 import type { Sky } from '../world/sky';
 
@@ -38,7 +40,9 @@ interface DebugPanelDeps {
   sky: Sky;
   post: PostProcessing;
   water: { setReflections(enabled: boolean): void } | null;
-  traffic: TrafficGraph | null;
+  trafficGraph: TrafficGraph | null;
+  traffic: Traffic | null;
+  trafficConfig: TrafficConfig;
   quality: QualityLevel;
   setQuality(level: QualityLevel): void;
 }
@@ -66,6 +70,7 @@ const CAR_SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set([
   'wheels.mountHeight',
 ]);
 const PLAYER_SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set(['capsule']);
+const NO_SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set();
 
 const isTree = (value: unknown): value is Tree => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -181,7 +186,7 @@ const smooth = (current: number, sample: number) =>
 const formatOrDash = (value: number | null, digits: number, unit: string) =>
   value === null ? '-' : `${value.toFixed(digits)} ${unit}`;
 
-export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clock, telemetry, renderer, world, scene, sky, post, water, traffic, quality, setQuality }: DebugPanelDeps): {
+export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clock, telemetry, renderer, world, scene, sky, post, water, trafficGraph, traffic, trafficConfig, quality, setQuality }: DebugPanelDeps): {
   update(frameMs: number, gpuMs: number | null): void;
 } {
   const gui = new GUI({ title: 'Debug (`)' }).hide();
@@ -237,8 +242,12 @@ export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clo
   renderFolder.add(stats, 'gpuMs').name('GPU time').disable().listen();
   renderFolder.add(stats, 'drawCalls').name('Draw calls').disable().listen();
   const options = { quality, colliders: false, shadows: true, shadowMapSize: 2048, bloom: true, waterReflections: true };
+  const trafficOptions = { lanes: false, cars: QUALITY_PRESETS[quality].trafficCars, active: '0', stuck: '0' };
+  const trafficFolder = trafficGraph ? gui.addFolder('Traffic') : null;
   const syncPreset = (level: QualityLevel) => {
     const preset = QUALITY_PRESETS[level];
+    trafficOptions.cars = preset.trafficCars;
+    for (const controller of trafficFolder?.controllers ?? []) controller.updateDisplay();
     options.shadowMapSize = preset.shadowMapSize;
     options.bloom = preset.bloom;
     options.waterReflections = preset.reflectionScale !== null;
@@ -266,16 +275,21 @@ export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clo
     if (!on) wireframe.remove();
   });
 
-  if (traffic) {
-    const trafficFolder = gui.addFolder('Traffic');
+  if (trafficFolder && trafficGraph) {
     let overlay: Group | null = null;
-    trafficFolder.add({ lanes: false }, 'lanes').name('Traffic lanes').onChange((on: boolean) => {
+    trafficFolder.add(trafficOptions, 'lanes').name('Traffic lanes').onChange((on: boolean) => {
       if (on && !overlay) {
-        overlay = createTrafficOverlay(traffic);
+        overlay = createTrafficOverlay(trafficGraph);
         scene.add(overlay);
       }
       if (overlay) overlay.visible = on;
     });
+  }
+  if (trafficFolder && traffic) {
+    trafficFolder.add(trafficOptions, 'cars', 0, MAX_TRAFFIC_CARS, 1).name('Cars').onChange((count: number) => traffic.setTarget(count));
+    trafficFolder.add(trafficOptions, 'active').name('Active').disable().listen();
+    trafficFolder.add(trafficOptions, 'stuck').name('Stuck').disable().listen();
+    addFields(trafficFolder, trafficConfig as unknown as Tree, structuredClone(defaultTrafficConfig) as unknown as Tree, '', NO_SOURCE_ONLY_PATHS);
   }
 
   let visible = false;
@@ -306,6 +320,10 @@ export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clo
       readout.rpm = vehicle.drivetrain.rpm.toFixed(0);
       readout.grounded = wheelIds.filter((_, i) => vehicle.wheels[i].grounded).join(' ') || '-';
 
+      if (traffic) {
+        trafficOptions.active = String(traffic.trafficCount);
+        trafficOptions.stuck = String(traffic.stuckCount);
+      }
       if (options.colliders) wireframe.refresh();
     },
   };

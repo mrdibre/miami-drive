@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from 'three/webgpu';
 import { createChaseCamera } from './camera/chaseCamera';
 import { createFixedStepper } from './core/fixedStepper';
 import { createGameClock } from './core/gameClock';
-import { createInputSource, type DriverInput, type InputFrame } from './core/input';
+import { createInputSource, PARKED_INPUT, type InputFrame } from './core/input';
 import { BENCH_HOUR, createBenchmark, showBenchmarkNeedsCity, type Benchmark, type BenchSample } from './debug/benchmark';
 import { createDebugPanel } from './debug/debugPanel';
 import { createPhysicsWorld } from './physics/physicsWorld';
@@ -14,6 +14,8 @@ import { createPlayerView } from './player/playerView';
 import { createPostProcessing } from './render/postProcessing';
 import { applyQuality, loadQuality, QUALITY_PRESETS, saveQuality, type QualityLevel } from './render/quality';
 import { createRenderer } from './render/renderer';
+import { createTraffic, type Car, type Traffic, type TrafficObstacles } from './traffic/traffic';
+import { defaultTrafficConfig } from './traffic/trafficConfig';
 import { createTrafficGraph, type TrafficGraph } from './traffic/trafficGraph';
 import { showFatalError } from './ui/fatalError';
 import { createAttribution } from './ui/attribution';
@@ -46,7 +48,6 @@ const NEUTRAL_INPUT: InputFrame = {
   driver: { throttle: 0, brake: 0, steer: 0, analogSteer: false, handbrake: false, interact: false, reset: false },
   foot: { moveX: 0, moveZ: 0, run: false, jump: false, interact: false, reset: false },
 };
-const PARKED_INPUT: DriverInput = { ...NEUTRAL_INPUT.driver, handbrake: true };
 const PLAYER_SPAWN_DOOR_GAP = 2;
 const PLAYER_SPAWN_DOOR_Z = -0.3;
 const ENTER_HINT = 'F — entrar no carro';
@@ -86,7 +87,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let streetLights: StreetLights | null = null;
   let cityScene: CityScene | null = null;
   let bench: Benchmark | null = null;
-  let traffic: TrafficGraph | null = null;
+  let trafficGraph: TrafficGraph | null = null;
   if (params.has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
@@ -104,7 +105,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     streetLights = createStreetLights([...city.tiles.values()].map((tile) => tile.lamps), LAMP_HEIGHT);
     scene.add(streetLights.group);
     roadIndex = createRoadIndex(city.manifest);
-    traffic = createTrafficGraph(city.traffic);
+    trafficGraph = createTrafficGraph(city.traffic);
     createAttribution(document.body, city.manifest.attribution);
     if (params.has('bench')) {
       bench = createBenchmark(city.manifest, () => `${QUALITY_PRESETS[quality].label} · resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`);
@@ -116,7 +117,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
   const vehicle = createVehicle(world, defaultCarConfig, spawn, roadIndex ? WATER_LEVEL : null);
   const view = createVehicleView(defaultCarConfig);
-  const lights = createVehicleLights(defaultCarConfig, view.root);
+  const lights = createVehicleLights(defaultCarConfig, view.root, { beams: true });
   scene.add(view.root);
   const playerSpawn = besideDriverDoor(spawn);
   const player = createPlayer(world, defaultPlayerConfig, { ...playerSpawn, y: spawn.position.y, yaw: spawn.yaw }, roadIndex ? WATER_LEVEL : null);
@@ -141,6 +142,11 @@ export async function startGame(host: HTMLElement): Promise<void> {
     snapshot.quaternion.set(r.x, r.y, r.z, r.w);
   };
   captureSnapshot();
+  const playerCar: Car = { vehicle, view, lights, snapshot, role: 'player', driver: null, inputs: { ...PARKED_INPUT } };
+  const traffic: Traffic | null =
+    trafficGraph && !bench ? createTraffic(world, scene, trafficGraph, defaultTrafficConfig, playerCar, WATER_LEVEL) : null;
+  const footObstacle = { x: 0, z: 0, radius: defaultPlayerConfig.capsule.radius };
+  const trafficObstacles: TrafficObstacles = { player: null };
   const playerSnapshot: Snapshot = { position: new Vector3(), quaternion: new Quaternion() };
   const capturePlayerSnapshot = () => {
     const t = player.body.translation();
@@ -160,7 +166,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   renderer.info.autoReset = false;
   const setQuality = (level: QualityLevel) => {
     quality = level;
-    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene });
+    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene, traffic });
   };
   setQuality(quality);
   let handbrakeReleasedUntil = Number.NEGATIVE_INFINITY;
@@ -188,7 +194,9 @@ export async function startGame(host: HTMLElement): Promise<void> {
     sky,
     post,
     water: cityScene,
+    trafficGraph,
     traffic,
+    trafficConfig: defaultTrafficConfig,
     quality,
     setQuality: (level) => {
       setQuality(level);
@@ -378,6 +386,16 @@ export async function startGame(host: HTMLElement): Promise<void> {
           capturePlayerSnapshot();
           advanceEntering(PHYSICS_STEP_SECONDS);
         }
+        if (traffic) {
+          const onFoot = mode !== 'car';
+          if (onFoot) {
+            const p = player.body.translation();
+            footObstacle.x = p.x;
+            footObstacle.z = p.z;
+          }
+          trafficObstacles.player = onFoot ? footObstacle : null;
+          traffic.step(PHYSICS_STEP_SECONDS, trafficObstacles);
+        }
         world.step();
         telemetry.update({
           speedMs: vehicle.speedMs(),
@@ -401,6 +419,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
     view.sync(vehicle, snapshot, alpha);
     if (!inCar) playerView.sync(player, playerSnapshot, alpha);
     const followed = inCar ? view.root : playerView.root;
+    traffic?.syncViews(alpha);
+    traffic?.updateRing(followed.position, camera);
 
     if (roadIndex && now - placeUpdatedAt >= PLACE_INTERVAL_MS) {
       placeUpdatedAt = now;

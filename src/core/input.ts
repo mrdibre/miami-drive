@@ -19,6 +19,16 @@ export interface FootInput {
   reset: boolean;
 }
 
+export const PARKED_INPUT: Readonly<DriverInput> = {
+  throttle: 0,
+  brake: 0,
+  steer: 0,
+  analogSteer: false,
+  handbrake: true,
+  interact: false,
+  reset: false,
+};
+
 export interface InputFrame {
   driver: DriverInput;
   foot: FootInput;

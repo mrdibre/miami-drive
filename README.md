@@ -8,7 +8,9 @@ The game drives through South Beach, Miami, built from an OpenStreetMap snapshot
 `npm run city:build` turns the committed snapshot into `public/city/` (it runs before `dev` and `build`), and
 `npm run city:fetch` refreshes the snapshot from Overpass. The build also writes `traffic.json`, a lane graph
 (right-hand lanes, curved junction connectors and signalled stop lines, pruned to its largest strongly connected part)
-that the debug panel's `Traffic lanes` toggle draws. Add `?pista` to the URL for the test track.
+that the debug panel's `Traffic lanes` toggle draws. AI cars drive that graph around the player, stopping at the
+signals, taking turns at unsignalled junctions and braking for the player; the quality preset sets how many (`?bench` has
+none). Add `?pista` to the URL for the test track.
 
 ## Controls
 
