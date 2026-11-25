@@ -188,7 +188,7 @@
     - A car reserves the junction when it is first in line and within stopping distance of the line.
     - It frees the junction once no upcoming segment is in it or ends at it, and also on despawn, stuck, release or park.
     - A car first in line within a few metres of the line that has waited more than 20 s goes anyway.
-  - The stop line, at any junction, when the car's exit is queued (a slow leader closer than the connector plus one car length). It also applies when a connector that crosses the car's own is occupied or already entered by another car. A left turner also gives way to oncoming cars still moving within 30 m.
+  - The stop line, at any junction, when the car's exit is queued (a slow leader closer than the connector plus one car length). It also applies when a connector that crosses the car's own is occupied, already entered, or about to be entered by a first-in-line car with priority. Priority goes to the car that has been at its line more than 3 s longer. Failing that, a left turner gives way to the other car, and then the car nearer its line goes first. A left turner also gives way to an oncoming car that would arrive within 4 s, unless it has been waiting longer.
 - **Ring:** per frame, `updateRing` despawns per Global Constraints, then spawns at most one car per frame until the target count is reached.
   - Candidate spots are random lane points 80–220 m away that are not visible (outside the camera frustum, or beyond 150 m), with 12 m clearance from every car and from the player.
   - The spot must also pass `isOpenStreet`.

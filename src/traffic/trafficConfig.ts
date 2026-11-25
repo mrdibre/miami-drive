@@ -36,7 +36,8 @@ export interface TrafficConfig {
     deadlockSeconds: number;
     deadlockGap: number;
     clearSpeed: number;
-    leftYieldRange: number;
+    leftYieldSeconds: number;
+    waitPriority: number;
   };
   signals: {
     green: number;
@@ -95,7 +96,8 @@ export const defaultTrafficConfig: TrafficConfig = {
     deadlockSeconds: 1,
     deadlockGap: 1,
     clearSpeed: 3,
-    leftYieldRange: 30,
+    leftYieldSeconds: 4,
+    waitPriority: 3,
   },
   signals: {
     green: 15,

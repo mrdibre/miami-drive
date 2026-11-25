@@ -10,6 +10,7 @@ const CORNERS = [-1, 1] as const;
 const LEFT_TURN = Math.PI / 6;
 const CONFLICT_MARGIN = 0.5;
 const START_SHARED = 0.5;
+const PRIORITY_TIE = 0.5;
 
 const wrapAngle = (angle: number) => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
 
@@ -81,10 +82,12 @@ function findConflicts(segments: readonly TrafficSegment[], reach: number): numb
 }
 
 export interface Sense {
+  readonly id: number;
   stuck: boolean;
   held: number;
   waitSeconds: number;
   yieldSeconds: number;
+  lineSeconds: number;
   constraint: DriverConstraint;
   x: number;
   z: number;
@@ -99,6 +102,7 @@ export interface Sense {
   leaderSpeed: number;
   yieldsLeader: boolean;
   inConnector: number;
+  approachLane: number;
   approachConnector: number;
   approachFront: number;
   segments: Int32Array;
@@ -127,12 +131,16 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
   const turnsLeft = segments.map((segment) => segment.junction >= 0 && endTurn(segment) > LEFT_TURN);
   const conflicts = findConflicts(segments, 2 * carHalfWidth + CONFLICT_MARGIN);
 
+  let nextId = 0;
+
   function createSense(): Sense {
     const sense: Sense = {
+      id: nextId++,
       stuck: false,
       held: -1,
       waitSeconds: 0,
       yieldSeconds: 0,
+      lineSeconds: 0,
       constraint: { gap: Number.POSITIVE_INFINITY, leaderSpeed: 0 },
       x: 0,
       z: 0,
@@ -147,6 +155,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       leaderSpeed: 0,
       yieldsLeader: false,
       inConnector: -1,
+      approachLane: -1,
       approachConnector: -1,
       approachFront: Number.POSITIVE_INFINITY,
       segments: new Int32Array(ROUTE_SLOTS),
@@ -300,35 +309,64 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     return sense.leaderGap < front + across + 2 * halfLength + cfg.following.minGap;
   }
 
-  function noteApproach(sense: Sense): void {
+  function noteApproach(sense: Sense, dt: number): void {
     sense.inConnector = sense.count > 0 && segments[sense.segments[0]!]!.junction >= 0 ? sense.segments[0]! : -1;
+    sense.approachLane = -1;
     sense.approachConnector = -1;
     sense.approachFront = Number.POSITIVE_INFINITY;
     for (let k = 0; k < sense.count; k++) {
       const segment = segments[sense.segments[k]!]!;
       if (segment.endJunction < 0) continue;
+      sense.approachLane = sense.segments[k]!;
       sense.approachFront = sense.starts[k]! + segment.length - halfLength;
       if (k + 1 < sense.count) sense.approachConnector = sense.segments[k + 1]!;
-      return;
+      break;
     }
+    const atLine = sense.approachFront >= 0 && sense.approachFront <= cfg.perception.waitZone;
+    sense.lineSeconds = atLine ? sense.lineSeconds + dt : 0;
   }
 
-  // A car keeps out of a junction while a crossing path is occupied; turning left it also lets the first oncoming car go when that car is still moving.
+  function isCommitting(sense: Sense): boolean {
+    const speed = Math.max(sense.speed, 0);
+    return sense.approachFront <= (speed * speed) / (2 * cfg.following.comfortDecel) + cfg.perception.reserveMargin;
+  }
+
+  function mayGo(sense: Sense): boolean {
+    const lane = segments[sense.approachLane]!;
+    return signals.state(lane.endJunction, lane.group) === 'green';
+  }
+
+  const waitedLonger = (a: Sense, b: Sense) => a.lineSeconds > b.lineSeconds + cfg.perception.waitPriority;
+
+  // Of two first-in-line cars about to enter crossing connectors, the one that has been at its line clearly longer goes first, so a queue on one side cannot starve the other.
+  // Otherwise a left turner gives way to the other, and then the car nearer its line goes first, ties to the older car.
+  function outranks(other: Sense, sense: Sense, connector: number): boolean {
+    if (waitedLonger(other, sense)) return true;
+    if (waitedLonger(sense, other)) return false;
+    const otherLeft = turnsLeft[other.approachConnector]!;
+    if (turnsLeft[connector] !== otherLeft) return otherLeft === false;
+    const lead = sense.approachFront - other.approachFront;
+    return lead > PRIORITY_TIE || (lead >= -PRIORITY_TIE && other.id < sense.id);
+  }
+
+  // A car keeps out of a junction while a crossing path is occupied or claimed by a car with priority; turning left it also lets the first oncoming car go when it would arrive within a few seconds, unless this car has waited longer and that one can still stop.
   function mustYield(entries: readonly Sensed[], sense: Sense, patient: boolean): boolean {
     const connector = sense.approachConnector;
     if (connector < 0) return false;
     const crossing = conflicts[connector]!;
     if (crossing.length === 0) return false;
-    const { leftYieldRange, deadlockSeconds } = cfg.perception;
+    const { leftYieldSeconds, deadlockSeconds } = cfg.perception;
     for (let j = 0; j < entries.length; j++) {
       const other = entries[j]!.sense;
       if (other === sense || other.stuck || (patient && other.stillSeconds >= deadlockSeconds)) continue;
       if (other.inConnector >= 0 && crossing.includes(other.inConnector)) return true;
       if (other.approachConnector < 0 || !crossing.includes(other.approachConnector)) continue;
       if (other.approachFront < 0) return true;
-      const oncoming = turnsLeft[connector] && !turnsLeft[other.approachConnector];
       const leading = other.leaderGap >= other.approachFront;
-      if (oncoming && leading && other.approachFront < leftYieldRange && other.speed > STANDSTILL_SPEED_MS) return true;
+      if (leading && isCommitting(other) && mayGo(other) && outranks(other, sense, connector)) return true;
+      const outwaited = waitedLonger(sense, other) && !isCommitting(other);
+      const oncoming = turnsLeft[connector] && !turnsLeft[other.approachConnector] && !outwaited;
+      if (oncoming && leading && other.speed > STANDSTILL_SPEED_MS && other.approachFront < other.speed * leftYieldSeconds) return true;
     }
     return false;
   }
@@ -414,7 +452,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
         car.driver.upcoming(sense.collect);
         releasePassed(sense);
       }
-      noteApproach(sense);
+      noteApproach(sense, dt);
     }
     for (let i = 0; i < entries.length; i++) {
       const { car, sense } = entries[i]!;
