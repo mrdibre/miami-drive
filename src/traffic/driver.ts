@@ -19,6 +19,7 @@ export interface RouteCursor {
 export interface Driver {
   readonly route: Readonly<RouteCursor>;
   place(segment: number, distance: number): void;
+  limitSpeed(maxSpeed: number): void;
   step(dt: number, constraint: DriverConstraint | null, out: DriverInput): void;
   distanceToSegmentEnd(): number;
   lateralError(): number;
@@ -207,12 +208,15 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
     graph.sample(segment, distance, pose);
     const { x, z, yaw: spawnYaw } = pose;
     vehicle.placeAt(x, z, spawnYaw);
-    const speed = targetSpeed();
-    vehicle.body.setLinvel({ x: -Math.sin(spawnYaw) * speed, y: 0, z: -Math.cos(spawnYaw) * speed }, true);
-    for (const wheel of vehicle.wheels) wheel.omega = speed / vehicle.cfg.wheels.radius;
     yaw = spawnYaw;
     laneYaw = spawnYaw;
     lateral = 0;
+    launch(targetSpeed());
+  }
+
+  function launch(speed: number): void {
+    vehicle.body.setLinvel({ x: -Math.sin(yaw) * speed, y: 0, z: -Math.cos(yaw) * speed }, true);
+    for (const wheel of vehicle.wheels) wheel.omega = speed / vehicle.cfg.wheels.radius;
     speedReference = speed;
   }
 
@@ -245,6 +249,9 @@ export function createDriver(vehicle: Vehicle, graph: TrafficGraph, cfg: Traffic
   return {
     route,
     place,
+    limitSpeed(maxSpeed) {
+      if (maxSpeed < speedReference) launch(Math.max(maxSpeed, 0));
+    },
     step,
     distanceToSegmentEnd: () => segments[route.segment]!.length - route.distance,
     lateralError: () => lateral,

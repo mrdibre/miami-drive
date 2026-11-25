@@ -31,6 +31,12 @@ export interface TrafficConfig {
     yellowDecel: number;
     reserveMargin: number;
     reservationTimeout: number;
+    waitZone: number;
+    headingRange: number;
+    deadlockSeconds: number;
+    deadlockGap: number;
+    clearSpeed: number;
+    leftYieldRange: number;
   };
   signals: {
     green: number;
@@ -84,6 +90,12 @@ export const defaultTrafficConfig: TrafficConfig = {
     yellowDecel: 3,
     reserveMargin: 5,
     reservationTimeout: 20,
+    waitZone: 5,
+    headingRange: 10,
+    deadlockSeconds: 1,
+    deadlockGap: 1,
+    clearSpeed: 3,
+    leftYieldRange: 30,
   },
   signals: {
     green: 15,

@@ -179,9 +179,16 @@
   - It uses real elapsed seconds, not game hours.
   - `signalView.ts` adds one `InstancedMesh` of small emissive spheres, one per signalled stop line, 4 m up at the right road edge, coloured by state each frame. The colours are palette tokens `signalGreen`, `signalYellow` and `signalRed`.
 - **Perception (per car, per step):** take the nearest of the following as the `constraint`:
-  - Any other active car, the player's car or the player on foot that is ahead within 40 m. "Ahead" means forward distance > 0 and lateral offset from this car's heading line < 1.6 m, or it occupies the car's upcoming segments within 1.6 m of them.
+  - Any other active car, the player's car or the player on foot that is ahead within 40 m.
+    - The path test applies to everything: the obstacle occupies the car's upcoming segments within 1.6 m of them. For a car, its centre or either bumper counts.
+    - The heading-line test applies only to obstacles that are not moving traffic: the player, the player's car, parked cars and stuck cars. It means forward distance > 0 and < 10 m, with lateral offset from this car's heading line < 1.6 m. It is not used between moving traffic cars, because a turning car's heading sweeps across other lanes.
+    - When nearest-car leaders form a cycle and every car in it has stood still for 1 s, the car with the most room to its leader stops waiting on it, unless that leader is closer than 1 m.
   - The stop line, as a stopped leader at gap 0, when the car's upcoming lane ends at a signal that is red, or yellow while the car can still stop at 3 m/s².
-  - The stop line, when the car's next segment is a connector of an unsignalled junction reserved by another car. A car reserves the junction on entering its connector and frees it on leaving. A car whose wait exceeds 20 s goes anyway.
+  - The stop line, when the car's next segment is a connector of an unsignalled junction reserved by another car.
+    - A car reserves the junction when it is first in line and within stopping distance of the line.
+    - It frees the junction once no upcoming segment is in it or ends at it, and also on despawn, stuck, release or park.
+    - A car first in line within a few metres of the line that has waited more than 20 s goes anyway.
+  - The stop line, at any junction, when the car's exit is queued (a slow leader closer than the connector plus one car length). It also applies when a connector that crosses the car's own is occupied or already entered by another car. A left turner also gives way to oncoming cars still moving within 30 m.
 - **Ring:** per frame, `updateRing` despawns per Global Constraints, then spawns at most one car per frame until the target count is reached.
   - Candidate spots are random lane points 80–220 m away that are not visible (outside the camera frustum, or beyond 150 m), with 12 m clearance from every car and from the player.
   - The spot must also pass `isOpenStreet`.

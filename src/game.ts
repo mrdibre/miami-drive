@@ -420,7 +420,6 @@ export async function startGame(host: HTMLElement): Promise<void> {
     if (!inCar) playerView.sync(player, playerSnapshot, alpha);
     const followed = inCar ? view.root : playerView.root;
     traffic?.syncViews(alpha);
-    traffic?.updateRing(followed.position, camera);
 
     if (roadIndex && now - placeUpdatedAt >= PLACE_INTERVAL_MS) {
       placeUpdatedAt = now;
@@ -439,6 +438,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       },
       dt,
     );
+    traffic?.updateRing(followed.position, camera);
     if (notice && now >= noticeUntil) notice = null;
     const hint = notice ?? (mode === 'foot' && reachableDoor >= 0 ? ENTER_HINT : null);
     hud.update({ speedMs, gear: inCar ? vehicle.drivetrain.gear : null, hour: clock.hour, place, hint });

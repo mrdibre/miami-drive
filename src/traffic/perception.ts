@@ -1,11 +1,55 @@
+import { STANDSTILL_SPEED_MS } from '../vehicle/drivetrain';
 import type { DriverConstraint } from './driver';
 import type { Signals } from './signals';
 import type { Car, TrafficObstacles } from './traffic';
 import type { TrafficConfig } from './trafficConfig';
-import type { TrafficGraph } from './trafficGraph';
+import type { TrafficGraph, TrafficSegment } from './trafficGraph';
 
 const ROUTE_SLOTS = 16;
-const BUMPERS = [-1, 1] as const;
+const CORNERS = [-1, 1] as const;
+const LEFT_TURN = Math.PI / 6;
+const CONFLICT_MARGIN = 0.5;
+const START_SHARED = 0.5;
+
+const wrapAngle = (angle: number) => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
+
+function endTurn({ xs, zs }: TrafficSegment): number {
+  const last = xs.length - 1;
+  const startYaw = Math.atan2(-(xs[1]! - xs[0]!), -(zs[1]! - zs[0]!));
+  const endYaw = Math.atan2(-(xs[last]! - xs[last - 1]!), -(zs[last]! - zs[last - 1]!));
+  return wrapAngle(endYaw - startYaw);
+}
+
+function closestApproach(a: TrafficSegment, b: TrafficSegment): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < a.xs.length; i++) {
+    for (let j = 0; j < b.xs.length; j++) best = Math.min(best, Math.hypot(a.xs[i]! - b.xs[j]!, a.zs[i]! - b.zs[j]!));
+  }
+  return best;
+}
+
+// Connectors of one junction that pass within a car's width of each other, other than siblings leaving the same lane, which ordinary following already orders.
+function findConflicts(segments: readonly TrafficSegment[], reach: number): number[][] {
+  const byJunction = new Map<number, number[]>();
+  segments.forEach((segment, index) => {
+    if (segment.junction < 0) return;
+    const members = byJunction.get(segment.junction) ?? [];
+    members.push(index);
+    byJunction.set(segment.junction, members);
+  });
+  const conflicts: number[][] = segments.map(() => []);
+  for (const members of byJunction.values()) {
+    for (const a of members) {
+      for (const b of members) {
+        const sa = segments[a]!;
+        const sb = segments[b]!;
+        if (a === b || Math.hypot(sa.xs[0]! - sb.xs[0]!, sa.zs[0]! - sb.zs[0]!) < START_SHARED) continue;
+        if (closestApproach(sa, sb) < reach) conflicts[a]!.push(b);
+      }
+    }
+  }
+  return conflicts;
+}
 
 export interface Sense {
   stuck: boolean;
@@ -19,10 +63,14 @@ export interface Sense {
   velocityX: number;
   velocityZ: number;
   speed: number;
+  stillSeconds: number;
   leader: number;
   leaderGap: number;
   leaderSpeed: number;
   yieldsLeader: boolean;
+  inConnector: number;
+  approachConnector: number;
+  approachFront: number;
   segments: Int32Array;
   starts: Float64Array;
   count: number;
@@ -38,11 +86,16 @@ export interface Perception {
   createSense(): Sense;
   perceive(entries: readonly Sensed[], player: TrafficObstacles['player'], dt: number): void;
   forget(sense: Sense): void;
+  gapAhead(entries: readonly Sensed[], index: number): number;
 }
 
-export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signals: Signals, halfLength: number): Perception {
+export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signals: Signals, halfExtents: { x: number; z: number }): Perception {
+  const halfLength = halfExtents.z;
+  const carHalfWidth = halfExtents.x;
   const { segments, junctions } = graph;
   const reservedBy: (Sense | null)[] = junctions.map(() => null);
+  const turnsLeft = segments.map((segment) => segment.junction >= 0 && endTurn(segment) > LEFT_TURN);
+  const conflicts = findConflicts(segments, 2 * carHalfWidth + CONFLICT_MARGIN);
 
   function createSense(): Sense {
     const sense: Sense = {
@@ -57,10 +110,14 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       velocityX: 0,
       velocityZ: 0,
       speed: 0,
+      stillSeconds: 0,
       leader: -1,
       leaderGap: Number.POSITIVE_INFINITY,
       leaderSpeed: 0,
       yieldsLeader: false,
+      inConnector: -1,
+      approachConnector: -1,
+      approachFront: Number.POSITIVE_INFINITY,
       segments: new Int32Array(ROUTE_SLOTS),
       starts: new Float64Array(ROUTE_SLOTS),
       count: 0,
@@ -80,7 +137,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     sense.waitSeconds = 0;
   }
 
-  function readPose(car: Car, sense: Sense): void {
+  function readPose(car: Car, sense: Sense, dt: number): void {
     const t = car.vehicle.body.translation();
     const q = car.vehicle.body.rotation();
     const v = car.vehicle.body.linvel();
@@ -92,6 +149,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     sense.velocityX = v.x;
     sense.velocityZ = v.z;
     sense.speed = v.x * sense.forwardX + v.z * sense.forwardZ;
+    sense.stillSeconds = Math.abs(sense.speed) < STANDSTILL_SPEED_MS ? sense.stillSeconds + dt : 0;
     sense.leader = -1;
     sense.leaderGap = Number.POSITIVE_INFINITY;
     sense.leaderSpeed = 0;
@@ -131,14 +189,14 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     return best;
   }
 
-  // Driving traffic stays on its lanes, so only the path test applies to it; the heading line would make a turning car brake for cars waiting in the opposite lane.
+  // Driving traffic stays on its lanes, so only the path test applies to it. For anything else the heading line is kept short: a turning car's heading sweeps across other lanes and kerbs.
   function distanceAhead(sense: Sense, x: number, z: number, onLanes: boolean): number {
     if (!onLanes) {
       const dx = x - sense.x;
       const dz = z - sense.z;
       const forward = dx * sense.forwardX + dz * sense.forwardZ;
       const lateral = dz * sense.forwardX - dx * sense.forwardZ;
-      if (forward > 0 && Math.abs(lateral) < cfg.perception.halfWidth) return forward;
+      if (forward > 0 && forward < cfg.perception.headingRange && Math.abs(lateral) < cfg.perception.halfWidth) return forward;
     }
     return alongPath(sense, x, z);
   }
@@ -147,9 +205,13 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     const centre = distanceAhead(sense, other.x, other.z, onLanes);
     if (centre >= 0) return centre - 2 * halfLength;
     let best = Number.POSITIVE_INFINITY;
-    for (const end of BUMPERS) {
-      const ahead = alongPath(sense, other.x + end * halfLength * other.forwardX, other.z + end * halfLength * other.forwardZ);
-      if (ahead >= 0) best = Math.min(best, ahead - halfLength);
+    for (const end of CORNERS) {
+      for (const side of CORNERS) {
+        const x = other.x + end * halfLength * other.forwardX - side * carHalfWidth * other.forwardZ;
+        const z = other.z + end * halfLength * other.forwardZ + side * carHalfWidth * other.forwardX;
+        const ahead = alongPath(sense, x, z);
+        if (ahead > halfLength) best = Math.min(best, ahead - halfLength);
+      }
     }
     return best;
   }
@@ -197,8 +259,47 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     forget(sense);
   }
 
-  function senseStopLines(sense: Sense, dt: number): void {
-    const { yellowDecel, reserveMargin, reservationTimeout } = cfg.perception;
+  // Entering a junction whose exit is queued would leave the car standing across it, in the way of the other approaches.
+  function exitBlocked(sense: Sense, k: number, front: number): boolean {
+    if (sense.leader < 0 || sense.leaderGap <= front || sense.leaderSpeed >= cfg.perception.clearSpeed) return false;
+    const across = k + 1 < sense.count ? segments[sense.segments[k + 1]!]!.length : 0;
+    return sense.leaderGap < front + across + 2 * halfLength + cfg.following.minGap;
+  }
+
+  function noteApproach(sense: Sense): void {
+    sense.inConnector = sense.count > 0 && segments[sense.segments[0]!]!.junction >= 0 ? sense.segments[0]! : -1;
+    sense.approachConnector = -1;
+    sense.approachFront = Number.POSITIVE_INFINITY;
+    for (let k = 0; k < sense.count; k++) {
+      const segment = segments[sense.segments[k]!]!;
+      if (segment.endJunction < 0) continue;
+      sense.approachFront = sense.starts[k]! + segment.length - halfLength;
+      if (k + 1 < sense.count) sense.approachConnector = sense.segments[k + 1]!;
+      return;
+    }
+  }
+
+  // A car keeps out of a junction while a crossing path is occupied; turning left it also lets oncoming cars that are still moving go first.
+  function mustYield(entries: readonly Sensed[], sense: Sense): boolean {
+    const connector = sense.approachConnector;
+    if (connector < 0) return false;
+    const crossing = conflicts[connector]!;
+    if (crossing.length === 0) return false;
+    const { leftYieldRange } = cfg.perception;
+    for (let j = 0; j < entries.length; j++) {
+      const other = entries[j]!.sense;
+      if (other === sense || other.stuck) continue;
+      if (other.inConnector >= 0 && crossing.includes(other.inConnector)) return true;
+      if (other.approachConnector < 0 || !crossing.includes(other.approachConnector)) continue;
+      if (other.approachFront < 0) return true;
+      const oncoming = turnsLeft[connector] && !turnsLeft[other.approachConnector];
+      if (oncoming && other.approachFront < leftYieldRange && other.speed > STANDSTILL_SPEED_MS) return true;
+    }
+    return false;
+  }
+
+  function senseStopLines(entries: readonly Sensed[], sense: Sense, dt: number): void {
+    const { yellowDecel, reserveMargin, reservationTimeout, waitZone } = cfg.perception;
     const { minGap, comfortDecel } = cfg.following;
     const speed = Math.max(sense.speed, 0);
     let blocked = false;
@@ -208,18 +309,22 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       const junction = segment.endJunction;
       if (junction < 0) continue;
       const front = sense.starts[k]! + segment.length - halfLength;
-      const unsignalledFirst = firstEnd && !junctions[junction]!.signal;
+      const first = firstEnd;
+      const unsignalledFirst = first && !junctions[junction]!.signal;
       firstEnd = false;
       if (front < 0) continue;
-      if (junctions[junction]!.signal) {
+      if (first && (exitBlocked(sense, k, front) || (front <= (speed * speed) / (2 * comfortDecel) + reserveMargin && mustYield(entries, sense)))) {
+        if (sense.held === junction) forget(sense);
+        holdAt(sense, front + minGap);
+      } else if (junctions[junction]!.signal) {
         const state = signals.state(junction, segment.group);
         if (state === 'red' || (state === 'yellow' && (speed * speed) / (2 * yellowDecel) <= front)) holdAt(sense, front + minGap);
       } else if (unsignalledFirst && sense.held !== junction) {
-        const holder = reservedBy[junction];
-        if (holder) {
-          blocked = true;
+        const firstInLine = sense.leaderGap >= front;
+        if (reservedBy[junction]) {
+          blocked = firstInLine && front <= waitZone;
           if (sense.waitSeconds < reservationTimeout) holdAt(sense, front + minGap);
-        } else if (sense.held < 0 && front <= (speed * speed) / (2 * comfortDecel) + reserveMargin) {
+        } else if (firstInLine && sense.held < 0 && front <= (speed * speed) / (2 * comfortDecel) + reserveMargin) {
           reservedBy[junction] = sense;
           sense.held = junction;
         }
@@ -228,27 +333,49 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     sense.waitSeconds = blocked ? sense.waitSeconds + dt : 0;
   }
 
+  // A cycle of cars each waiting on the next never clears by itself; once all of them have stood still for a moment, the one with the most room stops waiting.
   function yieldsInCycle(entries: readonly Sensed[], index: number): boolean {
-    let lowest = index;
-    let j = entries[index]!.sense.leader;
+    const { deadlockSeconds } = cfg.perception;
+    const own = entries[index]!.sense;
+    let roomiest = index;
+    let settled = own.stillSeconds >= deadlockSeconds;
+    let j = own.leader;
     for (let steps = 0; j >= 0 && j !== index && steps < entries.length; steps++) {
-      lowest = Math.min(lowest, j);
-      j = entries[j]!.sense.leader;
+      const member = entries[j]!.sense;
+      const roomier = entries[roomiest]!.sense.leaderGap;
+      if (member.leaderGap > roomier || (member.leaderGap === roomier && j < roomiest)) roomiest = j;
+      settled &&= member.stillSeconds >= deadlockSeconds;
+      j = member.leader;
     }
-    return j !== index || lowest !== index;
+    return j !== index || roomiest !== index || !settled;
+  }
+
+  function gapAhead(entries: readonly Sensed[], index: number): number {
+    const { car, sense } = entries[index]!;
+    readPose(car, sense, 0);
+    sense.count = 0;
+    car.driver?.upcoming(sense.collect);
+    senseCars(entries, index);
+    return sense.leaderGap;
   }
 
   function perceive(entries: readonly Sensed[], player: TrafficObstacles['player'], dt: number): void {
-    for (let i = 0; i < entries.length; i++) readPose(entries[i]!.car, entries[i]!.sense);
+    for (let i = 0; i < entries.length; i++) readPose(entries[i]!.car, entries[i]!.sense, dt);
+    for (let i = 0; i < entries.length; i++) {
+      const { car, sense } = entries[i]!;
+      sense.count = 0;
+      if (car.role === 'traffic' && !sense.stuck && car.driver) {
+        car.driver.upcoming(sense.collect);
+        releasePassed(sense);
+      }
+      noteApproach(sense);
+    }
     for (let i = 0; i < entries.length; i++) {
       const { car, sense } = entries[i]!;
       if (car.role !== 'traffic' || sense.stuck || !car.driver) continue;
-      sense.count = 0;
-      car.driver.upcoming(sense.collect);
-      releasePassed(sense);
       senseCars(entries, i);
       if (player) sensePlayer(sense, player);
-      senseStopLines(sense, dt);
+      senseStopLines(entries, sense, dt);
     }
     for (let i = 0; i < entries.length; i++) {
       const sense = entries[i]!.sense;
@@ -256,11 +383,11 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     }
     for (let i = 0; i < entries.length; i++) {
       const sense = entries[i]!.sense;
-      if (!sense.yieldsLeader || sense.leaderGap >= sense.constraint.gap) continue;
+      if ((!sense.yieldsLeader && sense.leaderGap >= cfg.perception.deadlockGap) || sense.leaderGap >= sense.constraint.gap) continue;
       sense.constraint.gap = sense.leaderGap;
       sense.constraint.leaderSpeed = sense.leaderSpeed;
     }
   }
 
-  return { createSense, perceive, forget };
+  return { createSense, perceive, forget, gapAhead };
 }

@@ -242,7 +242,7 @@ export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clo
   renderFolder.add(stats, 'gpuMs').name('GPU time').disable().listen();
   renderFolder.add(stats, 'drawCalls').name('Draw calls').disable().listen();
   const options = { quality, colliders: false, shadows: true, shadowMapSize: 2048, bloom: true, waterReflections: true };
-  const trafficOptions = { lanes: false, cars: QUALITY_PRESETS[quality].trafficCars, active: '0', stuck: '0' };
+  const trafficOptions = { lanes: false, cars: QUALITY_PRESETS[quality].trafficCars, active: '0', recyclable: '0' };
   const trafficFolder = trafficGraph ? gui.addFolder('Traffic') : null;
   const syncPreset = (level: QualityLevel) => {
     const preset = QUALITY_PRESETS[level];
@@ -288,7 +288,7 @@ export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clo
   if (trafficFolder && traffic) {
     trafficFolder.add(trafficOptions, 'cars', 0, MAX_TRAFFIC_CARS, 1).name('Cars').onChange((count: number) => traffic.setTarget(count));
     trafficFolder.add(trafficOptions, 'active').name('Active').disable().listen();
-    trafficFolder.add(trafficOptions, 'stuck').name('Stuck').disable().listen();
+    trafficFolder.add(trafficOptions, 'recyclable').name('Stuck or blocked').disable().listen();
     addFields(trafficFolder, trafficConfig as unknown as Tree, structuredClone(defaultTrafficConfig) as unknown as Tree, '', NO_SOURCE_ONLY_PATHS);
   }
 
@@ -322,7 +322,7 @@ export function createDebugPanel({ vehicle, playerConfig, launchCarAtPlayer, clo
 
       if (traffic) {
         trafficOptions.active = String(traffic.trafficCount);
-        trafficOptions.stuck = String(traffic.stuckCount);
+        trafficOptions.recyclable = String(traffic.recyclableCount);
       }
       if (options.colliders) wireframe.refresh();
     },

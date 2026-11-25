@@ -3,7 +3,6 @@ import { Frustum, Matrix4, Quaternion, Sphere, Vector3, type Camera, type Scene 
 import { PARKED_INPUT, type DriverInput } from '../core/input';
 import { palette } from '../theme/palette';
 import { defaultCarConfig } from '../vehicle/carConfig';
-import { STANDSTILL_SPEED_MS } from '../vehicle/drivetrain';
 import { createVehicle, type Vehicle } from '../vehicle/vehicle';
 import { createVehicleLights, type VehicleLights } from '../vehicle/vehicleLights';
 import { createVehicleView, type Snapshot, type VehicleView } from '../vehicle/vehicleView';
@@ -40,7 +39,7 @@ export interface TrafficObstacles {
 export interface Traffic {
   readonly cars: readonly Car[];
   readonly trafficCount: number;
-  readonly stuckCount: number;
+  readonly recyclableCount: number;
   setTarget(count: number): void;
   step(dt: number, obstacles: TrafficObstacles): void;
   syncViews(alpha: number): void;
@@ -57,7 +56,6 @@ interface Slot {
   spawnable: boolean;
   active: boolean;
   offSeconds: number;
-  stillSeconds: number;
 }
 
 function captureSnapshot(car: Car): void {
@@ -83,7 +81,7 @@ export function createTraffic(
   const signals = createSignals(graph, cfg);
   const signalView = createSignalView(graph, signals);
   scene.add(signalView.mesh);
-  const perception = createPerception(graph, cfg, signals, defaultCarConfig.chassis.halfExtents.z);
+  const perception = createPerception(graph, cfg, signals, defaultCarConfig.chassis.halfExtents);
 
   const newSlot = (car: Car, ownDriver: Driver | null, spawnable: boolean): Slot => ({
     car,
@@ -92,10 +90,10 @@ export function createTraffic(
     spawnable,
     active: false,
     offSeconds: 0,
-    stillSeconds: 0,
   });
 
-  const slots: Slot[] = [newSlot(playerCar, null, false)];
+  const ownCar = newSlot(playerCar, null, false);
+  const slots: Slot[] = [ownCar];
   for (let i = 0; i < MAX_TRAFFIC_CARS; i++) {
     const vehicle = createVehicle(world, defaultCarConfig, IDLE_SPAWN, waterLevel);
     vehicle.setEnabled(false);
@@ -153,7 +151,7 @@ export function createTraffic(
   };
 
   // A car standing still this long is held by something it cannot pass, such as the player's car in its lane, so it is recycled like a stuck one but keeps driving while in view.
-  const isRecyclable = (slot: Slot) => slot.sense.stuck || slot.stillSeconds > cfg.recovery.standstillSeconds;
+  const isRecyclable = (slot: Slot) => slot.sense.stuck || slot.sense.stillSeconds > cfg.recovery.standstillSeconds;
 
   const countTraffic = (recyclable: boolean) => {
     let count = 0;
@@ -203,9 +201,12 @@ export function createTraffic(
       slot.ownDriver.place(segment, distance);
       slot.sense.stuck = false;
       slot.offSeconds = 0;
-      slot.stillSeconds = 0;
-      captureSnapshot(car);
+      slot.sense.stillSeconds = 0;
       activate(slot);
+      const { minGap, comfortDecel } = cfg.following;
+      const room = perception.gapAhead(active, active.length - 1) - minGap;
+      slot.ownDriver.limitSpeed(Math.sqrt(2 * comfortDecel * Math.max(room, 0)));
+      captureSnapshot(car);
       return;
     }
   }
@@ -215,18 +216,17 @@ export function createTraffic(
     const off =
       Math.abs(driver.lateralError()) > offLane || Math.abs(driver.headingError()) > offHeading || isUpsideDown(slot.car.vehicle);
     slot.offSeconds = off ? slot.offSeconds + dt : 0;
-    slot.stillSeconds = Math.abs(slot.sense.speed) < STANDSTILL_SPEED_MS ? slot.stillSeconds + dt : 0;
     if (slot.offSeconds > seconds) markStuck(slot);
   }
 
-  activate(slots[0]!);
+  activate(ownCar);
 
   return {
     cars,
     get trafficCount() {
       return countTraffic(false);
     },
-    get stuckCount() {
+    get recyclableCount() {
       return countTraffic(true);
     },
     setTarget(count) {
@@ -260,23 +260,22 @@ export function createTraffic(
       signalView.update();
     },
     updateRing(focus, camera) {
+      camera.updateMatrixWorld();
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(viewProjection, camera.coordinateSystem);
       const { hiddenBeyond, despawnHidden, despawnAlways } = cfg.ring;
-      let surplus = countTraffic(false) - countTraffic(true) - target;
+      let surplus = countTraffic(false) - target;
       for (let i = active.length - 1; i >= 0; i--) {
         const slot = active[i]!;
         const { car } = slot;
-        if (car.role === 'player' || car === locked) continue;
+        if (slot === ownCar || car.role === 'player' || car === locked) continue;
         const p = car.vehicle.body.translation();
         const range = Math.hypot(p.x - focus.x, p.z - focus.z);
         const visible = isVisible(p.x, p.z);
         const hidden = !visible || range > hiddenBeyond;
-        const recyclable = isRecyclable(slot);
-        const driving = car.role === 'traffic' && !recyclable;
-        const extra = driving && surplus > 0 && hidden;
-        if (range > despawnAlways || (range > despawnHidden && !visible) || (recyclable && hidden) || extra) {
-          if (driving) surplus--;
+        const extra = car.role === 'traffic' && surplus > 0 && hidden;
+        if (range > despawnAlways || (range > despawnHidden && !visible) || (isRecyclable(slot) && hidden) || extra) {
+          if (car.role === 'traffic') surplus--;
           deactivate(slot);
         }
       }
