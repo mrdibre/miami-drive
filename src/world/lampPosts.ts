@@ -41,9 +41,13 @@ const GROUND_PROBE = 1;
 export interface LampPosts {
   group: Group;
   readonly standing: Uint8Array;
-  breakOnImpact(cars: readonly RAPIER.RigidBody[], dt: number): void;
+  breakOnImpact(cars: readonly CarBody[], dt: number): void;
   sync(): void;
   restoreHidden(focusX: number, focusZ: number, camera: Camera): void;
+}
+
+interface CarBody {
+  readonly vehicle: { readonly body: RAPIER.RigidBody };
 }
 
 type LampChange = (x: number, z: number, standing: boolean) => void;
@@ -104,7 +108,7 @@ function createGrid(positions: Float32Array) {
 export function createLampPosts(
   world: RAPIER.World,
   lamps: readonly Float32Array[],
-  carHalfExtents: { x: number; z: number },
+  carHalfExtents: { x: number; y: number; z: number },
   cfg: BreakablesConfig['lamps'],
   onChange: LampChange,
 ): LampPosts {
@@ -248,6 +252,7 @@ export function createLampPosts(
     const { breakSpeed } = cfg;
     if (v.x * v.x + v.z * v.z < breakSpeed * breakSpeed) return;
     const p = body.translation();
+    if (p.y + carHalfExtents.y < 0 || p.y - carHalfExtents.y > LAMP_HEIGHT) return;
     const q = body.rotation();
     const spin = body.angvel().y;
     let rightX = 1 - 2 * (q.y * q.y + q.z * q.z);
@@ -321,7 +326,7 @@ export function createLampPosts(
     standing,
     breakOnImpact(cars, dt) {
       for (let i = 0; i < cars.length; i++) {
-        const body = cars[i]!;
+        const { body } = cars[i]!.vehicle;
         if (body.isEnabled()) testCar(body, dt);
       }
     },

@@ -155,7 +155,6 @@ export async function startGame(host: HTMLElement): Promise<void> {
     trafficGraph && !bench ? createTraffic(world, scene, trafficGraph, defaultTrafficConfig, ownCar, WATER_LEVEL) : null;
   traffic?.park(ownCar);
   const cars: readonly Car[] = traffic ? traffic.cars : [ownCar];
-  const carBodies = cars.map((car) => car.vehicle.body);
   const footObstacle = { x: 0, z: 0, radius: defaultPlayerConfig.capsule.radius };
   const trafficObstacles: TrafficObstacles = { player: null };
   const playerSnapshot: Snapshot = { position: new Vector3(), quaternion: new Quaternion() };
@@ -463,7 +462,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
           trafficObstacles.player = onFoot ? footObstacle : null;
           traffic.step(PHYSICS_STEP_SECONDS, trafficObstacles);
         }
-        lampPosts?.breakOnImpact(carBodies, PHYSICS_STEP_SECONDS);
+        lampPosts?.breakOnImpact(cars, PHYSICS_STEP_SECONDS);
         world.step();
         if (driven) {
           telemetry.update({
