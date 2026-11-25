@@ -6,7 +6,7 @@ export interface DrivetrainState {
 }
 
 const REVERSE = -1;
-const STANDSTILL_SPEED_MS = 1;
+export const STANDSTILL_SPEED_MS = 1;
 
 function curveTorque(rpm: number, curve: CarConfig['engine']['torqueCurve']): number {
   const first = curve[0];
