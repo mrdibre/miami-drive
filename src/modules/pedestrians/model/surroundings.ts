@@ -9,6 +9,7 @@ export interface PedestrianWorld {
 export interface Surroundings {
   count: number;
   playerCar: number;
+  readonly carHalfWidth: number;
   x: Float64Array;
   z: Float64Array;
   vx: Float64Array;
@@ -18,25 +19,25 @@ export interface Surroundings {
   carAcross(ax: number, az: number, bx: number, bz: number, margin: number): boolean;
 }
 
-let enter = 0;
-let leave = 1;
-
-function clipAxis(start: number, delta: number, half: number): boolean {
-  if (delta === 0) return Math.abs(start) <= half;
-  const t0 = (-half - start) / delta;
-  const t1 = (half - start) / delta;
-  enter = Math.max(enter, Math.min(t0, t1));
-  leave = Math.min(leave, Math.max(t0, t1));
-  return enter <= leave;
-}
-
-function segmentHitsBox(ax: number, az: number, bx: number, bz: number, halfX: number, halfZ: number): boolean {
-  enter = 0;
-  leave = 1;
-  return clipAxis(ax, bx - ax, halfX) && clipAxis(az, bz - az, halfZ);
-}
-
 export function createSurroundings(halfExtents: { x: number; z: number }): Surroundings {
+  let enter = 0;
+  let leave = 1;
+
+  function clipAxis(start: number, delta: number, half: number): boolean {
+    if (delta === 0) return Math.abs(start) <= half;
+    const t0 = (-half - start) / delta;
+    const t1 = (half - start) / delta;
+    enter = Math.max(enter, Math.min(t0, t1));
+    leave = Math.min(leave, Math.max(t0, t1));
+    return enter <= leave;
+  }
+
+  function segmentHitsBox(ax: number, az: number, bx: number, bz: number, halfX: number, halfZ: number): boolean {
+    enter = 0;
+    leave = 1;
+    return clipAxis(ax, bx - ax, halfX) && clipAxis(az, bz - az, halfZ);
+  }
+
   let fx = new Float64Array(0);
   let fz = new Float64Array(0);
   const localX = (s: Surroundings, i: number, x: number, z: number) => (x - s.x[i]!) * -fz[i]! + (z - s.z[i]!) * fx[i]!;
@@ -45,6 +46,7 @@ export function createSurroundings(halfExtents: { x: number; z: number }): Surro
   const surroundings: Surroundings = {
     count: 0,
     playerCar: -1,
+    carHalfWidth: halfExtents.x,
     x: new Float64Array(0),
     z: new Float64Array(0),
     vx: new Float64Array(0),

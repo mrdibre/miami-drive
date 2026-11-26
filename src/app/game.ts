@@ -293,17 +293,19 @@ export async function startGame(host: HTMLElement): Promise<void> {
         }
         if (traffic) {
           const onFoot = mode !== 'car';
-          const p = player.body.translation();
-          footObstacle.x = p.x;
-          footObstacle.z = p.z;
+          if (onFoot) {
+            const p = player.body.translation();
+            footObstacle.x = p.x;
+            footObstacle.z = p.z;
+          }
           let count = 0;
           if (onFoot) people[count++] = footObstacle;
           if (pedestrians) for (const person of pedestrians.people) if (person.active) people[count++] = person;
           people.length = count;
           traffic.step(PHYSICS_STEP_SECONDS, trafficObstacles);
           if (pedestrians && pedestrianWorld) {
-            pedestrianPlayer.x = p.x;
-            pedestrianPlayer.z = p.z;
+            pedestrianPlayer.x = footObstacle.x;
+            pedestrianPlayer.z = footObstacle.z;
             pedestrianPlayer.driving = !onFoot;
             pedestrians.step(PHYSICS_STEP_SECONDS, pedestrianWorld);
           }

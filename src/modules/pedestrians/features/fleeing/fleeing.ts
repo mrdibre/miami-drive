@@ -62,7 +62,8 @@ export function createFleeing(graph: WalkwayGraph, cfg: PedestrianConfig): Fleei
       if (nearest < margin * margin) sidewalkCar = s.playerCar;
     },
     findThreat(p, s) {
-      const { threatRange, closingSpeed, lineWidth, sidewalkRange } = cfg.flee;
+      const { threatRange, closingSpeed, lineMargin, sidewalkRange } = cfg.flee;
+      const lineWidth = s.carHalfWidth + p.radius + lineMargin;
       for (let i = 0; i < s.count; i++) {
         const dx = p.x - s.x[i]!;
         const dz = p.z - s.z[i]!;

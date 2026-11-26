@@ -11,6 +11,8 @@ import { createSpawning } from './features/spawning/spawning';
 import { createPedestrianView } from './features/view/pedestrianView';
 import { createWalking, type Route } from './features/walking/walking';
 
+const THREAT_SHIFT = 5;
+
 export interface Pedestrians {
   readonly people: readonly PedestrianPose[];
   readonly activeCount: number;
@@ -60,12 +62,15 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
   const fleeRoute: Route = (p, node) => fleeing.awayEdge(p, node);
 
   function startFleeing(p: Pedestrian, threatX: number, threatZ: number): void {
+    const shifted = Math.hypot(threatX - p.threatX, threatZ - p.threatZ) > THREAT_SHIFT;
+    const turns = p.state !== 'fleeing' || shifted;
     p.state = 'fleeing';
     p.fleeSeconds = cfg.flee.seconds;
-    p.threatX = threatX;
-    p.threatZ = threatZ;
     p.waitEdge = -1;
     p.blockedSeconds = 0;
+    if (!turns) return;
+    p.threatX = threatX;
+    p.threatZ = threatZ;
     fleeing.faceAway(p);
   }
 
