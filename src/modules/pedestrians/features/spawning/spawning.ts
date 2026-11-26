@@ -1,7 +1,7 @@
 import { Frustum, Matrix4, Sphere, Vector3, type Camera } from 'three/webgpu';
 import type { PedestrianConfig } from '../../config';
 import type { Pedestrian } from '../../model/pedestrian';
-import type { WalkPose, WalkwayGraph } from '../../model/walkwayGraph';
+import { isSidewalk, type WalkPose, type WalkwayGraph } from '../../model/walkwayGraph';
 
 const SPAWN_ATTEMPTS = 8;
 const VISIBILITY_RADIUS = 1.5;
@@ -22,10 +22,27 @@ export function createSpawning(
   const probe = new Sphere(new Vector3(), VISIBILITY_RADIUS);
   const pose: WalkPose = { x: 0, y: 0, z: 0, yaw: 0 };
   const candidates = new Int32Array(graph.edges.length);
+  const cumulativeLength = new Float64Array(graph.edges.length);
   let candidateCount = 0;
+  let totalLength = 0;
   let activeCount = 0;
   const collectCandidate = (edge: number) => {
-    if (graph.edges[edge]!.crossing === null) candidates[candidateCount++] = edge;
+    const candidate = graph.edges[edge]!;
+    if (!isSidewalk(candidate)) return;
+    totalLength += candidate.length;
+    candidates[candidateCount] = edge;
+    cumulativeLength[candidateCount++] = totalLength;
+  };
+
+  const candidateAt = (along: number) => {
+    let low = 0;
+    let high = candidateCount - 1;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (cumulativeLength[mid]! > along) high = mid;
+      else low = mid + 1;
+    }
+    return low;
   };
 
   const isVisible = (x: number, y: number, z: number) => {
@@ -49,11 +66,14 @@ export function createSpawning(
     if (!p) return;
     const { spawnMin, spawnMax } = cfg.ring;
     candidateCount = 0;
+    totalLength = 0;
     graph.edgesNear(focus.x, focus.z, spawnMax, collectCandidate);
     if (candidateCount === 0) return;
     for (let attempt = 0; attempt < SPAWN_ATTEMPTS; attempt++) {
-      const edge = candidates[Math.floor(Math.random() * candidateCount)]!;
-      const distance = Math.random() * graph.edges[edge]!.length;
+      const along = Math.random() * totalLength;
+      const slot = candidateAt(along);
+      const edge = candidates[slot]!;
+      const distance = Math.min(Math.max(along - (cumulativeLength[slot]! - graph.edges[edge]!.length), 0), graph.edges[edge]!.length);
       graph.sample(edge, distance, pose);
       const range = Math.hypot(pose.x - focus.x, pose.z - focus.z);
       if (range < spawnMin || range > spawnMax || isVisible(pose.x, pose.y, pose.z)) continue;

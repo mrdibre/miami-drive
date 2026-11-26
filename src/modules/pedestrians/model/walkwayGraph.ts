@@ -48,6 +48,8 @@ export interface WalkwayGraph {
   edgesNear(x: number, z: number, radius: number, visit: (edge: number) => void): void;
 }
 
+export const isSidewalk = (edge: WalkwayEdge) => edge.crossing === null;
+
 const cellOf = (value: number) => Math.floor(value / CELL_SIZE);
 const cellKey = (cx: number, cz: number) => (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + cz + CELL_KEY_OFFSET;
 

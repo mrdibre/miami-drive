@@ -17,6 +17,27 @@ export interface PedestrianConfig {
     despawnHidden: number;
     despawnAlways: number;
   };
+  crossing: {
+    clearRadius: number;
+    approachSpeed: number;
+    nearRadius: number;
+    carMargin: number;
+    maxWait: number;
+  };
+  flee: {
+    seconds: number;
+    speed: number;
+    spread: number;
+    threatRange: number;
+    closingSpeed: number;
+    lineWidth: number;
+    sidewalkRange: number;
+    sidewalkMargin: number;
+  };
+  blocked: {
+    gap: number;
+    turnBackSeconds: number;
+  };
 }
 
 export const defaultPedestrianConfig: PedestrianConfig = {
@@ -35,5 +56,26 @@ export const defaultPedestrianConfig: PedestrianConfig = {
     spawnMax: 120,
     despawnHidden: 150,
     despawnAlways: 220,
+  },
+  crossing: {
+    clearRadius: 25,
+    approachSpeed: 1,
+    nearRadius: 6,
+    carMargin: 0.5,
+    maxWait: 40,
+  },
+  flee: {
+    seconds: 4,
+    speed: 4.5,
+    spread: 12,
+    threatRange: 15,
+    closingSpeed: 8,
+    lineWidth: 3,
+    sidewalkRange: 10,
+    sidewalkMargin: 1,
+  },
+  blocked: {
+    gap: 0.8,
+    turnBackSeconds: 3,
   },
 };

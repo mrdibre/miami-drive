@@ -5,7 +5,7 @@ import { palette } from '../../shared/theme/palette';
 import { captureSnapshot, defaultCarConfig, createVehicle, createVehicleLights, createVehicleView, type Vehicle } from '../vehicle';
 import { MAX_TRAFFIC_CARS, type TrafficConfig } from './config';
 import type { TrafficGraph } from './model/trafficGraph';
-import type { Car, Driver, Slot, TrafficObstacles } from './model/types';
+import type { Car, Driver, SignalState, Slot, TrafficObstacles } from './model/types';
 import { createDriver } from './features/aiDriver/driver';
 import { createPerception } from './features/perception/perception';
 import { createSignals } from './features/signals/signals';
@@ -20,6 +20,7 @@ export interface Traffic {
   readonly recyclableCount: number;
   setTarget(count: number): void;
   step(dt: number, obstacles: TrafficObstacles): void;
+  signalState(junction: number, group: 0 | 1): SignalState;
   syncViews(alpha: number): void;
   updateRing(focus: { x: number; z: number }, camera: Camera): void;
   release(car: Car): void;
@@ -113,7 +114,7 @@ export function createTraffic(
         const { car } = active[i]!;
         if (car.role !== 'player') captureSnapshot(car);
       }
-      perception.perceive(active, obstacles.player, dt);
+      perception.perceive(active, obstacles.people, dt);
       for (let i = 0; i < active.length; i++) {
         const slot = active[i]!;
         const { car, sense } = slot;
@@ -124,6 +125,9 @@ export function createTraffic(
         }
         car.vehicle.step(car.inputs, dt);
       }
+    },
+    signalState(junction, group) {
+      return signals.state(junction, group);
     },
     syncViews(alpha) {
       for (const slot of active) {

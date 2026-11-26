@@ -35,6 +35,7 @@ import {
   createWalkwayGraph,
   defaultPedestrianConfig,
   loadWalkwayGraphData,
+  type PedestrianWorld,
   type Pedestrians,
   type WalkwayGraph,
   type WalkwayGraphData,
@@ -163,10 +164,17 @@ export async function startGame(host: HTMLElement): Promise<void> {
     trafficGraph && !bench ? createTraffic(world, scene, trafficGraph, defaultTrafficConfig, ownCar, WATER_LEVEL) : null;
   traffic?.park(ownCar);
   const pedestrians: Pedestrians | null =
-    walkwayGraph && !bench ? createPedestrians(world, scene, walkwayGraph, defaultPedestrianConfig) : null;
+    traffic && walkwayGraph ? createPedestrians(world, scene, walkwayGraph, defaultPedestrianConfig) : null;
   const cars: readonly Car[] = traffic ? traffic.cars : [ownCar];
   const footObstacle = { x: 0, z: 0, radius: defaultPlayerConfig.capsule.radius };
-  const trafficObstacles: TrafficObstacles = { player: null };
+  const people: TrafficObstacles['people'][number][] = [];
+  const trafficObstacles: TrafficObstacles = { people };
+  const pedestrianPlayer = { x: 0, z: 0, driving: false };
+  const pedestrianWorld: PedestrianWorld | null = traffic && {
+    cars,
+    signalState: (junction, group) => traffic.signalState(junction, group),
+    player: pedestrianPlayer,
+  };
   const playerSnapshot = createPlayerSnapshot(player);
   playerSnapshot.capture();
 
@@ -285,15 +293,21 @@ export async function startGame(host: HTMLElement): Promise<void> {
         }
         if (traffic) {
           const onFoot = mode !== 'car';
-          if (onFoot) {
-            const p = player.body.translation();
-            footObstacle.x = p.x;
-            footObstacle.z = p.z;
-          }
-          trafficObstacles.player = onFoot ? footObstacle : null;
+          const p = player.body.translation();
+          footObstacle.x = p.x;
+          footObstacle.z = p.z;
+          let count = 0;
+          if (onFoot) people[count++] = footObstacle;
+          if (pedestrians) for (const person of pedestrians.people) if (person.active) people[count++] = person;
+          people.length = count;
           traffic.step(PHYSICS_STEP_SECONDS, trafficObstacles);
+          if (pedestrians && pedestrianWorld) {
+            pedestrianPlayer.x = p.x;
+            pedestrianPlayer.z = p.z;
+            pedestrianPlayer.driving = !onFoot;
+            pedestrians.step(PHYSICS_STEP_SECONDS, pedestrianWorld);
+          }
         }
-        pedestrians?.step(PHYSICS_STEP_SECONDS);
         lampPosts?.breakOnImpact(cars, PHYSICS_STEP_SECONDS);
         world.step();
         if (driven) {

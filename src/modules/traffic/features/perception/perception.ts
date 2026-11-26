@@ -239,14 +239,14 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     }
   }
 
-  function sensePlayer(sense: Sense, player: NonNullable<TrafficObstacles['player']>): void {
-    const dx = player.x - sense.x;
-    const dz = player.z - sense.z;
-    const reach = cfg.perception.range + halfLength + player.radius;
+  function sensePerson(sense: Sense, person: TrafficObstacles['people'][number]): void {
+    const dx = person.x - sense.x;
+    const dz = person.z - sense.z;
+    const reach = cfg.perception.range + halfLength + person.radius;
     if (dx * dx + dz * dz > reach * reach) return;
-    const ahead = distanceAhead(sense, player.x, player.z, false);
+    const ahead = distanceAhead(sense, person.x, person.z, false);
     if (ahead < 0) return;
-    const gap = ahead - halfLength - player.radius;
+    const gap = ahead - halfLength - person.radius;
     if (gap <= cfg.perception.range) holdAt(sense, gap);
   }
 
@@ -420,7 +420,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
     return sense.leaderGap;
   }
 
-  function perceive(entries: readonly Sensed[], player: TrafficObstacles['player'], dt: number): void {
+  function perceive(entries: readonly Sensed[], people: TrafficObstacles['people'], dt: number): void {
     for (let i = 0; i < entries.length; i++) readPose(entries[i]!.car, entries[i]!.sense, dt);
     for (let i = 0; i < entries.length; i++) {
       const { car, sense } = entries[i]!;
@@ -435,7 +435,7 @@ export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signal
       const { car, sense } = entries[i]!;
       if (car.role !== 'traffic' || sense.stuck || !car.driver) continue;
       senseCars(entries, i);
-      if (player) sensePlayer(sense, player);
+      for (let j = 0; j < people.length; j++) sensePerson(sense, people[j]!);
     }
     for (let i = 0; i < entries.length; i++) {
       const { car, sense } = entries[i]!;

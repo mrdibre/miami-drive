@@ -11,6 +11,8 @@ export interface PedestrianPose {
   active: boolean;
 }
 
+export type PedestrianState = 'walking' | 'fleeing';
+
 export interface Pedestrian extends PedestrianPose {
   readonly body: RAPIER.RigidBody;
   readonly tint: number;
@@ -26,6 +28,15 @@ export interface Pedestrian extends PedestrianPose {
   distance: number;
   forward: boolean;
   speed: number;
+  headingX: number;
+  headingZ: number;
+  state: PedestrianState;
+  waitEdge: number;
+  waitSeconds: number;
+  blockedSeconds: number;
+  fleeSeconds: number;
+  threatX: number;
+  threatZ: number;
 }
 
 const centre = { x: 0, y: 0, z: 0 };
@@ -56,7 +67,24 @@ export function createPedestrian(world: RAPIER.World, cfg: PedestrianConfig, tin
     distance: 0,
     forward: true,
     speed: 0,
+    headingX: 0,
+    headingZ: -1,
+    state: 'walking',
+    waitEdge: -1,
+    waitSeconds: 0,
+    blockedSeconds: 0,
+    fleeSeconds: 0,
+    threatX: 0,
+    threatZ: 0,
   };
+}
+
+export function resetBehaviour(p: Pedestrian): void {
+  p.state = 'walking';
+  p.waitEdge = -1;
+  p.waitSeconds = 0;
+  p.blockedSeconds = 0;
+  p.fleeSeconds = 0;
 }
 
 export function captureSnapshot(p: Pedestrian): void {

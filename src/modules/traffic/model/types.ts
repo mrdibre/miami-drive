@@ -14,7 +14,7 @@ export interface Car {
 }
 
 export interface TrafficObstacles {
-  player: { x: number; z: number; radius: number } | null;
+  people: readonly { x: number; z: number; radius: number }[];
 }
 
 export interface DriverConstraint {
@@ -76,7 +76,7 @@ export interface Sensed {
 
 export interface Perception {
   createSense(): Sense;
-  perceive(entries: readonly Sensed[], player: TrafficObstacles['player'], dt: number): void;
+  perceive(entries: readonly Sensed[], people: TrafficObstacles['people'], dt: number): void;
   forget(sense: Sense): void;
   reset(sense: Sense): void;
   gapAhead(entries: readonly Sensed[], index: number): number;
