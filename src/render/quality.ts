@@ -9,6 +9,7 @@ export interface QualityPreset {
   shadowMapSize: 1024 | 2048 | 4096;
   bloom: boolean;
   reflectionScale: number | null;
+  trafficCars: number;
 }
 
 export interface QualityTargets {
@@ -16,12 +17,13 @@ export interface QualityTargets {
   sky: Pick<Sky, 'setShadowMapSize'>;
   post: Pick<PostProcessing, 'setBloom'>;
   water: { setReflections(enabled: boolean): void; setReflectionScale(scale: number): void } | null;
+  traffic: { setTarget(count: number): void } | null;
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
-  low: { label: 'Baixa', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, reflectionScale: null },
-  medium: { label: 'Média', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, reflectionScale: 0.5 },
-  high: { label: 'Alta', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, reflectionScale: 0.75 },
+  low: { label: 'Baixa', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, reflectionScale: null, trafficCars: 8 },
+  medium: { label: 'Média', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, reflectionScale: 0.5, trafficCars: 16 },
+  high: { label: 'Alta', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, reflectionScale: 0.75, trafficCars: 24 },
 };
 
 const DEFAULT_QUALITY: QualityLevel = 'medium';
@@ -47,11 +49,12 @@ export function saveQuality(level: QualityLevel): void {
   }
 }
 
-export function applyQuality(level: QualityLevel, { setPixelRatioCap, sky, post, water }: QualityTargets): void {
+export function applyQuality(level: QualityLevel, { setPixelRatioCap, sky, post, water, traffic }: QualityTargets): void {
   const preset = QUALITY_PRESETS[level];
   setPixelRatioCap(preset.pixelRatioCap);
   sky.setShadowMapSize(preset.shadowMapSize);
   post.setBloom(preset.bloom);
+  traffic?.setTarget(preset.trafficCars);
   if (!water) return;
   if (preset.reflectionScale !== null) water.setReflectionScale(preset.reflectionScale);
   water.setReflections(preset.reflectionScale !== null);

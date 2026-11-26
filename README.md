@@ -6,19 +6,25 @@ A browser driving game built with three.js (WebGPU) and Rapier physics.
 
 The game drives through South Beach, Miami, built from an OpenStreetMap snapshot (© OpenStreetMap contributors).
 `npm run city:build` turns the committed snapshot into `public/city/` (it runs before `dev` and `build`), and
-`npm run city:fetch` refreshes the snapshot from Overpass. Add `?pista` to the URL for the test track.
+`npm run city:fetch` refreshes the snapshot from Overpass. The build also writes `traffic.json`, a lane graph
+(right-hand lanes, curved junction connectors and signalled stop lines, pruned to its largest strongly connected part)
+that the debug panel's `Traffic lanes` toggle draws. AI cars drive that graph around the player, stopping at the
+signals, taking turns at unsignalled junctions and braking for the player; the quality preset sets how many (`?bench` has
+none). Add `?pista` to the URL for the test track.
 
 ## Controls
 
-The game starts on foot next to the car (`?bench` starts in the car). Next to either door or the back of the car, F gets in; in the car,
-F gets out once the car is nearly stopped, on the driver's side, the passenger's side or behind, whichever is free.
+The game starts on foot next to your car, parked at the kerb of Ocean Drive (`?bench` starts in the car). F gets into any car that
+is stopped or nearly stopped, yours or a traffic car, from either door or the back; in the car, F gets out once the car is
+nearly stopped, on the driver's side, the passenger's side or behind, whichever is free.
+A traffic car you take loses its AI driver and, once you leave it, stays parked until you are far away; your own car is never recycled.
 
 Keyboard and mouse, on foot:
 
-- WASD or arrows: walk, relative to the camera
-- Shift: run
+- WASD or arrows: jog, relative to the camera
+- Shift: sprint
 - Space: jump
-- F: get in the car
+- F: get in a car
 - R: respawn (in the city, on the nearest street)
 
 Keyboard and mouse, in the car:
@@ -34,10 +40,10 @@ In both: mouse drag orbits the camera, and ` (backquote) opens the debug panel.
 
 Gamepad, on foot:
 
-- Left stick: walk
-- LB: run
+- Left stick: jog
+- LB: sprint
 - A: jump
-- X: get in the car
+- X: get in a car
 - Y: respawn
 
 Gamepad, in the car:

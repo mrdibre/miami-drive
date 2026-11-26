@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from 'three/webgpu';
 import { createChaseCamera } from './camera/chaseCamera';
 import { createFixedStepper } from './core/fixedStepper';
 import { createGameClock } from './core/gameClock';
-import { createInputSource, type DriverInput, type InputFrame } from './core/input';
+import { createInputSource, PARKED_INPUT, type InputFrame } from './core/input';
 import { BENCH_HOUR, createBenchmark, showBenchmarkNeedsCity, type Benchmark, type BenchSample } from './debug/benchmark';
 import { createDebugPanel } from './debug/debugPanel';
 import { createPhysicsWorld } from './physics/physicsWorld';
@@ -14,6 +14,9 @@ import { createPlayerView } from './player/playerView';
 import { createPostProcessing } from './render/postProcessing';
 import { applyQuality, loadQuality, QUALITY_PRESETS, saveQuality, type QualityLevel } from './render/quality';
 import { createRenderer } from './render/renderer';
+import { captureSnapshot, createTraffic, type Car, type Traffic, type TrafficObstacles } from './traffic/traffic';
+import { defaultTrafficConfig } from './traffic/trafficConfig';
+import { createTrafficGraph, type TrafficGraph } from './traffic/trafficGraph';
 import { showFatalError } from './ui/fatalError';
 import { createAttribution } from './ui/attribution';
 import { createHud } from './ui/hud';
@@ -25,7 +28,9 @@ import { createVehicleLights } from './vehicle/vehicleLights';
 import { createVehicleView, type Snapshot } from './vehicle/vehicleView';
 import { addCityColliders } from './world/cityColliders';
 import { loadCity, type CityData } from './world/cityData';
-import { createCityScene, LAMP_HEIGHT, WATER_LEVEL, type CityScene } from './world/cityScene';
+import { defaultBreakablesConfig } from './world/breakablesConfig';
+import { createCityScene, WATER_LEVEL, type CityScene } from './world/cityScene';
+import { createLampPosts, LAMP_HEIGHT, type LampPosts } from './world/lampPosts';
 import { createRoadIndex, isOpenStreet, type RoadIndex } from './world/roadIndex';
 import { createSky } from './world/sky';
 import { createStreetLights, type StreetLights } from './world/streetLights';
@@ -43,9 +48,8 @@ const CAMERA_WATER_CLEARANCE = 0.4;
 const LOADING_TEXT = 'Carregando a cidade…';
 const NEUTRAL_INPUT: InputFrame = {
   driver: { throttle: 0, brake: 0, steer: 0, analogSteer: false, handbrake: false, interact: false, reset: false },
-  foot: { moveX: 0, moveZ: 0, run: false, jump: false, interact: false, reset: false },
+  foot: { moveX: 0, moveZ: 0, sprint: false, jump: false, interact: false, reset: false },
 };
-const PARKED_INPUT: DriverInput = { ...NEUTRAL_INPUT.driver, handbrake: true };
 const PLAYER_SPAWN_DOOR_GAP = 2;
 const PLAYER_SPAWN_DOOR_Z = -0.3;
 const ENTER_HINT = 'F — entrar no carro';
@@ -63,8 +67,8 @@ function cityPlace(roadIndex: RoadIndex, x: number, z: number): string {
   return road.distance <= PLACE_RADIUS && road.name ? road.name.toUpperCase() : CITY_FALLBACK_PLACE;
 }
 
-function besideDriverDoor({ position, yaw }: { position: { x: number; z: number }; yaw: number }): { x: number; z: number } {
-  const localX = -(defaultCarConfig.chassis.halfExtents.x + PLAYER_SPAWN_DOOR_GAP);
+function besidePassengerDoor({ position, yaw }: { position: { x: number; z: number }; yaw: number }): { x: number; z: number } {
+  const localX = defaultCarConfig.chassis.halfExtents.x + PLAYER_SPAWN_DOOR_GAP;
   return {
     x: position.x + Math.cos(yaw) * localX + Math.sin(yaw) * PLAYER_SPAWN_DOOR_Z,
     z: position.z - Math.sin(yaw) * localX + Math.cos(yaw) * PLAYER_SPAWN_DOOR_Z,
@@ -84,24 +88,32 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let roadIndex: RoadIndex | null = null;
   let streetLights: StreetLights | null = null;
   let cityScene: CityScene | null = null;
+  let lampPosts: LampPosts | null = null;
   let bench: Benchmark | null = null;
+  let trafficGraph: TrafficGraph | null = null;
   if (params.has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
   } else {
     const loading = createLoadingOverlay(document.body, LOADING_TEXT);
     let city: CityData;
+    let lampPool: CityScene['lampPool'];
     try {
       city = await loadCity();
       addCityColliders(world, city);
       cityScene = createCityScene(city);
+      lampPool = cityScene.lampPool;
       scene.add(cityScene.group);
     } finally {
       loading.remove();
     }
-    streetLights = createStreetLights([...city.tiles.values()].map((tile) => tile.lamps), LAMP_HEIGHT);
+    const lamps = [...city.tiles.values()].map((tile) => tile.lamps);
+    lampPosts = createLampPosts(world, lamps, defaultCarConfig.chassis.halfExtents, defaultBreakablesConfig.lamps, lampPool.setLit);
+    scene.add(lampPosts.group);
+    streetLights = createStreetLights(lamps, LAMP_HEIGHT, lampPosts.standing);
     scene.add(streetLights.group);
     roadIndex = createRoadIndex(city.manifest);
+    trafficGraph = createTrafficGraph(city.traffic);
     createAttribution(document.body, city.manifest.attribution);
     if (params.has('bench')) {
       bench = createBenchmark(city.manifest, () => `${QUALITY_PRESETS[quality].label} · resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`);
@@ -111,13 +123,21 @@ export async function startGame(host: HTMLElement): Promise<void> {
   }
   if (params.has('bench') && !bench) showBenchmarkNeedsCity();
 
-  const vehicle = createVehicle(world, defaultCarConfig, spawn, roadIndex ? WATER_LEVEL : null);
-  const view = createVehicleView(defaultCarConfig);
-  const lights = createVehicleLights(defaultCarConfig, view.root);
-  scene.add(view.root);
-  const playerSpawn = besideDriverDoor(spawn);
+  const ownView = createVehicleView(defaultCarConfig);
+  scene.add(ownView.root);
+  const ownCar: Car = {
+    vehicle: createVehicle(world, defaultCarConfig, spawn, roadIndex ? WATER_LEVEL : null),
+    view: ownView,
+    lights: createVehicleLights(defaultCarConfig, ownView.root, { beams: true }),
+    snapshot: { position: new Vector3(), quaternion: new Quaternion() },
+    role: 'player',
+    driver: null,
+    inputs: { ...PARKED_INPUT },
+  };
+  let current = ownCar;
+  const playerSpawn = besidePassengerDoor(spawn);
   const player = createPlayer(world, defaultPlayerConfig, { ...playerSpawn, y: spawn.position.y, yaw: spawn.yaw }, roadIndex ? WATER_LEVEL : null);
-  const carImpact = createCarImpact(world, vehicle, player, defaultPlayerConfig);
+  const carImpact = createCarImpact(world, player, defaultPlayerConfig);
   const playerView = createPlayerView(defaultPlayerConfig);
   scene.add(playerView.root);
   // Scene queries only see colliders after a world step, and placing the player probes for the ground.
@@ -130,14 +150,13 @@ export async function startGame(host: HTMLElement): Promise<void> {
   playerView.root.visible = mode === 'foot';
   chaseCamera.setMode(mode === 'car' ? 'car' : 'foot');
 
-  const snapshot: Snapshot = { position: new Vector3(), quaternion: new Quaternion() };
-  const captureSnapshot = () => {
-    const t = vehicle.body.translation();
-    const r = vehicle.body.rotation();
-    snapshot.position.set(t.x, t.y, t.z);
-    snapshot.quaternion.set(r.x, r.y, r.z, r.w);
-  };
-  captureSnapshot();
+  captureSnapshot(ownCar);
+  const traffic: Traffic | null =
+    trafficGraph && !bench ? createTraffic(world, scene, trafficGraph, defaultTrafficConfig, ownCar, WATER_LEVEL) : null;
+  traffic?.park(ownCar);
+  const cars: readonly Car[] = traffic ? traffic.cars : [ownCar];
+  const footObstacle = { x: 0, z: 0, radius: defaultPlayerConfig.capsule.radius };
+  const trafficObstacles: TrafficObstacles = { player: null };
   const playerSnapshot: Snapshot = { position: new Vector3(), quaternion: new Quaternion() };
   const capturePlayerSnapshot = () => {
     const t = player.body.translation();
@@ -157,24 +176,44 @@ export async function startGame(host: HTMLElement): Promise<void> {
   renderer.info.autoReset = false;
   const setQuality = (level: QualityLevel) => {
     quality = level;
-    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene });
+    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene, traffic });
   };
   setQuality(quality);
-  let handbrakeReleasedUntil = Number.NEGATIVE_INFINITY;
+  let launched: Car | null = null;
+  let launchReleaseUntil = Number.NEGATIVE_INFINITY;
+  const isHandbrakeReleased = (car: Car, now: number) => car === launched && now < launchReleaseUntil;
+  const nearestCar = (x: number, z: number) => {
+    let nearest: Car | null = null;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const car of cars) {
+      const p = car.vehicle.body.translation();
+      const distance = Math.hypot(p.x - x, p.z - z);
+      if (distance < nearestDistance) {
+        nearest = car;
+        nearestDistance = distance;
+      }
+    }
+    return nearest;
+  };
   const launchCarAtPlayer = () => {
     if (mode !== 'foot') return;
-    const car = vehicle.body.translation();
     const target = player.body.translation();
+    const launch = nearestCar(target.x, target.z);
+    if (!launch) return;
+    const { body } = launch.vehicle;
+    const car = body.translation();
     const dx = target.x - car.x;
     const dz = target.z - car.z;
     const distance = Math.hypot(dx, dz);
     if (distance === 0) return;
-    const fall = vehicle.body.linvel().y;
-    vehicle.body.setLinvel({ x: (dx / distance) * DEBUG_LAUNCH_SPEED, y: fall, z: (dz / distance) * DEBUG_LAUNCH_SPEED }, true);
-    handbrakeReleasedUntil = performance.now() + DEBUG_LAUNCH_RELEASE_MS;
+    if (launch.role === 'traffic') traffic?.park(launch);
+    body.setLinvel({ x: (dx / distance) * DEBUG_LAUNCH_SPEED, y: body.linvel().y, z: (dz / distance) * DEBUG_LAUNCH_SPEED }, true);
+    launched = launch;
+    launchReleaseUntil = performance.now() + DEBUG_LAUNCH_RELEASE_MS;
   };
   const debugPanel = createDebugPanel({
-    vehicle,
+    vehicle: ownCar.vehicle,
+    drivenVehicle: () => current.vehicle,
     playerConfig: defaultPlayerConfig,
     launchCarAtPlayer,
     clock,
@@ -185,6 +224,10 @@ export async function startGame(host: HTMLElement): Promise<void> {
     sky,
     post,
     water: cityScene,
+    trafficGraph,
+    traffic,
+    trafficConfig: defaultTrafficConfig,
+    breakablesConfig: defaultBreakablesConfig,
     quality,
     setQuality: (level) => {
       setQuality(level);
@@ -204,7 +247,9 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const enterTarget = { x: 0, y: 0, z: 0 };
   const door = { x: 0, y: 0, z: 0 };
   let enterDoor = -1;
-  const lineOfSight = createLineOfSight(world, vehicle.body, player.collider);
+  let locked = false;
+  const reachable = { car: ownCar, door: -1 };
+  const lineOfSight = createLineOfSight(world, player.collider);
   const { halfExtents } = defaultCarConfig.chassis;
   const resetCarRadius = Math.hypot(halfExtents.x, halfExtents.z) + defaultPlayerConfig.capsule.radius + RESET_CAR_CLEARANCE;
   let notice: string | null = null;
@@ -213,6 +258,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let placeUpdatedAt = Number.NEGATIVE_INFINITY;
 
   const resetVehicle = () => {
+    const { vehicle } = current;
     if (roadIndex) {
       const { x, z } = vehicle.body.translation();
       // Road points within a car's footprint of the coast or the map edge would drop the car back into the water and loop the respawn.
@@ -222,14 +268,14 @@ export async function startGame(host: HTMLElement): Promise<void> {
       vehicle.reset();
     }
     telemetry.abortRuns();
-    captureSnapshot();
+    captureSnapshot(current);
     if (mode === 'car') chaseCamera.snap();
   };
 
   const resetPlayer = () => {
     const { x, z } = player.body.translation();
     if (roadIndex) {
-      const car = vehicle.body.translation();
+      const car = current.vehicle.body.translation();
       const road = roadIndex.nearest(
         x,
         z,
@@ -248,23 +294,35 @@ export async function startGame(host: HTMLElement): Promise<void> {
     noticeUntil = now + NOTICE_MS;
   };
 
-  const enterableDoor = () => {
-    if (mode !== 'foot' || player.stunned || vehicle.speedMs() >= defaultPlayerConfig.car.enterMaxSpeed) return -1;
+  const enterableDoor = (): { car: Car; door: number } | null => {
+    if (mode !== 'foot' || player.stunned) return null;
     const p = player.body.translation();
-    let nearest = -1;
-    let nearestDistance = defaultPlayerConfig.car.enterRange;
-    for (let i = 0; i < DOOR_COUNT; i++) {
-      doorPoint(vehicle, defaultPlayerConfig, i, door);
-      const distance = Math.hypot(p.x - door.x, p.y - door.y, p.z - door.z);
-      if (distance <= nearestDistance && lineOfSight(p, door, 0)) {
-        nearest = i;
-        nearestDistance = distance;
+    const { enterRange, enterMaxSpeed } = defaultPlayerConfig.car;
+    const searchRange = enterRange + 2 * halfExtents.z;
+    let nearestDistance = enterRange;
+    reachable.door = -1;
+    for (const car of cars) {
+      const centre = car.snapshot.position;
+      if (Math.hypot(centre.x - p.x, centre.z - p.z) > searchRange || car.vehicle.speedMs() >= enterMaxSpeed) continue;
+      for (let i = 0; i < DOOR_COUNT; i++) {
+        doorPoint(car.vehicle, defaultPlayerConfig, i, door);
+        const distance = Math.hypot(p.x - door.x, p.y - door.y, p.z - door.z);
+        if (distance <= nearestDistance && lineOfSight(p, door, 0, car.vehicle.body)) {
+          reachable.car = car;
+          reachable.door = i;
+          nearestDistance = distance;
+        }
       }
     }
-    return nearest;
+    return reachable.door >= 0 ? reachable : null;
   };
 
-  const startEntering = (index: number) => {
+  const startEntering = (car: Car, index: number) => {
+    traffic?.release(car);
+    traffic?.lock(car);
+    locked = true;
+    current = car;
+    telemetry.abortRuns();
     enterDoor = index;
     const p = player.body.translation();
     enterFrom.x = p.x;
@@ -278,7 +336,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const advanceEntering = (dt: number) => {
     enterSeconds += dt;
     const t = Math.min(1, enterSeconds / defaultPlayerConfig.car.enterSeconds);
-    doorPoint(vehicle, defaultPlayerConfig, enterDoor, door);
+    doorPoint(current.vehicle, defaultPlayerConfig, enterDoor, door);
     enterTarget.x = enterFrom.x + (door.x - enterFrom.x) * t;
     enterTarget.y = enterFrom.y;
     enterTarget.z = enterFrom.z + (door.z - enterFrom.z) * t;
@@ -292,6 +350,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
   };
 
   const exitTo = (x: number, z: number, yaw: number, groundY?: number) => {
+    traffic?.park(current);
+    telemetry.abortRuns();
     player.setActive(true);
     player.placeAt(x, z, yaw, groundY);
     capturePlayerSnapshot();
@@ -301,7 +361,18 @@ export async function startGame(host: HTMLElement): Promise<void> {
     chaseCamera.setMode('foot');
   };
 
+  const releaseLockWhenFar = () => {
+    if (!locked || mode !== 'foot') return;
+    const car = current.vehicle.body.translation();
+    const p = player.body.translation();
+    if (Math.hypot(car.x - p.x, car.z - p.z) <= defaultTrafficConfig.ring.despawnHidden) return;
+    traffic?.lock(null);
+    locked = false;
+    current = ownCar;
+  };
+
   const tryExit = (now: number) => {
+    const { vehicle } = current;
     if (vehicle.speedMs() >= defaultPlayerConfig.car.exitMaxSpeed) {
       showNotice(STOP_TO_EXIT_HINT, now);
       return;
@@ -321,12 +392,13 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
   // Placing the body directly with no world step keeps physics out of the measurement; placeAt leaves clearance above the road, so the car drops by how far it settled during the warmup.
   const placeForBench = ({ x, z, yaw }: BenchSample) => {
+    const { vehicle } = current;
     const settledY = vehicle.body.translation().y;
     vehicle.placeAt(x, z, yaw);
     const placed = vehicle.body.translation();
     benchSettleDrop ??= placed.y - settledY;
     vehicle.body.setTranslation({ x: placed.x, y: placed.y - benchSettleDrop, z: placed.z }, false);
-    captureSnapshot();
+    captureSnapshot(current);
   };
 
   const advanceFrame = (now: number) => {
@@ -343,10 +415,10 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
     const frameInput = bench?.active ? NEUTRAL_INPUT : input.read();
     const interactPressed = mode === 'car' ? frameInput.driver.interact : frameInput.foot.interact;
-    const reachableDoor = enterableDoor();
+    const enterable = enterableDoor();
     if (interactPressed && !interactHeld) {
       if (mode === 'car') tryExit(now);
-      else if (reachableDoor >= 0) startEntering(reachableDoor);
+      else if (enterable) startEntering(enterable.car, enterable.door);
     }
     interactHeld = interactPressed;
     const driving = mode === 'car';
@@ -356,7 +428,11 @@ export async function startGame(host: HTMLElement): Promise<void> {
       else if (mode === 'foot') resetPlayer();
     }
     resetHeld = resetPressed;
-    const vehicleInput = driving ? frameInput.driver : now < handbrakeReleasedUntil ? NEUTRAL_INPUT.driver : PARKED_INPUT;
+    const vehicleInput = driving ? frameInput.driver : isHandbrakeReleased(current, now) ? NEUTRAL_INPUT.driver : PARKED_INPUT;
+    if (launched?.role === 'parked') Object.assign(launched.inputs, isHandbrakeReleased(launched, now) ? NEUTRAL_INPUT.driver : PARKED_INPUT);
+    if (now >= launchReleaseUntil) launched = null;
+    const { vehicle } = current;
+    const driven = current.role === 'player';
 
     clock.advance(dt);
     const { steps, alpha } = stepper.advance(dt);
@@ -364,46 +440,65 @@ export async function startGame(host: HTMLElement): Promise<void> {
       placeForBench(benchSample);
     } else {
       for (let i = 0; i < steps; i++) {
-        captureSnapshot();
-        vehicle.step(vehicleInput, PHYSICS_STEP_SECONDS);
+        if (driven) {
+          captureSnapshot(current);
+          vehicle.step(vehicleInput, PHYSICS_STEP_SECONDS);
+        }
         if (mode === 'foot') {
           capturePlayerSnapshot();
-          carImpact();
+          carImpact(cars);
           player.step(frameInput.foot, chaseCamera.yaw(), PHYSICS_STEP_SECONDS);
         } else if (mode === 'entering') {
           capturePlayerSnapshot();
           advanceEntering(PHYSICS_STEP_SECONDS);
         }
+        if (traffic) {
+          const onFoot = mode !== 'car';
+          if (onFoot) {
+            const p = player.body.translation();
+            footObstacle.x = p.x;
+            footObstacle.z = p.z;
+          }
+          trafficObstacles.player = onFoot ? footObstacle : null;
+          traffic.step(PHYSICS_STEP_SECONDS, trafficObstacles);
+        }
+        lampPosts?.breakOnImpact(cars, PHYSICS_STEP_SECONDS);
         world.step();
-        telemetry.update({
-          speedMs: vehicle.speedMs(),
-          lateralAccel: vehicle.lateralAccel(),
-          throttle: vehicleInput.throttle,
-          brake: vehicleInput.brake,
-          dt: PHYSICS_STEP_SECONDS,
-        });
+        if (driven) {
+          telemetry.update({
+            speedMs: vehicle.speedMs(),
+            lateralAccel: vehicle.lateralAccel(),
+            throttle: vehicleInput.throttle,
+            brake: vehicleInput.brake,
+            dt: PHYSICS_STEP_SECONDS,
+          });
+        }
       }
     }
     if (mode === 'entering' && enterSeconds >= defaultPlayerConfig.car.enterSeconds) finishEntering();
 
-    if (roadIndex && vehicle.body.translation().y < FALL_LIMIT_Y) resetVehicle();
+    if (roadIndex && current.role !== 'traffic' && vehicle.body.translation().y < FALL_LIMIT_Y) resetVehicle();
     if (roadIndex && mode === 'foot' && player.body.translation().y < FALL_LIMIT_Y) resetPlayer();
     if (mode === 'car') player.body.setTranslation(vehicle.body.translation(), false);
 
     gpuTimer.begin();
     sky.update(clock);
 
+    releaseLockWhenFar();
     const inCar = mode === 'car';
-    view.sync(vehicle, snapshot, alpha);
+    if (driven) {
+      current.view.sync(vehicle, current.snapshot, alpha);
+      current.lights.update(vehicleInput.brake);
+    }
     if (!inCar) playerView.sync(player, playerSnapshot, alpha);
-    const followed = inCar ? view.root : playerView.root;
+    const followed = inCar ? current.view.root : playerView.root;
+    traffic?.syncViews(alpha);
 
     if (roadIndex && now - placeUpdatedAt >= PLACE_INTERVAL_MS) {
       placeUpdatedAt = now;
       place = cityPlace(roadIndex, followed.position.x, followed.position.z);
     }
 
-    lights.update(vehicleInput.brake);
     streetLights?.update(followed.position.x, followed.position.z, now);
     const speedMs = inCar ? (benchSample?.speedMs ?? vehicle.speedMs()) : Math.hypot(player.velocity.x, player.velocity.z);
     chaseCamera.update(
@@ -415,8 +510,11 @@ export async function startGame(host: HTMLElement): Promise<void> {
       },
       dt,
     );
+    traffic?.updateRing(followed.position, camera);
+    lampPosts?.sync();
+    lampPosts?.restoreHidden(followed.position.x, followed.position.z, camera);
     if (notice && now >= noticeUntil) notice = null;
-    const hint = notice ?? (mode === 'foot' && reachableDoor >= 0 ? ENTER_HINT : null);
+    const hint = notice ?? (mode === 'foot' && enterable ? ENTER_HINT : null);
     hud.update({ speedMs, gear: inCar ? vehicle.drivetrain.gear : null, hour: clock.hour, place, hint });
     post.update(sky.state);
     post.render();

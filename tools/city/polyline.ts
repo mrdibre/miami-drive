@@ -5,6 +5,10 @@ export interface PolylineSample {
   direction: Vec2;
 }
 
+export function pointKey(p: Vec2): string {
+  return `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
+}
+
 export function polylineLength(points: Vec2[]): number {
   let length = 0;
   for (let i = 0; i < points.length - 1; i++) length += Math.hypot(points[i + 1]!.x - points[i]!.x, points[i + 1]!.z - points[i]!.z);

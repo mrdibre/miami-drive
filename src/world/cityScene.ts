@@ -1,5 +1,4 @@
 import {
-  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   ConeGeometry,
@@ -12,7 +11,7 @@ import {
   MeshStandardNodeMaterial,
   type Material,
 } from 'three/webgpu';
-import { color, vertexColor } from 'three/tsl';
+import { vertexColor } from 'three/tsl';
 import { createFacadeMaterial } from '../render/facadeMaterial';
 import { createGroundMaterial } from '../render/groundMaterial';
 import { createShoreTexture } from '../render/shoreField';
@@ -20,25 +19,16 @@ import { createWater } from '../render/waterMaterial';
 import { nightFactor } from '../render/timeUniforms';
 import { palette } from '../theme/palette';
 import type { BuildingMesh, CityData, MeshArrays } from './cityData';
-import { createLampPoolTexture } from './streetLights';
+import { createLampPool, type LampPool } from './streetLights';
 
 export const WATER_LEVEL = -0.3;
 const OCEAN_MARGIN = 2000;
-export const LAMP_HEIGHT = 5;
 const PALM_TRUNK_HEIGHT = 7;
 const PALM_CROWN_HEIGHT = 2.5;
-const LAMP_HEAD_DAY_GLOW = 0.05;
-const LAMP_HEAD_NIGHT_GLOW = 1;
 const NEON_DAY_GLOW = 0.6;
 const NEON_NIGHT_GLOW = 1;
 
 const matte = (hex: string) => new MeshStandardNodeMaterial({ color: hex, roughness: 0.8 });
-
-function createLampHeadMaterial(): MeshStandardNodeMaterial {
-  const material = matte(palette.cream);
-  material.emissiveNode = color(palette.lampLight).mul(nightFactor.mul(LAMP_HEAD_NIGHT_GLOW).add(LAMP_HEAD_DAY_GLOW));
-  return material;
-}
 
 function createNeonMaterial(): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial();
@@ -87,6 +77,7 @@ export interface CityScene {
   group: Group;
   setReflections(enabled: boolean): void;
   setReflectionScale(scale: number): void;
+  lampPool: LampPool;
 }
 
 export function createCityScene(city: CityData): CityScene {
@@ -95,7 +86,8 @@ export function createCityScene(city: CityData): CityScene {
   const lamps = tiles.map((tile) => tile.lamps);
   const palms = tiles.map((tile) => tile.palms);
   const { bounds } = city.manifest;
-  const pool = createLampPoolTexture(bounds, lamps);
+  const lampPool = createLampPool(bounds, lamps);
+  const pool = lampPool.texture;
   const shore = { texture: createShoreTexture(city.shore), area: city.shore };
   const dry = createGroundMaterial(pool, bounds, shore, { wet: false, grain: true });
   const groundLayers = [
@@ -122,8 +114,6 @@ export function createCityScene(city: CityData): CityScene {
   }
 
   const instanced = [
-    createInstances(new CylinderGeometry(0.08, 0.1, LAMP_HEIGHT, 8), matte(palette.glass), lamps, LAMP_HEIGHT / 2),
-    createInstances(new BoxGeometry(0.6, 0.15, 0.3), createLampHeadMaterial(), lamps, LAMP_HEIGHT),
     createInstances(new CylinderGeometry(0.15, 0.25, PALM_TRUNK_HEIGHT, 8), matte(palette.land), palms, PALM_TRUNK_HEIGHT / 2),
     createInstances(new ConeGeometry(1.8, PALM_CROWN_HEIGHT, 8), matte(palette.grass), palms, PALM_TRUNK_HEIGHT + PALM_CROWN_HEIGHT / 2),
   ];
@@ -137,5 +127,5 @@ export function createCityScene(city: CityData): CityScene {
   const water = createWater(shore.texture, shore.area, size);
   water.mesh.position.set((bounds.minX + bounds.maxX) / 2, WATER_LEVEL, (bounds.minZ + bounds.maxZ) / 2);
   group.add(water.mesh);
-  return { group, setReflections: water.setReflections, setReflectionScale: water.setReflectionScale };
+  return { group, setReflections: water.setReflections, setReflectionScale: water.setReflectionScale, lampPool };
 }

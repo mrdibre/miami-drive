@@ -3,8 +3,6 @@ import { WORLD_COLLISION_GROUPS } from '../physics/collisionGroups';
 import type { CityData, CityTile } from './cityData';
 
 const FRICTION = 1.0;
-const LAMP_RADIUS = 0.12;
-const LAMP_HALF_HEIGHT = 2.5;
 const PALM_RADIUS = 0.2;
 const PALM_HALF_HEIGHT = 3.5;
 
@@ -45,7 +43,6 @@ export function addCityColliders(world: RAPIER.World, city: CityData): void {
           .setCollisionGroups(WORLD_COLLISION_GROUPS),
       );
     }
-    addPosts(world, tile.lamps, LAMP_RADIUS, LAMP_HALF_HEIGHT);
     addPosts(world, tile.palms, PALM_RADIUS, PALM_HALF_HEIGHT);
   }
 }

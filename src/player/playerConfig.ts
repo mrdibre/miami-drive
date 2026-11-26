@@ -4,8 +4,8 @@ export interface PlayerConfig {
     halfHeight: number;
   };
   speed: {
-    walk: number;
-    run: number;
+    jog: number;
+    sprint: number;
   };
   acceleration: {
     ground: number;
@@ -62,11 +62,11 @@ export const defaultPlayerConfig: PlayerConfig = {
     halfHeight: 0.6,
   },
   speed: {
-    walk: 1.6,
-    run: 5.5,
+    jog: 4,
+    sprint: 7,
   },
   acceleration: {
-    ground: 14,
+    ground: 16,
     air: 3,
   },
   gravity: 9.81,

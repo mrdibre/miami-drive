@@ -3,6 +3,7 @@ export type Ring = Vec2[];
 export type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 
 export type RoadKind = 'major' | 'secondary' | 'local' | 'service' | 'path';
+export type TrafficKind = Extract<RoadKind, 'major' | 'secondary' | 'local'>;
 export type BuildingStyle = 'deco' | 'residential' | 'tower';
 
 export interface Building {
@@ -20,6 +21,7 @@ export interface Road {
   width: number;
   drivable: boolean;
   sidewalks: boolean;
+  oneway: boolean;
   points: Vec2[];
 }
 
@@ -38,7 +40,28 @@ export interface CityFeatures {
   areas: Area[];
   lamps: Vec2[];
   trees: Vec2[];
+  signals: Vec2[];
   bounds: Rect;
+}
+
+export interface TrafficJunction {
+  x: number;
+  z: number;
+  signal: boolean;
+}
+
+export interface TrafficSegment {
+  points: [number, number][];
+  kind: TrafficKind;
+  next: number[];
+  junction: number;
+  endJunction: number;
+  group: 0 | 1;
+}
+
+export interface TrafficGraphData {
+  junctions: TrafficJunction[];
+  segments: TrafficSegment[];
 }
 
 export interface Extraction {

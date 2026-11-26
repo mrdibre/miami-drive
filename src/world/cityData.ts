@@ -1,3 +1,5 @@
+import type { TrafficGraphData } from '../traffic/trafficGraph';
+
 export interface CityManifest {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   tiles: string[];
@@ -35,6 +37,7 @@ export interface CityData {
   manifest: CityManifest;
   tiles: Map<string, CityTile>;
   shore: CityManifest['shore'] & { data: Uint8Array };
+  traffic: TrafficGraphData;
 }
 
 interface RawMesh {
@@ -114,11 +117,12 @@ function toTile(raw: RawTile): CityTile {
 export async function loadCity(): Promise<CityData> {
   try {
     const manifest = await fetchJson<CityManifest>(`${CITY_URL}manifest.json`);
-    const [entries, shoreData] = await Promise.all([
+    const [entries, shoreData, traffic] = await Promise.all([
       Promise.all(manifest.tiles.map(async (key) => [key, toTile(await fetchJson<RawTile>(`${CITY_URL}tiles/${key}.json`))] as const)),
       fetchBytes(`${CITY_URL}shore.bin`),
+      fetchJson<TrafficGraphData>(`${CITY_URL}traffic.json`),
     ]);
-    return { manifest, tiles: new Map(entries), shore: { ...manifest.shore, data: shoreData } };
+    return { manifest, tiles: new Map(entries), shore: { ...manifest.shore, data: shoreData }, traffic };
   } catch (cause) {
     throw new CityLoadError({ cause });
   }

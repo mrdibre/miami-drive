@@ -11,6 +11,7 @@ import {
   engineRpm,
   resolvePedals,
   splitLsd,
+  wantsDirectionChange,
   type DrivetrainState,
 } from './drivetrain';
 import { maxSteerAngle, smoothSteer } from './steering';
@@ -37,6 +38,7 @@ export interface Vehicle {
   step(input: DriverInput, dt: number): void;
   reset(): void;
   placeAt(x: number, z: number, yaw: number): void;
+  setEnabled(on: boolean): void;
   heading(): number;
   applyMassProperties(): void;
   speedMs(): number;
@@ -122,6 +124,7 @@ export function createVehicle(
   }));
   const drivetrain: DrivetrainState = { gear: 1, rpm: cfg.engine.idleRpm };
   let smoothedSteer = 0;
+  let directionChangeSeconds = 0;
   let velocityBeforeStep: Vec3 = { x: 0, y: 0, z: 0 };
   let lastDt = 1 / 60;
 
@@ -147,7 +150,9 @@ export function createVehicle(
     lastDt = dt;
 
     const geometry = wheelGeometry(cfg.wheels);
-    const pedals = resolvePedals(input, forwardSpeedMs(), drivetrain.gear);
+    const startSpeed = forwardSpeedMs();
+    directionChangeSeconds = wantsDirectionChange(input, startSpeed, drivetrain.gear) ? directionChangeSeconds + dt : 0;
+    const pedals = resolvePedals(input, startSpeed, drivetrain.gear, directionChangeSeconds >= cfg.gearbox.standstillShiftDelay);
     drivetrain.gear = pedals.gear;
     const speed = speedMs();
     smoothedSteer = input.analogSteer ? input.steer : smoothSteer(smoothedSteer, input.steer, dt, cfg.steering);
@@ -243,13 +248,15 @@ export function createVehicle(
 
     const forwardSpeed = forwardSpeedMs();
     const esc =
-      forwardSpeed > 0 && drivetrain.gear !== -1
+      forwardSpeed > 0 && drivetrain.gear !== -1 && !input.handbrake
         ? stabilityBrake(
             { speedMs: forwardSpeed, steerAngle, yawRate: yawRate(), wheelbase: cfg.wheels.wheelbase, mu: cfg.tire.mu },
             cfg.assists,
           )
         : NO_STABILITY_BRAKE;
-    const baseBrakes = geometry.map((g) => brakeTorque(g, pedals.brake, input.handbrake, esc));
+    const serviceBrakes = geometry.map((g) => serviceBrakeTorque(g, pedals.brake, esc));
+    // The handbrake is a cable on the rear wheels, outside ABS, so it can lock them.
+    const handBrakes = geometry.map((g) => (input.handbrake && !isFrontAxle(g) ? cfg.brakes.handbrakeTorque : 0));
 
     const subDt = dt / WHEEL_SUBSTEPS;
     const forceSums = geometry.map(() => ({ fx: 0, fy: 0 }));
@@ -269,7 +276,7 @@ export function createVehicle(
         const travelSlip = !frame ? 0 : frame.vLong < 0 ? -wheel.slipRatio : wheel.slipRatio;
         wheel.omega = integrateWheelSpin(wheel.omega, {
           driveTorque: driveTorques[i],
-          brakeTorque: absBrakeTorque(baseBrakes[i], travelSlip, cfg.assists),
+          brakeTorque: absBrakeTorque(serviceBrakes[i], travelSlip, cfg.assists) + handBrakes[i],
           tireFx: fx,
           radius: cfg.wheels.radius,
           inertia: cfg.wheels.inertia,
@@ -315,17 +322,9 @@ export function createVehicle(
     return scale(v, -0.5 * airDensity * dragArea * Math.hypot(v.x, v.y, v.z));
   }
 
-  function brakeTorque(
-    g: WheelGeometry,
-    brake: number,
-    handbrake: boolean,
-    esc: { wheel: WheelId | null; torque: number },
-  ): number {
-    const front = isFrontAxle(g);
-    const pedal = brake * (front ? cfg.brakes.maxTorque.front : cfg.brakes.maxTorque.rear);
-    const stability = esc.wheel === g.id ? esc.torque : 0;
-    const hand = handbrake && !front ? cfg.brakes.handbrakeTorque : 0;
-    return pedal + stability + hand;
+  function serviceBrakeTorque(g: WheelGeometry, brake: number, esc: { wheel: WheelId | null; torque: number }): number {
+    const pedal = brake * (isFrontAxle(g) ? cfg.brakes.maxTorque.front : cfg.brakes.maxTorque.rear);
+    return pedal + (esc.wheel === g.id ? esc.torque : 0);
   }
 
   function placeAt(x: number, z: number, yaw: number): void {
@@ -347,6 +346,7 @@ export function createVehicle(
     velocityBeforeStep = { x: 0, y: 0, z: 0 };
     drivetrain.gear = 1;
     smoothedSteer = 0;
+    directionChangeSeconds = 0;
     buoyancy?.reset();
     for (const wheel of wheels) {
       wheel.omega = 0;
@@ -376,6 +376,7 @@ export function createVehicle(
     step,
     reset,
     placeAt,
+    setEnabled: (on) => body.setEnabled(on),
     heading,
     applyMassProperties,
     speedMs,

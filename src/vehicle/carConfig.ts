@@ -52,6 +52,7 @@ export interface CarConfig {
     efficiency: number;
     upshiftRpm: number;
     downshiftRpm: number;
+    standstillShiftDelay: number;
   };
   differential: {
     lockCoeff: number;
@@ -123,16 +124,16 @@ export const defaultCarConfig: CarConfig = {
     antiRoll: { front: 12000, rear: 8000 },
   },
   tire: {
-    mu: 1.05,
+    mu: 1.15,
     nominalLoad: 3500,
     loadSensitivity: 0.1,
     longitudinal: { B: 15, C: 1.5, E: 0.3 },
-    lateral: { B: 14, C: 1.4, E: -0.5 },
+    lateral: { B: 16, C: 1.4, E: -0.5 },
     lowSpeed: 3,
   },
   steering: {
     maxAngleDeg: 32,
-    speedFalloff: 25,
+    speedFalloff: 16,
     rateIn: 2.5,
     rateOut: 4,
   },
@@ -146,7 +147,7 @@ export const defaultCarConfig: CarConfig = {
       [6000, 370],
       [7000, 320],
     ],
-    engineBrakeNm: 60,
+    engineBrakeNm: 180,
     clutchEngageRpm: 2000,
   },
   gearbox: {
@@ -156,6 +157,7 @@ export const defaultCarConfig: CarConfig = {
     efficiency: 0.85,
     upshiftRpm: 6500,
     downshiftRpm: 2500,
+    standstillShiftDelay: 0.4,
   },
   differential: {
     lockCoeff: 80,
@@ -165,7 +167,7 @@ export const defaultCarConfig: CarConfig = {
     handbrakeTorque: 2500,
   },
   resistance: {
-    rollingCoeff: 0.012,
+    rollingCoeff: 0.015,
     dragArea: 0.65,
     airDensity: 1.2,
   },
@@ -175,7 +177,7 @@ export const defaultCarConfig: CarConfig = {
     esc: true,
     absSlip: 0.12,
     absRelease: 0.3,
-    tcSlip: 0.15,
+    tcSlip: 0.05,
     understeerGradient: 0.0025,
     escThreshold: 0.15,
     escGain: 4000,

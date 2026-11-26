@@ -17,14 +17,16 @@ const WHEEL_WIDTH = 0.25;
 const CABIN_SIZE = { x: 1.6, y: 0.5, z: 2 };
 const CABIN_OFFSET_Z = 0.3;
 
-export function createVehicleView(cfg: CarConfig): {
+export interface VehicleView {
   root: Group;
   sync(vehicle: Vehicle, prev: Snapshot, alpha: number): void;
-} {
+}
+
+export function createVehicleView(cfg: CarConfig, bodyColor: string = palette.coral): VehicleView {
   const root = new Group();
   const { halfExtents } = cfg.chassis;
 
-  const bodyMaterial = new MeshStandardMaterial({ color: palette.coral, roughness: 0.4 });
+  const bodyMaterial = new MeshStandardMaterial({ color: bodyColor, roughness: 0.4 });
   const glassMaterial = new MeshStandardMaterial({ color: palette.glass, roughness: 0.15, metalness: 0.5 });
   const tireMaterial = new MeshStandardMaterial({ color: palette.violet, roughness: 0.8 });
 
