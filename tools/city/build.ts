@@ -10,10 +10,12 @@ import { extractFeatures } from './osm.ts';
 import { cityPalette } from './palette.ts';
 import { createFootprintIndex, createRoadClearance, placeLamps, placePalms } from './placements.ts';
 import type { FootprintIndex } from './placements.ts';
-import { pointKey, polylineLength, samplePolyline, slicePolyline } from './polyline.ts';
+import { polylineLength, samplePolyline } from './polyline.ts';
 import { bakeShoreField } from './shoreField.ts';
 import { buildTrafficGraph, laneOffsetOf } from './traffic.ts';
-import { centroid, pointInRing, signedArea } from './projection.ts';
+import { buildWalkwayGraph } from './walkways.ts';
+import { centroid, pointInRing, segmentsCross, signedArea } from './projection.ts';
+import { CURB_HEIGHT, SIDEWALK_WIDTH, junctionCuts, sidewalkPieces } from './sidewalks.ts';
 import type { Area, Building, BuildingStyle, Rect, Ring, Road, RoadKind, Vec2 } from './types.ts';
 
 const SNAPSHOT = 'data/osm/south-beach.json';
@@ -21,10 +23,6 @@ const OVERRIDES = 'data/city/overrides.json';
 const OUTPUT = 'public/city';
 const TILE_SIZE = 250;
 const ROAD_Y: Record<RoadKind, number> = { path: 0.04, service: 0.045, local: 0.05, secondary: 0.055, major: 0.06 };
-const SIDEWALK_WIDTH = 2;
-const CURB_HEIGHT = 0.12;
-const JUNCTION_CLEARANCE = 2.5;
-const MIN_SIDEWALK_LENGTH = 1;
 const MIN_ROAD_LENGTH = 1;
 const LAND_Y = 0;
 const SKIRT_DEPTH = 1.5;
@@ -105,54 +103,10 @@ function tileRuns(points: Vec2[]): { key: string; points: Vec2[] }[] {
   return runs.map((run) => ({ key: run.key, points: points.slice(run.start, Math.min(run.end + 2, points.length)) }));
 }
 
-function junctionCuts(roads: Road[]): (road: Road) => [number, number][] {
-  const nodes = new Map<string, { arms: number; roads: { id: number; half: number }[] }>();
-  for (const road of roads) {
-    if (!road.drivable) continue;
-    road.points.forEach((p, k) => {
-      const key = pointKey(p);
-      const node = nodes.get(key) ?? { arms: 0, roads: [] };
-      node.arms += k === 0 || k === road.points.length - 1 ? 1 : 2;
-      node.roads.push({ id: road.id, half: road.width / 2 });
-      nodes.set(key, node);
-    });
-  }
-  return (road) => {
-    const cuts: [number, number][] = [];
-    let travelled = 0;
-    road.points.forEach((p, k) => {
-      if (k > 0) travelled += Math.hypot(p.x - road.points[k - 1]!.x, p.z - road.points[k - 1]!.z);
-      const node = nodes.get(pointKey(p));
-      if (!node || node.arms < 3) return;
-      const others = node.roads.filter((other) => other.id !== road.id).map((other) => other.half);
-      const cut = Math.max(road.width / 2, ...others) + JUNCTION_CLEARANCE;
-      cuts.push([travelled - cut, travelled + cut]);
-    });
-    return cuts;
-  };
-}
-
-function sidewalkPieces(road: Road, cuts: [number, number][]): Vec2[][] {
-  const length = polylineLength(road.points);
-  const pieces: Vec2[][] = [];
-  let from = 0;
-  for (const [start, end] of [...cuts].sort((a, b) => a[0] - b[0])) {
-    if (start - from >= MIN_SIDEWALK_LENGTH) pieces.push(slicePolyline(road.points, from, start));
-    from = Math.max(from, end);
-  }
-  if (length - from >= MIN_SIDEWALK_LENGTH) pieces.push(slicePolyline(road.points, from, length));
-  return pieces;
-}
-
 function boundsOf(ring: Ring): Rect {
   const xs = ring.map((p) => p.x);
   const zs = ring.map((p) => p.z);
   return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
-}
-
-function segmentsCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
-  const side = (p: Vec2, q: Vec2, r: Vec2): number => Math.sign((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x));
-  return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
 }
 
 function ringInsideRing(inner: Ring, outer: Ring): boolean {
@@ -378,6 +332,7 @@ function main(): void {
   }
   const traffic = buildTrafficGraph(roads, features.signals, mask, footprints);
   const spawn = kerbSpawn(roads, mask, footprints, traffic.graph.junctions);
+  const walkways = buildWalkwayGraph(roads, cutsFor, traffic.graph);
 
   rmSync(OUTPUT, { recursive: true, force: true });
   mkdirSync(`${OUTPUT}/tiles`, { recursive: true });
@@ -413,6 +368,7 @@ function main(): void {
   writeFileSync(`${OUTPUT}/shore.bin`, shore.data);
   bytes += shore.data.byteLength;
   write(`${OUTPUT}/traffic.json`, traffic.graph);
+  write(`${OUTPUT}/walkways.json`, walkways.graph);
   write(`${OUTPUT}/manifest.json`, {
     bounds: {
       minX: round(features.bounds.minX, 2),
@@ -441,6 +397,7 @@ function main(): void {
   console.log(`land fraction: ${landFraction.toFixed(3)}`);
   const signalled = traffic.graph.junctions.filter((j) => j.signal).length;
   console.log(`traffic: ${traffic.lanes} lanes, ${traffic.connectors} connectors, ${traffic.graph.junctions.length} junctions (${traffic.clusteredNodes} OSM junction nodes merged into clusters; ${signalled} signalled from ${features.signals.length} OSM signals), ${traffic.tooTight} connectors under the minimum turn radius dropped, ${(traffic.keptLaneShare * 100).toFixed(1)}% of lane length kept after pruning`);
+  console.log(`walkways: ${walkways.stats.edges} edges, ${walkways.stats.crossings} crossings, ${(walkways.stats.keptShare * 100).toFixed(1)}% of walkway length kept after pruning`);
   console.log(`spawn: (${spawn.x}, ${spawn.z}) yaw ${spawn.yaw} on ${SPAWN_STREET}`);
   console.log(`output: ${(bytes / 1024 / 1024).toFixed(1)} MB`);
   console.log(`build: ${((performance.now() - startedAt) / 1000).toFixed(1)} s`);

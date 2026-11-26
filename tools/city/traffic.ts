@@ -93,7 +93,7 @@ export interface TrafficBuild {
   keptLaneShare: number;
 }
 
-const isTrafficKind = (kind: string): kind is TrafficKind => (KINDS_SLOWEST_FIRST as readonly string[]).includes(kind);
+export const isTrafficKind = (kind: string): kind is TrafficKind => (KINDS_SLOWEST_FIRST as readonly string[]).includes(kind);
 const slower = (a: TrafficKind, b: TrafficKind): TrafficKind => (KINDS_SLOWEST_FIRST.indexOf(a) <= KINDS_SLOWEST_FIRST.indexOf(b) ? a : b);
 export const laneOffsetOf = (road: Road): number => (road.oneway ? 0 : road.width / 4);
 const armKey = (piece: number, atStart: boolean): string => `${piece}:${atStart ? 's' : 'e'}`;

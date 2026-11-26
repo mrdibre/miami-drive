@@ -206,6 +206,10 @@ function offsetPolyline(path: Vec2[], distance: number): Vec2[] {
   });
 }
 
+export function offsetPath(points: Vec2[], distance: number): Vec2[] {
+  return offsetPolyline(dedupe(points), distance);
+}
+
 export function curbedStrip(
   points: Vec2[],
   innerOffset: number,

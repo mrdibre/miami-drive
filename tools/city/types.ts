@@ -64,6 +64,24 @@ export interface TrafficGraphData {
   segments: TrafficSegment[];
 }
 
+export interface WalkwayCrossing {
+  junction: number;
+  group: 0 | 1;
+}
+
+export interface WalkwayEdge {
+  a: number;
+  b: number;
+  points: [number, number][];
+  y: number;
+  crossing: WalkwayCrossing | null;
+}
+
+export interface WalkwayGraphData {
+  nodes: [number, number][];
+  edges: WalkwayEdge[];
+}
+
 export interface Extraction {
   features: CityFeatures;
   warnings: string[];
