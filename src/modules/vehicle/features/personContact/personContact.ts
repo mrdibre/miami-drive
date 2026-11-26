@@ -3,7 +3,7 @@ import { defaultCarConfig } from '../../config';
 
 const IDENTITY: RAPIER.Rotation = { x: 0, y: 0, z: 0, w: 1 };
 
-export interface PersonContact {
+interface PersonContact {
   touching(body: RAPIER.RigidBody, x: number, y: number, z: number): boolean;
 }
 

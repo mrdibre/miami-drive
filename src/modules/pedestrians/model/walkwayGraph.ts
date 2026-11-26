@@ -54,7 +54,7 @@ export interface WalkwayGraph {
   edgesAt(node: number, visit: (edge: number) => void): void;
   sample(edge: number, distance: number, out: WalkPose): WalkPose;
   edgesNear(x: number, z: number, radius: number, visit: (edge: number) => void): void;
-  nearest(x: number, z: number, radius: number, accept: (x: number, z: number) => boolean, out: WalkwaySpot): boolean;
+  nearest(x: number, z: number, radius: number, accept: (edge: number, x: number, z: number) => boolean, out: WalkwaySpot): boolean;
 }
 
 export const isSidewalk = (edge: WalkwayEdge) => edge.crossing === null;
@@ -156,7 +156,7 @@ export function createWalkwayGraph(data: WalkwayGraphData): WalkwayGraph {
   let fromX = 0;
   let fromZ = 0;
   let bestSquared = 0;
-  let accepts: (x: number, z: number) => boolean = () => true;
+  let accepts: (edge: number, x: number, z: number) => boolean = () => true;
   let found: WalkwaySpot = { edge: -1, distance: 0, x: 0, y: 0, z: 0 };
   const measureEdge = (index: number) => {
     const edge = edges[index]!;
@@ -170,7 +170,7 @@ export function createWalkwayGraph(data: WalkwayGraphData): WalkwayGraph {
       const x = ax + dx * t;
       const z = az + dz * t;
       const squared = (x - fromX) ** 2 + (z - fromZ) ** 2;
-      if (squared >= bestSquared || !accepts(x, z)) continue;
+      if (squared >= bestSquared || !accepts(index, x, z)) continue;
       bestSquared = squared;
       found.edge = index;
       found.distance = edge.distances[i]! + (edge.distances[i + 1]! - edge.distances[i]!) * t;

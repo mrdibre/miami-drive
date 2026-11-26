@@ -7,7 +7,7 @@ import { defaultPlayerConfig } from '../../config';
 import type { Control } from '../../model/control';
 import type { Player } from '../../model/player';
 import type { PlayerSnapshot } from '../../model/playerSnapshot';
-import { createLineOfSight, DOOR_COUNT, doorPoint, DRIVER_DOOR, findExitSpot, isAdrift, PASSENGER_DOOR } from './carDoor';
+import { createLineOfSight, DOOR_COUNT, doorPoint, DRIVER_DOOR, findExitSpot, isAdrift, PASSENGER_DOOR, REAR_DOOR } from './carDoor';
 
 const ENTER_HINT = 'F — entrar no carro';
 const STOP_TO_EXIT_HINT = 'Pare o carro para sair';
@@ -87,6 +87,17 @@ export function createEnterExitCar({
     return reachable.door >= 0 ? reachable : null;
   };
 
+  const isDoorOpen = (car: Car, index: number) => {
+    doorPoint(car.vehicle, defaultPlayerConfig, index, door);
+    return lineOfSight(car.vehicle.body.translation(), door, defaultPlayerConfig.capsule.radius, car.vehicle.body);
+  };
+
+  const placeDriverDoor = (car: Car, entering: number) => {
+    const preferred = entering === DRIVER_DOOR ? PASSENGER_DOOR : DRIVER_DOOR;
+    if (isDoorOpen(car, preferred) || (entering !== REAR_DOOR && isDoorOpen(car, REAR_DOOR))) return;
+    doorPoint(car.vehicle, defaultPlayerConfig, preferred, door);
+  };
+
   const startEntering = (car: Car, index: number) => {
     const driven = car.role === 'traffic';
     traffic?.release(car);
@@ -102,7 +113,7 @@ export function createEnterExitCar({
     player.setActive(false);
     control.beginEntering(car);
     if (!driven) return;
-    doorPoint(car.vehicle, defaultPlayerConfig, index === DRIVER_DOOR ? PASSENGER_DOOR : DRIVER_DOOR, door);
+    placeDriverDoor(car, index);
     onCarjack(car, door.x, door.z);
   };
 

@@ -10,6 +10,7 @@ export type LineOfSight = (from: Vec3, to: Vec3, margin: number, car: RAPIER.Rig
 export const DOOR_COUNT = 3;
 export const DRIVER_DOOR = 0;
 export const PASSENGER_DOOR = 1;
+export const REAR_DOOR = 2;
 
 const GROUND_PROBE_LIFT = 1;
 const GROUND_PROBE_DEPTH = 3;
@@ -36,7 +37,7 @@ const doorLocal: Vec3 = { x: 0, y: 0, z: 0 };
 export function doorPoint(vehicle: Vehicle, cfg: PlayerConfig, index: number, out: Vec3): Vec3 {
   const { halfExtents } = vehicle.cfg.chassis;
   const side = halfExtents.x + cfg.car.doorGap;
-  const rear = index === 2;
+  const rear = index === REAR_DOOR;
   doorLocal.x = rear ? 0 : index === 0 ? -side : side;
   doorLocal.z = rear ? halfExtents.z + cfg.car.rearGap : cfg.car.doorOffsetZ;
   return carToWorld(vehicle.body, doorLocal, out);

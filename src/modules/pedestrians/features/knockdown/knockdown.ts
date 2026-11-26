@@ -8,17 +8,16 @@ import type { Surroundings } from '../../model/surroundings';
 
 const LYING_PITCH = Math.PI / 2;
 const FALL_RATE = 4;
-const LAUNCH_LIFT = 0.05;
+const RAY_LIFT = 0.2;
+const WALL_CLEARANCE = 0.05;
 const MAX_AIR_SECONDS = 4;
 const MIN_GROUND_NORMAL_Y = 0.7;
 const PUSH_OUT_MARGIN = 0.05;
 const ARC_GROUPS = queryGroups(GROUP_WORLD);
 const ARC_FLAGS = RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
 
-export type Contact = 'none' | 'launched' | 'pushed';
-
 export interface Knockdown {
-  collide(p: Pedestrian, cars: readonly Car[], surroundings: Surroundings, dt: number): Contact;
+  pushedAside(p: Pedestrian, cars: readonly Car[], surroundings: Surroundings, dt: number): boolean;
   fall(p: Pedestrian, dt: number): boolean;
 }
 
@@ -27,6 +26,7 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
   const contact = createPersonContact(cfg.capsule.radius, cfg.capsule.halfHeight);
   const reach = Math.hypot(halfExtents.x, halfExtents.z) + cfg.capsule.radius + cfg.capsule.halfHeight;
   const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+  const backOff = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
   const centre = { x: 0, y: 0, z: 0 };
   const right = { x: 0, z: 0 };
   const back = { x: 0, z: 0 };
@@ -51,7 +51,6 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
     p.vx = v.x * k.carVelocityScale + right.x * side;
     p.vy = k.liftSpeed;
     p.vz = v.z * k.carVelocityScale + right.z * side;
-    p.y += LAUNCH_LIFT;
     p.yaw = Math.atan2(p.x - car.x, p.z - car.z);
     p.state = 'airborne';
     p.stateSeconds = 0;
@@ -88,6 +87,21 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
     return (v.x * dx + v.z * dz) / length - Math.max(0, ownAway);
   }
 
+  function cast(r: RAPIER.Ray, x: number, y: number, z: number, dx: number, dy: number, dz: number) {
+    r.origin.x = x;
+    r.origin.y = y;
+    r.origin.z = z;
+    r.dir.x = dx;
+    r.dir.y = dy;
+    r.dir.z = dz;
+    return world.castRayAndGetNormal(r, 1, true, ARC_FLAGS, ARC_GROUPS);
+  }
+
+  function land(p: Pedestrian): void {
+    p.state = 'lying';
+    p.stateSeconds = 0;
+  }
+
   function fly(p: Pedestrian, dt: number): void {
     p.stateSeconds += dt;
     if (p.stateSeconds > MAX_AIR_SECONDS) {
@@ -95,37 +109,45 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
       return;
     }
     p.vy -= cfg.knockdown.gravity * dt;
-    ray.origin.x = p.x;
-    ray.origin.y = p.y;
-    ray.origin.z = p.z;
-    ray.dir.x = p.vx * dt;
-    ray.dir.y = p.vy * dt;
-    ray.dir.z = p.vz * dt;
-    const hit = world.castRayAndGetNormal(ray, 1, true, ARC_FLAGS, ARC_GROUPS);
-    if (!hit || hit.timeOfImpact <= 0) {
-      p.x += ray.dir.x;
-      p.y += ray.dir.y;
-      p.z += ray.dir.z;
+    const dx = p.vx * dt;
+    const dy = p.vy * dt;
+    const dz = p.vz * dt;
+    const hit = cast(ray, p.x, p.y + RAY_LIFT, p.z, dx, dy - RAY_LIFT, dz);
+    if (!hit) {
+      p.x += dx;
+      p.y += dy;
+      p.z += dz;
       return;
     }
-    p.x += ray.dir.x * hit.timeOfImpact;
-    p.y += ray.dir.y * hit.timeOfImpact;
-    p.z += ray.dir.z * hit.timeOfImpact;
+    const t = hit.timeOfImpact;
+    if (t <= 0) {
+      if (p.vy <= 0) land(p);
+      return;
+    }
+    const hitX = p.x + dx * t;
+    const hitY = p.y + RAY_LIFT + (dy - RAY_LIFT) * t;
+    const hitZ = p.z + dz * t;
     if (hit.normal.y >= MIN_GROUND_NORMAL_Y) {
-      p.state = 'lying';
-      p.stateSeconds = 0;
+      p.x = hitX;
+      p.y = hitY;
+      p.z = hitZ;
+      land(p);
       return;
     }
     const across = Math.hypot(hit.normal.x, hit.normal.z) || 1;
-    p.x += (hit.normal.x / across) * p.radius;
-    p.z += (hit.normal.z / across) * p.radius;
+    const outX = (hit.normal.x / across) * p.radius;
+    const outZ = (hit.normal.z / across) * p.radius;
+    const cornered = cast(backOff, hitX + outX * WALL_CLEARANCE, hitY, hitZ + outZ * WALL_CLEARANCE, outX, 0, outZ) !== null;
+    p.x = cornered ? hitX : hitX + outX;
+    p.y += dy * t;
+    p.z = cornered ? hitZ : hitZ + outZ;
     p.vx = 0;
     p.vz = 0;
     p.vy = Math.min(p.vy, 0);
   }
 
   return {
-    collide(p, cars, s, dt) {
+    pushedAside(p, cars, s, dt) {
       centre.x = p.x;
       centre.y = p.y + centreHeight(cfg);
       centre.z = p.z;
@@ -139,21 +161,21 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
         if (!contact.touching(body, centre.x, centre.y, centre.z)) continue;
         if (body === p.knockedBy) {
           latched = true;
-          touched = body;
+          touched ??= body;
           continue;
         }
         const car = body.translation();
         const v = body.velocityAtPoint(centre);
         if (closingSpeed(p, v, car, dt) > cfg.knockdown.minRelativeSpeed) {
           launch(p, body, v, car);
-          return 'launched';
+          return false;
         }
         touched ??= body;
       }
       if (!latched) p.knockedBy = null;
-      if (!touched) return 'none';
-      pushOut(p, touched, latched);
-      return 'pushed';
+      if (!touched) return false;
+      pushOut(p, touched, touched === p.knockedBy);
+      return true;
     },
     fall(p, dt) {
       p.pitch = Math.min(p.pitch + FALL_RATE * dt, LYING_PITCH);

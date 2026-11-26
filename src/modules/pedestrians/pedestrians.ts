@@ -14,7 +14,7 @@ import {
   type PedestrianPose,
 } from './model/pedestrian';
 import { createSurroundings, type PedestrianWorld } from './model/surroundings';
-import { isSidewalk, type WalkwayGraph } from './model/walkwayGraph';
+import { isSidewalk, type WalkwayGraph, type WalkwaySpot } from './model/walkwayGraph';
 import { createCrossing } from './features/crossing/crossing';
 import { createFleeing } from './features/fleeing/fleeing';
 import { createKnockdown } from './features/knockdown/knockdown';
@@ -56,6 +56,7 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
   let current: PedestrianWorld;
 
   const anyEdge = () => true;
+  const nearestSpot: WalkwaySpot = { edge: -1, distance: 0, x: 0, y: 0, z: 0 };
   const sidewalkEdge = (edge: number) => isSidewalk(graph.edges[edge]!);
 
   function enterOrWait(p: Pedestrian, edge: number): number {
@@ -92,13 +93,20 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
   }
 
   function headBack(p: Pedestrian, radius: number, awayX: number, awayZ: number): void {
-    p.state = rejoining.aim(p, radius, awayX, awayZ) ? 'returning' : 'stranded';
+    if (rejoining.aim(p, radius, awayX, awayZ)) p.state = 'returning';
+    else if (rejoining.bolt(p, awayX, awayZ)) p.state = 'bolting';
+    else p.state = 'stranded';
   }
 
-  function getUp(p: Pedestrian): void {
-    headBack(p, cfg.knockdown.rejoinRadius, 0, 0);
-    p.body.setEnabled(true);
-    teleportBody(p, cfg);
+  const headAwayFromThreat = (p: Pedestrian) => headBack(p, cfg.knockdown.returnRadius, p.x - p.threatX, p.z - p.threatZ);
+
+  function stand(p: Pedestrian, dt: number): boolean {
+    if (!rejoining.rise(p, dt)) return false;
+    if (!p.body.isEnabled()) {
+      p.body.setEnabled(true);
+      teleportBody(p, cfg);
+    }
+    return true;
   }
 
   function rejoin(p: Pedestrian): void {
@@ -115,20 +123,24 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
         return;
       case 'airborne':
       case 'lying':
-        if (knockdown.fall(p, dt)) getUp(p);
+        if (knockdown.fall(p, dt)) headAwayFromThreat(p);
         return;
       case 'returning':
-        if (rejoining.step(p, dt, cfg.flee.speed)) rejoin(p);
+        if (stand(p, dt) && rejoining.walkTo(p, dt, cfg.flee.speed)) rejoin(p);
+        return;
+      case 'bolting':
+        if (stand(p, dt) && rejoining.run(p, dt, cfg.flee.speed, cfg.flee.seconds)) p.state = 'stranded';
         return;
       case 'stranded':
-        rejoining.rise(p, dt);
+        stand(p, dt);
     }
   }
 
   function collide(p: Pedestrian, dt: number): void {
-    if (p.state === 'airborne' || knockdown.collide(p, current.cars, surroundings, dt) !== 'pushed') return;
-    if (isOnPath(p)) headBack(p, cfg.knockdown.rejoinRadius, 0, 0);
-    if (p.state !== 'lying') moveBody(p, cfg);
+    if (p.state === 'airborne' || !knockdown.pushedAside(p, current.cars, surroundings, dt)) return;
+    p.y = groundHeight(p.x, p.y, p.z);
+    if (isOnPath(p)) headAwayFromThreat(p);
+    if (p.body.isEnabled()) moveBody(p, cfg);
   }
 
   function spreadAlarm(source: Pedestrian): void {
@@ -219,15 +231,15 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
       resetBehaviour(p, cfg);
       p.x = x;
       p.z = z;
-      if (!rejoining.aim(p, cfg.carjack.rejoinRadius, ux, uz)) {
+      if (!graph.nearest(x, z, cfg.carjack.returnRadius, anyEdge, nearestSpot)) {
         spawning.release(p);
         return;
       }
-      p.y = groundHeight(x, p.targetY, z);
+      p.y = groundHeight(x, nearestSpot.y, z);
       p.yaw = Math.atan2(-ux, -uz);
       p.threatX = x - ux * CARJACK_THREAT_DISTANCE;
       p.threatZ = z - uz * CARJACK_THREAT_DISTANCE;
-      p.state = 'returning';
+      headBack(p, cfg.carjack.returnRadius, ux, uz);
       teleportBody(p, cfg);
     },
   };

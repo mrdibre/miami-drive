@@ -45,10 +45,10 @@ export interface PedestrianConfig {
     liftSpeed: number;
     gravity: number;
     downSeconds: number;
-    rejoinRadius: number;
+    returnRadius: number;
   };
   carjack: {
-    rejoinRadius: number;
+    returnRadius: number;
   };
 }
 
@@ -97,9 +97,9 @@ export const defaultPedestrianConfig: PedestrianConfig = {
     liftSpeed: 3,
     gravity: 9.81,
     downSeconds: 3,
-    rejoinRadius: 3,
+    returnRadius: 15,
   },
   carjack: {
-    rejoinRadius: 30,
+    returnRadius: 15,
   },
 };

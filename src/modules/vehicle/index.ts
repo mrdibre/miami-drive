@@ -8,5 +8,5 @@ export { createVehicleLights, type VehicleLights } from './features/lights/vehic
 export { createTelemetry, type Telemetry } from './features/telemetry/telemetry';
 export { addTelemetryDebugControls } from './features/telemetry/telemetryDebug';
 export { createCarReset } from './features/reset/carReset';
-export { createPersonContact, type PersonContact } from './features/personContact/personContact';
+export { createPersonContact } from './features/personContact/personContact';
 export { addDebugControls } from './features/debug/debugControls';

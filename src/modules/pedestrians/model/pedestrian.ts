@@ -11,7 +11,7 @@ export interface PedestrianPose {
   active: boolean;
 }
 
-export type PedestrianState = 'walking' | 'fleeing' | 'airborne' | 'lying' | 'returning' | 'stranded';
+export type PedestrianState = 'walking' | 'fleeing' | 'airborne' | 'lying' | 'returning' | 'bolting' | 'stranded';
 
 export interface Pedestrian extends PedestrianPose {
   readonly body: RAPIER.RigidBody;
