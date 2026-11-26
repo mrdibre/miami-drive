@@ -1,7 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { closerHeading, isOpenStreet, type RoadIndex } from '../../../city';
+import { closerHeading, FALL_LIMIT_Y, isOpenStreet, type RoadIndex } from '../../../city';
 import type { Car } from '../../../traffic';
-import { defaultCarConfig, FALL_LIMIT_Y } from '../../../vehicle';
+import { defaultCarConfig } from '../../../vehicle';
 import { defaultPlayerConfig } from '../../config';
 import type { Player } from '../../model/player';
 import type { PlayerSnapshot } from '../../model/playerSnapshot';

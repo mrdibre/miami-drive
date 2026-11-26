@@ -22,6 +22,7 @@ import type { BuildingMesh, CityData, MeshArrays } from './model/cityData';
 import { createLampPool, type LampPool } from './model/lampPool';
 
 export const WATER_LEVEL = -0.3;
+export const FALL_LIMIT_Y = -3.5;
 const OCEAN_MARGIN = 2000;
 const PALM_TRUNK_HEIGHT = 7;
 const PALM_CROWN_HEIGHT = 2.5;

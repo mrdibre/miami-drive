@@ -1,10 +1,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { closerHeading, isOpenStreet, type RoadIndex } from '../../../city';
+import { closerHeading, FALL_LIMIT_Y, isOpenStreet, type RoadIndex } from '../../../city';
 import { captureSnapshot } from '../../model/snapshot';
 import type { Vehicle } from '../../model/vehicle';
 import type { Snapshot } from '../../model/vehicleView';
-
-export const FALL_LIMIT_Y = -3.5;
 
 type ResettableCar = { vehicle: Vehicle; snapshot: Snapshot };
 

@@ -3,9 +3,10 @@ import { createChaseCamera } from '../modules/camera';
 import { createFixedStepper } from '../shared/time/fixedStepper';
 import { createGameClock } from '../shared/time/gameClock';
 import { createInputSource, NEUTRAL_INPUT, PARKED_INPUT } from '../shared/input/input';
-import { createBenchmarkDrive, createDebugPanel, createLaunchCar, showBenchmarkNeedsCity, type BenchmarkDrive } from '../modules/debug';
+import { createBenchmarkDrive, createLaunchCar, showBenchmarkNeedsCity, type BenchmarkDrive } from '../modules/debug';
 import { createPhysicsWorld } from '../shared/physics/physicsWorld';
 import {
+  besidePassengerDoor,
   createCarImpact,
   createEnterExitCar,
   createPlayer,
@@ -13,6 +14,7 @@ import {
   createPlayerView,
   createRespawn,
   defaultPlayerConfig,
+  placeAfterWorldStep,
   type Control,
   type PlayerMode,
 } from '../modules/player';
@@ -58,22 +60,13 @@ import {
   type StreetLights,
 } from '../modules/city';
 import { createSky } from '../modules/environment';
+import { createDebugControls } from './debugControls';
 
 const MAX_FRAME_SECONDS = 0.25;
 const PHYSICS_STEP_SECONDS = 1 / 60;
 const TRACK_SPAWN = { position: { x: 0, y: 1, z: 10 }, yaw: 0 };
 const CAMERA_WATER_CLEARANCE = 0.4;
 const LOADING_TEXT = 'Carregando a cidade…';
-const PLAYER_SPAWN_DOOR_GAP = 2;
-const PLAYER_SPAWN_DOOR_Z = -0.3;
-
-function besidePassengerDoor({ position, yaw }: { position: { x: number; z: number }; yaw: number }): { x: number; z: number } {
-  const localX = defaultCarConfig.chassis.halfExtents.x + PLAYER_SPAWN_DOOR_GAP;
-  return {
-    x: position.x + Math.cos(yaw) * localX + Math.sin(yaw) * PLAYER_SPAWN_DOOR_Z,
-    z: position.z - Math.sin(yaw) * localX + Math.cos(yaw) * PLAYER_SPAWN_DOOR_Z,
-  };
-}
 
 function loadCityAndTraffic(): Promise<[CityData, TrafficGraphData]> {
   return Promise.all([
@@ -146,9 +139,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const carImpact = createCarImpact(world, player, defaultPlayerConfig);
   const playerView = createPlayerView(defaultPlayerConfig);
   scene.add(playerView.root);
-  // Scene queries only see colliders after a world step, and placing the player probes for the ground.
-  world.step();
-  player.placeAt(playerSpawn.x, playerSpawn.z, spawn.yaw);
+  placeAfterWorldStep(world, player, playerSpawn, spawn.yaw);
   let mode: PlayerMode = bench ? 'car' : 'foot';
   const chaseCamera = createChaseCamera(camera, renderer.domElement, roadIndex ? WATER_LEVEL + CAMERA_WATER_CLEARANCE : null);
   const input = createInputSource(window);
@@ -205,10 +196,9 @@ export async function startGame(host: HTMLElement): Promise<void> {
     },
   };
   const launchCar = createLaunchCar({ player, cars, traffic, control });
-  const debugPanel = createDebugPanel({
+  const debugPanel = createDebugControls({
     vehicle: ownCar.vehicle,
     drivenVehicle: () => current.vehicle,
-    playerConfig: defaultPlayerConfig,
     launchCarAtPlayer: launchCar.launchCarAtPlayer,
     clock,
     telemetry,
@@ -220,8 +210,6 @@ export async function startGame(host: HTMLElement): Promise<void> {
     water: cityScene,
     trafficGraph,
     traffic,
-    trafficConfig: defaultTrafficConfig,
-    breakablesConfig: defaultBreakablesConfig,
     quality,
     setQuality: (level) => {
       setQuality(level);
@@ -265,8 +253,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
     clock.advance(dt);
     const { steps, alpha } = stepper.advance(dt);
-    if (benchSample) {
-      bench!.place(current, benchSample);
+    if (bench && benchSample) {
+      bench.place(current, benchSample);
     } else {
       for (let i = 0; i < steps; i++) {
         if (driven) {
