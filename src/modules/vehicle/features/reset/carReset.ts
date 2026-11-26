@@ -1,16 +1,12 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { closerHeading, FALL_LIMIT_Y, isOpenStreet, type RoadIndex } from '../../../city';
-import { captureSnapshot } from '../../model/snapshot';
-import type { Vehicle } from '../../model/vehicle';
-import type { Snapshot } from '../../model/vehicleView';
-
-type ResettableCar = { vehicle: Vehicle; snapshot: Snapshot };
+import { captureSnapshot, type SnapshotCar } from '../../model/snapshot';
 
 export function createCarReset(
   world: RAPIER.World,
   roadIndex: RoadIndex | null,
   telemetry: { abortRuns(): void },
-): { reset(car: ResettableCar): void; hasSunk(car: ResettableCar): boolean } {
+): { reset(car: SnapshotCar): void; hasSunk(car: SnapshotCar): boolean } {
   return {
     reset(car) {
       const { vehicle } = car;

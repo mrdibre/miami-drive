@@ -10,7 +10,7 @@ module, each slice owns one behaviour end to end. The module list itself is what
 src/
 ├── main.ts          entry point
 ├── app/             composition root: loading, module creation, the frame loop, control routing
-├── shared/          game-agnostic kernel (time, input, base physics, theme, debug-field helpers)
+├── shared/          game-agnostic kernel: code any game could reuse, knowing nothing about modules
 └── modules/<name>/
     ├── index.ts     the module's public API, the only file other code may import
     ├── config.ts    the module's tunables, when it has them
@@ -20,12 +20,13 @@ src/
 ```
 
 Small modules stay flat: their few files sit at the module root, with no `model/` or `features/`. A module grows
-the full anatomy when it has more than one behaviour worth naming.
+the full anatomy when it has more than one behaviour worth naming. A slice may own its own `config.ts` when it alone
+uses those values, such as a breakable-props slice; the module-level `config.ts` holds what several slices share.
 
 `index.ts` re-exports, by name, only what something outside the module uses. `export *` is not used, and an export
 that loses its last outside user is deleted, so the index always reads as the module's real surface.
 
-## The six rules
+## The rules
 
 1. Outside a module, only its `index.ts` may be imported.
 2. Inside a module, `features/<a>` never imports `features/<b>`.
@@ -33,6 +34,8 @@ that loses its last outside user is deleted, so the index always reads as the mo
 4. Modules never import `app/`.
 5. `shared/` imports nothing from `modules/` or `app/`.
 6. There are no circular dependencies anywhere in `src/`.
+7. A slice never imports its module's root composer (`<name>.ts`); `config.ts` and `index.ts` are the only root files it
+   may reach.
 
 `npm run lint:deps` enforces them with dependency-cruiser (`.dependency-cruiser.cjs`), and `npm run check` runs it
 alongside the typecheck and the build. A violation fails the gate; the fix is to move code, not to loosen the rule.
@@ -60,7 +63,10 @@ nothing about the game.
   module-root composer (`<name>.ts`) does it, and the slices stay unaware of each other.
 - **Debug controls** belong to the module that owns the values. Each such module exports `addDebugControls(gui, …)`
   and `app/` adds them to the panel in order; the `debug` module keeps only the panel shell and what no single module
-  owns.
+  owns. Because they live next to the values they edit, a module may export more than one debug-controls function
+  when its panel folders are not adjacent.
+- **Call order** lives in `app/game.ts`, for both the per-step and the per-frame updates, and it is load-bearing: a
+  new module's per-step update gets a call there, in the right place.
 
 ## Why slices live inside modules
 

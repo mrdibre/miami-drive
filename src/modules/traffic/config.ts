@@ -1,5 +1,7 @@
 import type { TrafficKind } from './model/trafficGraph';
 
+export const MAX_TRAFFIC_CARS = 32;
+
 export interface TrafficConfig {
   laneSpeed: Record<TrafficKind, number>;
   turn: {

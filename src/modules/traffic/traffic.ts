@@ -3,7 +3,7 @@ import { Quaternion, Vector3, type Camera, type Scene } from 'three/webgpu';
 import { PARKED_INPUT } from '../../shared/input/input';
 import { palette } from '../../shared/theme/palette';
 import { captureSnapshot, defaultCarConfig, createVehicle, createVehicleLights, createVehicleView, type Vehicle } from '../vehicle';
-import type { TrafficConfig } from './config';
+import { MAX_TRAFFIC_CARS, type TrafficConfig } from './config';
 import type { TrafficGraph } from './model/trafficGraph';
 import type { Car, Driver, Slot, TrafficObstacles } from './model/types';
 import { createDriver } from './features/aiDriver/driver';
@@ -11,8 +11,6 @@ import { createPerception } from './features/perception/perception';
 import { createSignals } from './features/signals/signals';
 import { createSignalView } from './features/signals/signalView';
 import { createSpawning } from './features/spawning/spawning';
-
-export const MAX_TRAFFIC_CARS = 32;
 
 const IDLE_SPAWN = { position: { x: 0, y: 1, z: 0 }, yaw: 0 };
 

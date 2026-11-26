@@ -1,6 +1,6 @@
 import type { GameClock } from '../../../../shared/time/gameClock';
 import type { CityManifest } from '../../../city';
-import { captureSnapshot, type Snapshot, type Vehicle } from '../../../vehicle';
+import { captureSnapshot, type SnapshotCar } from '../../../vehicle';
 import { BENCH_HOUR, createBenchmark, type BenchSample } from './benchmark';
 
 export interface BenchmarkDrive {
@@ -8,7 +8,7 @@ export interface BenchmarkDrive {
   readonly start: BenchSample;
   hold(clock: GameClock): void;
   sample(dt: number, gpuMs: number | null, clock: GameClock): BenchSample | null;
-  place(car: { vehicle: Vehicle; snapshot: Snapshot }, sample: BenchSample): void;
+  place(car: SnapshotCar, sample: BenchSample): void;
 }
 
 export function createBenchmarkDrive(manifest: CityManifest, qualityLabel: () => string): BenchmarkDrive | null {

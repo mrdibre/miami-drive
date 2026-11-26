@@ -20,7 +20,7 @@ export function addDebugControls(
   const { assists, ...tuning } = vehicle.cfg;
   const { assists: assistDefaults, ...tuningDefaults } = structuredClone(defaultCarConfig);
   addConfigFields(car, tuning, tuningDefaults, '', SOURCE_ONLY_PATHS);
-  addSourceOnlyNote(car, vehicle.cfg, SOURCE_ONLY_PATHS, 'carConfig.ts');
+  addSourceOnlyNote(car, vehicle.cfg, SOURCE_ONLY_PATHS, 'vehicle/config.ts');
   const { chassis } = vehicle.cfg;
   car.onChange(({ object }) => {
     if (object !== chassis && object !== chassis.inertia) return;

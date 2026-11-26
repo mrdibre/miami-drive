@@ -14,9 +14,8 @@ import {
 } from 'three/webgpu';
 import { addConfigFields } from '../../../../shared/debug/configFields';
 import { palette } from '../../../../shared/theme/palette';
-import { defaultTrafficConfig } from '../../config';
+import { defaultTrafficConfig, MAX_TRAFFIC_CARS } from '../../config';
 import type { TrafficGraph } from '../../model/trafficGraph';
-import { MAX_TRAFFIC_CARS, type Traffic } from '../../traffic';
 
 const TRAFFIC_LINE_Y = 0.3;
 const STOP_DOT_RADIUS = 0.6;
@@ -61,7 +60,7 @@ function createTrafficOverlay(graph: TrafficGraph): Group {
 
 export function addDebugControls(
   gui: GUI,
-  { scene, graph, traffic, cars }: { scene: Scene; graph: TrafficGraph | null; traffic: Traffic | null; cars: number },
+  { scene, graph, traffic, cars }: { scene: Scene; graph: TrafficGraph | null; traffic: { setTarget(count: number): void; readonly trafficCount: number; readonly recyclableCount: number } | null; cars: number },
 ): { showCars(count: number): void; update(): void } | null {
   if (!graph) return null;
   const folder = gui.addFolder('Traffic');

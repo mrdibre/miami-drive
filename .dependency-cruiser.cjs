@@ -38,6 +38,16 @@ module.exports = {
       },
     },
     {
+      name: 'features-not-to-composer',
+      comment: 'A feature slice never imports the module-root composer; only config.ts and index.ts live at the root for slices.',
+      severity: 'error',
+      from: { path: '^src/modules/([^/]+)/features/' },
+      to: {
+        path: '^src/modules/$1/[^/]+\\.ts$',
+        pathNot: '^src/modules/$1/(config|index)\\.ts$',
+      },
+    },
+    {
       name: 'model-not-to-features',
       severity: 'error',
       from: { path: '^src/modules/[^/]+/model/' },

@@ -32,7 +32,7 @@ const FALLEN_SIDES = 8;
 const GRID_CELL = 16;
 // The break has to land before the step in which the car reaches the post, or the static collider has already stopped it.
 const LOOKAHEAD_STEPS = 2;
-const FALL_LIMIT_Y = -3;
+const FALLEN_POLE_LIMIT_Y = -3;
 const NO_LAMP = -1;
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 const CAR_QUERY_GROUPS = queryGroups(GROUP_CAR);
@@ -332,7 +332,7 @@ export function createLampPosts(
         if (slotLamp[slot] === NO_LAMP) continue;
         const body = slotBodies[slot]!;
         const t = body.translation();
-        if (t.y < FALL_LIMIT_Y) {
+        if (t.y < FALLEN_POLE_LIMIT_Y) {
           releaseSlot(slot);
           continue;
         }
