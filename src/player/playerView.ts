@@ -1,5 +1,5 @@
 import { BoxGeometry, CapsuleGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three/webgpu';
-import { palette } from '../theme/palette';
+import { palette } from '../shared/theme/palette';
 import type { Snapshot } from '../vehicle/vehicleView';
 import type { Player } from './player';
 import type { PlayerConfig } from './playerConfig';

@@ -1,5 +1,5 @@
 import { Color, InstancedMesh, Matrix4, MeshBasicMaterial, SphereGeometry } from 'three/webgpu';
-import { palette } from '../theme/palette';
+import { palette } from '../shared/theme/palette';
 import type { SignalState, Signals } from './signals';
 import type { LanePose, TrafficGraph } from './trafficGraph';
 

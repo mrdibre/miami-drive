@@ -1,4 +1,4 @@
-import type { DriverInput } from '../core/input';
+import type { DriverInput } from '../shared/input/input';
 import { STANDSTILL_SPEED_MS } from '../vehicle/drivetrain';
 import { maxSteerAngle } from '../vehicle/steering';
 import type { Vehicle } from '../vehicle/vehicle';

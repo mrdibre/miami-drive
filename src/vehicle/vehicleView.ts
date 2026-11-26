@@ -7,7 +7,7 @@ import {
   Quaternion,
   Vector3,
 } from 'three/webgpu';
-import { palette } from '../theme/palette';
+import { palette } from '../shared/theme/palette';
 import { wheelGeometry, type CarConfig } from './carConfig';
 import type { Vehicle } from './vehicle';
 

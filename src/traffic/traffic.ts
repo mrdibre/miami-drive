@@ -1,7 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Frustum, Matrix4, Quaternion, Sphere, Vector3, type Camera, type Scene } from 'three/webgpu';
-import { PARKED_INPUT, type DriverInput } from '../core/input';
-import { palette } from '../theme/palette';
+import { PARKED_INPUT, type DriverInput } from '../shared/input/input';
+import { palette } from '../shared/theme/palette';
 import { defaultCarConfig } from '../vehicle/carConfig';
 import { createVehicle, type Vehicle } from '../vehicle/vehicle';
 import { createVehicleLights, type VehicleLights } from '../vehicle/vehicleLights';

@@ -16,8 +16,8 @@ import { createFacadeMaterial } from '../render/facadeMaterial';
 import { createGroundMaterial } from '../render/groundMaterial';
 import { createShoreTexture } from '../render/shoreField';
 import { createWater } from '../render/waterMaterial';
-import { nightFactor } from '../render/timeUniforms';
-import { palette } from '../theme/palette';
+import { nightFactor } from '../shared/time/timeUniforms';
+import { palette } from '../shared/theme/palette';
 import type { BuildingMesh, CityData, MeshArrays } from './cityData';
 import { createLampPool, type LampPool } from './streetLights';
 

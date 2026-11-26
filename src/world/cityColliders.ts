@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { WORLD_COLLISION_GROUPS } from '../physics/collisionGroups';
+import { WORLD_COLLISION_GROUPS } from '../shared/physics/collisionGroups';
 import type { CityData, CityTile } from './cityData';
 
 const FRICTION = 1.0;

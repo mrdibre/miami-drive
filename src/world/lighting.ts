@@ -1,5 +1,5 @@
 import { Color, MathUtils } from 'three/webgpu';
-import { palette } from '../theme/palette';
+import { palette } from '../shared/theme/palette';
 
 export interface LightingState {
   sunColor: string;

@@ -11,8 +11,8 @@ import {
   RingGeometry,
 } from 'three/webgpu';
 import { abs, color, float, fract, fwidth, max, min, mix, positionWorld, smoothstep } from 'three/tsl';
-import { WORLD_COLLISION_GROUPS } from '../physics/collisionGroups';
-import { palette } from '../theme/palette';
+import { WORLD_COLLISION_GROUPS } from '../shared/physics/collisionGroups';
+import { palette } from '../shared/theme/palette';
 
 const HALF_EXTENT = 1000;
 const WALL_HALF_HEIGHT = 0.5;

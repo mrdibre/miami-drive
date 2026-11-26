@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { DriverInput } from '../core/input';
-import { CAR_COLLISION_GROUPS, GROUP_CAR, GROUP_WORLD, queryGroups } from '../physics/collisionGroups';
+import type { DriverInput } from '../shared/input/input';
+import { CAR_COLLISION_GROUPS, GROUP_CAR, GROUP_WORLD, queryGroups } from '../shared/physics/collisionGroups';
 import { absBrakeTorque, stabilityBrake, tractionControlFactor } from './assists';
 import { createBuoyancy } from './buoyancy';
 import { wheelGeometry, type CarConfig, type WheelGeometry, type WheelId } from './carConfig';
@@ -17,7 +17,7 @@ import {
 import { maxSteerAngle, smoothSteer } from './steering';
 import { antiRollForces, integrateWheelSpin, springForce } from './suspension';
 import { slipAngle, slipRatio, tireForces } from './tire';
-import { add, cross, dot, normalize, rotate, scale, type Vec3 } from './vec3';
+import { add, cross, dot, normalize, rotate, scale, type Vec3 } from '../shared/physics/vec3';
 
 interface WheelState {
   compression: number;

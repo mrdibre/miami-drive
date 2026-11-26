@@ -1,6 +1,6 @@
 import { DataTexture, Group, LinearFilter, PointLight, RedFormat, UnsignedByteType } from 'three/webgpu';
-import { nightFactor } from '../render/timeUniforms';
-import { palette } from '../theme/palette';
+import { nightFactor } from '../shared/time/timeUniforms';
+import { palette } from '../shared/theme/palette';
 import type { CityManifest } from './cityData';
 
 export const POOL_TEXEL_METERS = 2;

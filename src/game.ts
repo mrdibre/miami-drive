@@ -1,11 +1,11 @@
 import { Quaternion, Vector3 } from 'three/webgpu';
 import { createChaseCamera } from './camera/chaseCamera';
-import { createFixedStepper } from './core/fixedStepper';
-import { createGameClock } from './core/gameClock';
-import { createInputSource, PARKED_INPUT, type InputFrame } from './core/input';
+import { createFixedStepper } from './shared/time/fixedStepper';
+import { createGameClock } from './shared/time/gameClock';
+import { createInputSource, PARKED_INPUT, type InputFrame } from './shared/input/input';
 import { BENCH_HOUR, createBenchmark, showBenchmarkNeedsCity, type Benchmark, type BenchSample } from './debug/benchmark';
 import { createDebugPanel } from './debug/debugPanel';
-import { createPhysicsWorld } from './physics/physicsWorld';
+import { createPhysicsWorld } from './shared/physics/physicsWorld';
 import { createLineOfSight, DOOR_COUNT, doorPoint, findExitSpot, isAdrift } from './player/carDoor';
 import { createCarImpact } from './player/carImpact';
 import { createPlayer } from './player/player';

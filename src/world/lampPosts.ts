@@ -15,9 +15,9 @@ import {
   type Material,
 } from 'three/webgpu';
 import { color } from 'three/tsl';
-import { GROUP_CAR, GROUP_WORLD, queryGroups, WORLD_COLLISION_GROUPS } from '../physics/collisionGroups';
-import { nightFactor } from '../render/timeUniforms';
-import { palette } from '../theme/palette';
+import { GROUP_CAR, GROUP_WORLD, queryGroups, WORLD_COLLISION_GROUPS } from '../shared/physics/collisionGroups';
+import { nightFactor } from '../shared/time/timeUniforms';
+import { palette } from '../shared/theme/palette';
 import type { BreakablesConfig } from './breakablesConfig';
 
 export const LAMP_HEIGHT = 5;

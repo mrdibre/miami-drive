@@ -23,8 +23,8 @@ import {
   vertexColor,
 } from 'three/tsl';
 import type { Node, NodeBuilder, TextureNode } from 'three/webgpu';
-import { palette } from '../theme/palette';
-import { gameHour, nightFactor } from './timeUniforms';
+import { palette } from '../shared/theme/palette';
+import { gameHour, nightFactor } from '../shared/time/timeUniforms';
 
 type FloatNode = Node<'float'>;
 

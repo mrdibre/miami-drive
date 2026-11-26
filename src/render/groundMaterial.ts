@@ -1,10 +1,10 @@
 import { MeshStandardNodeMaterial, type DataTexture } from 'three/webgpu';
 import { color, float, min, mix, mx_noise_float, positionWorld, smoothstep, texture, vec2, vertexColor } from 'three/tsl';
-import { palette } from '../theme/palette';
+import { palette } from '../shared/theme/palette';
 import type { CityManifest } from '../world/cityData';
 import { POOL_TEXEL_METERS, poolTextureSize } from '../world/streetLights';
 import { shoreDistance, type Shore } from './shoreField';
-import { nightFactor } from './timeUniforms';
+import { nightFactor } from '../shared/time/timeUniforms';
 
 const POOL_STRENGTH = 0.15;
 const DRY_ROUGHNESS = 0.9;

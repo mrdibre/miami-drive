@@ -14,10 +14,10 @@ import {
   type Scene,
   type WebGPURenderer,
 } from 'three/webgpu';
-import type { GameClock } from '../core/gameClock';
-import { isEditableTarget } from '../core/input';
+import type { GameClock } from '../shared/time/gameClock';
+import { isEditableTarget } from '../shared/input/input';
 import { defaultPlayerConfig, type PlayerConfig } from '../player/playerConfig';
-import { palette } from '../theme/palette';
+import { palette } from '../shared/theme/palette';
 import { defaultCarConfig, wheelGeometry } from '../vehicle/carConfig';
 import type { Telemetry } from '../vehicle/telemetry';
 import type { Vehicle } from '../vehicle/vehicle';
