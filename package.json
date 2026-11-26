@@ -14,7 +14,8 @@
     "city:fetch": "node tools/city/fetch.ts",
     "city:build": "node tools/city/build.ts",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm run build"
+    "lint:deps": "depcruise src --config .dependency-cruiser.cjs",
+    "check": "npm run typecheck && npm run lint:deps && npm run build"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
@@ -24,8 +25,10 @@
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@swc/core": "1.16.22",
     "@types/node": "24.19.2",
     "@types/three": "0.187.0",
+    "dependency-cruiser": "18.9.0",
     "typescript": "7.0.2",
     "vite": "8.3.5"
   }

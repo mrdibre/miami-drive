@@ -1,0 +1,28 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
+import { closerHeading, FALL_LIMIT_Y, isOpenStreet, type RoadIndex } from '../../../city';
+import { captureSnapshot, type SnapshotCar } from '../../model/snapshot';
+
+export function createCarReset(
+  world: RAPIER.World,
+  roadIndex: RoadIndex | null,
+  telemetry: { abortRuns(): void },
+): { reset(car: SnapshotCar): void; hasSunk(car: SnapshotCar): boolean } {
+  return {
+    reset(car) {
+      const { vehicle } = car;
+      if (roadIndex) {
+        const { x, z } = vehicle.body.translation();
+        // Road points within a car's footprint of the coast or the map edge would drop the car back into the water and loop the respawn.
+        const road = roadIndex.nearest(x, z, (point) => isOpenStreet(world, point.x, point.z));
+        vehicle.placeAt(road.x, road.z, closerHeading(road.yaw, vehicle.heading()));
+      } else {
+        vehicle.reset();
+      }
+      telemetry.abortRuns();
+      captureSnapshot(car);
+    },
+    hasSunk(car) {
+      return roadIndex !== null && car.vehicle.body.translation().y < FALL_LIMIT_Y;
+    },
+  };
+}
