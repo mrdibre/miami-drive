@@ -41,11 +41,20 @@ export interface WalkPose {
   yaw: number;
 }
 
+export interface WalkwaySpot {
+  edge: number;
+  distance: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface WalkwayGraph {
   edges: WalkwayEdge[];
   edgesAt(node: number, visit: (edge: number) => void): void;
   sample(edge: number, distance: number, out: WalkPose): WalkPose;
   edgesNear(x: number, z: number, radius: number, visit: (edge: number) => void): void;
+  nearest(x: number, z: number, radius: number, accept: (x: number, z: number) => boolean, out: WalkwaySpot): boolean;
 }
 
 export const isSidewalk = (edge: WalkwayEdge) => edge.crossing === null;
@@ -126,6 +135,51 @@ export function createWalkwayGraph(data: WalkwayGraphData): WalkwayGraph {
   const visitedAt = new Uint32Array(edges.length);
   let query = 0;
 
+  function edgesNear(x: number, z: number, radius: number, visit: (edge: number) => void): void {
+    query++;
+    for (let cx = cellOf(x - radius); cx <= cellOf(x + radius); cx++) {
+      for (let cz = cellOf(z - radius); cz <= cellOf(z + radius); cz++) {
+        const bucket = cells.get(cellKey(cx, cz));
+        if (!bucket) continue;
+        for (const index of bucket) {
+          if (visitedAt[index] === query) continue;
+          visitedAt[index] = query;
+          const edge = edges[index]!;
+          const gapX = Math.max(edge.minX - x, 0, x - edge.maxX);
+          const gapZ = Math.max(edge.minZ - z, 0, z - edge.maxZ);
+          if (gapX * gapX + gapZ * gapZ <= radius * radius) visit(index);
+        }
+      }
+    }
+  }
+
+  let fromX = 0;
+  let fromZ = 0;
+  let bestSquared = 0;
+  let accepts: (x: number, z: number) => boolean = () => true;
+  let found: WalkwaySpot = { edge: -1, distance: 0, x: 0, y: 0, z: 0 };
+  const measureEdge = (index: number) => {
+    const edge = edges[index]!;
+    for (let i = 0; i < edge.xs.length - 1; i++) {
+      const ax = edge.xs[i]!;
+      const az = edge.zs[i]!;
+      const dx = edge.xs[i + 1]! - ax;
+      const dz = edge.zs[i + 1]! - az;
+      const lengthSquared = dx * dx + dz * dz;
+      const t = lengthSquared === 0 ? 0 : Math.min(Math.max(((fromX - ax) * dx + (fromZ - az) * dz) / lengthSquared, 0), 1);
+      const x = ax + dx * t;
+      const z = az + dz * t;
+      const squared = (x - fromX) ** 2 + (z - fromZ) ** 2;
+      if (squared >= bestSquared || !accepts(x, z)) continue;
+      bestSquared = squared;
+      found.edge = index;
+      found.distance = edge.distances[i]! + (edge.distances[i + 1]! - edge.distances[i]!) * t;
+      found.x = x;
+      found.y = edge.y;
+      found.z = z;
+    }
+  };
+
   return {
     edges,
     edgesAt(node, visit) {
@@ -145,22 +199,16 @@ export function createWalkwayGraph(data: WalkwayGraphData): WalkwayGraph {
       out.yaw = Math.atan2(-dx, -dz);
       return out;
     },
-    edgesNear(x, z, radius, visit) {
-      query++;
-      for (let cx = cellOf(x - radius); cx <= cellOf(x + radius); cx++) {
-        for (let cz = cellOf(z - radius); cz <= cellOf(z + radius); cz++) {
-          const bucket = cells.get(cellKey(cx, cz));
-          if (!bucket) continue;
-          for (const index of bucket) {
-            if (visitedAt[index] === query) continue;
-            visitedAt[index] = query;
-            const edge = edges[index]!;
-            const gapX = Math.max(edge.minX - x, 0, x - edge.maxX);
-            const gapZ = Math.max(edge.minZ - z, 0, z - edge.maxZ);
-            if (gapX * gapX + gapZ * gapZ <= radius * radius) visit(index);
-          }
-        }
-      }
+    edgesNear,
+    nearest(x, z, radius, accept, out) {
+      fromX = x;
+      fromZ = z;
+      bestSquared = radius * radius;
+      accepts = accept;
+      found = out;
+      out.edge = -1;
+      edgesNear(x, z, radius, measureEdge);
+      return out.edge >= 0;
     },
   };
 }

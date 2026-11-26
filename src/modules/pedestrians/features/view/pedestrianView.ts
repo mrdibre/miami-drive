@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   CapsuleGeometry,
   Color,
+  Euler,
   Float32BufferAttribute,
   InstancedMesh,
   Matrix4,
@@ -16,7 +17,7 @@ import { centreHeight, type Pedestrian } from '../../model/pedestrian';
 
 const MARKER_SIZE = { x: 0.18, y: 0.12, z: 0.1 };
 const MARKER_CHEST_HEIGHT = 0.45;
-const UP = new Vector3(0, 1, 0);
+const LYING_PITCH = Math.PI / 2;
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 
 export interface PedestrianView {
@@ -79,8 +80,10 @@ export function createPedestrianView(cfg: PedestrianConfig, people: readonly Ped
   const matrix = new Matrix4();
   const position = new Vector3();
   const rotation = new Quaternion();
+  const tilt = new Euler(0, 0, 0, 'YXZ');
   const scale = new Vector3(1, 1, 1);
-  const lift = centreHeight(cfg);
+  const standingLift = centreHeight(cfg);
+  const lyingLift = cfg.capsule.radius;
 
   return {
     mesh,
@@ -91,12 +94,14 @@ export function createPedestrianView(cfg: PedestrianConfig, people: readonly Ped
           mesh.setMatrixAt(i, HIDDEN);
           continue;
         }
+        const pitch = p.prevPitch + (p.pitch - p.prevPitch) * alpha;
+        const lift = standingLift + (lyingLift - standingLift) * (pitch / LYING_PITCH);
         position.set(
           p.prevX + (p.x - p.prevX) * alpha,
           p.prevY + (p.y - p.prevY) * alpha + lift,
           p.prevZ + (p.z - p.prevZ) * alpha,
         );
-        rotation.setFromAxisAngle(UP, lerpAngle(p.prevYaw, p.yaw, alpha));
+        rotation.setFromEuler(tilt.set(pitch, lerpAngle(p.prevYaw, p.yaw, alpha), 0));
         mesh.setMatrixAt(i, matrix.compose(position, rotation, scale));
       }
       mesh.instanceMatrix.needsUpdate = true;

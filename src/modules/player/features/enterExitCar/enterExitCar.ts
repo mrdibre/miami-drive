@@ -7,7 +7,7 @@ import { defaultPlayerConfig } from '../../config';
 import type { Control } from '../../model/control';
 import type { Player } from '../../model/player';
 import type { PlayerSnapshot } from '../../model/playerSnapshot';
-import { createLineOfSight, DOOR_COUNT, doorPoint, findExitSpot, isAdrift } from './carDoor';
+import { createLineOfSight, DOOR_COUNT, doorPoint, DRIVER_DOOR, findExitSpot, isAdrift, PASSENGER_DOOR } from './carDoor';
 
 const ENTER_HINT = 'F — entrar no carro';
 const STOP_TO_EXIT_HINT = 'Pare o carro para sair';
@@ -32,6 +32,7 @@ export function createEnterExitCar({
   roadIndex,
   camera,
   control,
+  onCarjack,
 }: {
   world: RAPIER.World;
   player: Player;
@@ -42,6 +43,7 @@ export function createEnterExitCar({
   roadIndex: RoadIndex | null;
   camera: { snap(): void };
   control: Control;
+  onCarjack: (car: Car, doorX: number, doorZ: number) => void;
 }): EnterExitCar {
   let interactHeld = false;
   let enterSeconds = 0;
@@ -86,6 +88,7 @@ export function createEnterExitCar({
   };
 
   const startEntering = (car: Car, index: number) => {
+    const driven = car.role === 'traffic';
     traffic?.release(car);
     traffic?.lock(car);
     locked = true;
@@ -98,6 +101,9 @@ export function createEnterExitCar({
     enterSeconds = 0;
     player.setActive(false);
     control.beginEntering(car);
+    if (!driven) return;
+    doorPoint(car.vehicle, defaultPlayerConfig, index === DRIVER_DOOR ? PASSENGER_DOOR : DRIVER_DOOR, door);
+    onCarjack(car, door.x, door.z);
   };
 
   const exitTo = (x: number, z: number, yaw: number, groundY?: number) => {

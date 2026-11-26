@@ -38,6 +38,18 @@ export interface PedestrianConfig {
     gap: number;
     turnBackSeconds: number;
   };
+  knockdown: {
+    minRelativeSpeed: number;
+    carVelocityScale: number;
+    sideSpeed: number;
+    liftSpeed: number;
+    gravity: number;
+    downSeconds: number;
+    rejoinRadius: number;
+  };
+  carjack: {
+    rejoinRadius: number;
+  };
 }
 
 export const defaultPedestrianConfig: PedestrianConfig = {
@@ -77,5 +89,17 @@ export const defaultPedestrianConfig: PedestrianConfig = {
   blocked: {
     gap: 0.8,
     turnBackSeconds: 3,
+  },
+  knockdown: {
+    minRelativeSpeed: 2.5,
+    carVelocityScale: 1.1,
+    sideSpeed: 2,
+    liftSpeed: 3,
+    gravity: 9.81,
+    downSeconds: 3,
+    rejoinRadius: 3,
+  },
+  carjack: {
+    rejoinRadius: 30,
   },
 };

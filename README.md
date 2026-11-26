@@ -13,6 +13,8 @@ that the debug panel's `Traffic lanes` toggle draws. AI cars drive that graph ar
 signals, taking turns at unsignalled junctions and braking for the player; the quality preset sets how many (`?bench` has
 none). Beside it, `walkways.json` is a pedestrian graph of sidewalk centrelines, corner joins, crosswalks (tied to the
 crossed road's signal group where a signalled junction is near) and footpaths, pruned to its largest connected part.
+Pedestrians walk it around the player, cross on red, run from danger, fall when a car hits them, and a driver
+pulled from a traffic car runs off; the quality preset sets how many.
 Add `?pista` to the URL for the test track.
 
 ## Controls

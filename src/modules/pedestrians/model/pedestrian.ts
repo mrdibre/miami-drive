@@ -11,7 +11,7 @@ export interface PedestrianPose {
   active: boolean;
 }
 
-export type PedestrianState = 'walking' | 'fleeing';
+export type PedestrianState = 'walking' | 'fleeing' | 'airborne' | 'lying' | 'returning' | 'stranded';
 
 export interface Pedestrian extends PedestrianPose {
   readonly body: RAPIER.RigidBody;
@@ -20,10 +20,12 @@ export interface Pedestrian extends PedestrianPose {
   groundY: number;
   sinceProbe: number;
   yaw: number;
+  pitch: number;
   prevX: number;
   prevY: number;
   prevZ: number;
   prevYaw: number;
+  prevPitch: number;
   edge: number;
   distance: number;
   forward: boolean;
@@ -37,6 +39,16 @@ export interface Pedestrian extends PedestrianPose {
   fleeSeconds: number;
   threatX: number;
   threatZ: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  stateSeconds: number;
+  knockedBy: RAPIER.RigidBody | null;
+  targetEdge: number;
+  targetDistance: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
 }
 
 const centre = { x: 0, y: 0, z: 0 };
@@ -59,10 +71,12 @@ export function createPedestrian(world: RAPIER.World, cfg: PedestrianConfig, tin
     radius,
     active: false,
     yaw: 0,
+    pitch: 0,
     prevX: 0,
     prevY: IDLE_Y,
     prevZ: 0,
     prevYaw: 0,
+    prevPitch: 0,
     edge: 0,
     distance: 0,
     forward: true,
@@ -76,15 +90,30 @@ export function createPedestrian(world: RAPIER.World, cfg: PedestrianConfig, tin
     fleeSeconds: 0,
     threatX: 0,
     threatZ: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    stateSeconds: 0,
+    knockedBy: null,
+    targetEdge: -1,
+    targetDistance: 0,
+    targetX: 0,
+    targetY: 0,
+    targetZ: 0,
   };
 }
 
-export function resetBehaviour(p: Pedestrian): void {
+export function resetBehaviour(p: Pedestrian, cfg: PedestrianConfig): void {
+  const [slowest, fastest] = cfg.walkSpeed;
+  p.speed = slowest + Math.random() * (fastest - slowest);
   p.state = 'walking';
   p.waitEdge = -1;
   p.waitSeconds = 0;
   p.blockedSeconds = 0;
   p.fleeSeconds = 0;
+  p.pitch = 0;
+  p.stateSeconds = 0;
+  p.knockedBy = null;
 }
 
 export function captureSnapshot(p: Pedestrian): void {
@@ -92,6 +121,7 @@ export function captureSnapshot(p: Pedestrian): void {
   p.prevY = p.y;
   p.prevZ = p.z;
   p.prevYaw = p.yaw;
+  p.prevPitch = p.pitch;
 }
 
 export function moveBody(p: Pedestrian, cfg: PedestrianConfig): void {
@@ -109,3 +139,5 @@ export function teleportBody(p: Pedestrian, cfg: PedestrianConfig): void {
   p.body.setNextKinematicTranslation(centre);
   captureSnapshot(p);
 }
+
+export const isOnPath = (p: Pedestrian) => p.state === 'walking' || p.state === 'fleeing';

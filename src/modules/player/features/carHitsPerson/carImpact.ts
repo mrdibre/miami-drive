@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GROUP_CAR, GROUP_WORLD, queryGroups } from '../../../../shared/physics/collisionGroups';
 import type { Car } from '../../../traffic';
-import { defaultCarConfig } from '../../../vehicle';
+import { createPersonContact, defaultCarConfig } from '../../../vehicle';
 import type { Player } from '../../model/player';
 import type { PlayerConfig } from '../../config';
 
@@ -19,8 +19,8 @@ const horizontalUnit = (x: number, z: number) => {
 
 export function createCarImpact(world: RAPIER.World, player: Player, cfg: PlayerConfig): (cars: readonly Car[]) => void {
   const { halfExtents } = defaultCarConfig.chassis;
-  const chassis = new RAPIER.Cuboid(halfExtents.x, halfExtents.y, halfExtents.z);
   const capsule = new RAPIER.Capsule(cfg.capsule.halfHeight, cfg.capsule.radius);
+  const contact = createPersonContact(cfg.capsule.radius, cfg.capsule.halfHeight);
   const probe: Vec3 = { x: 0, y: 0, z: 0 };
   const knocked = new Set<RAPIER.RigidBody>();
   const contacts: RAPIER.RigidBody[] = [];
@@ -95,7 +95,7 @@ export function createCarImpact(world: RAPIER.World, player: Player, cfg: Player
       }
       const v = body.velocityAtPoint(p);
       if (Math.hypot(v.x, v.z) > pushMaxBodySpeed) allSlow = false;
-      if (chassis.intersectsShape(body.translation(), body.rotation(), capsule, p, IDENTITY)) contacts.push(body);
+      if (contact.touching(body, p.x, p.y, p.z)) contacts.push(body);
       else knocked.delete(body);
     }
     player.setPushesBodies(allSlow);

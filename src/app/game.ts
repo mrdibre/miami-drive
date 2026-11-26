@@ -241,7 +241,21 @@ export async function startGame(host: HTMLElement): Promise<void> {
   bench?.hold(clock);
   let lastTime: number | null = null;
   let resetHeld = false;
-  const enterExitCar = createEnterExitCar({ world, player, playerSnapshot, cars, traffic, telemetry, roadIndex, camera: chaseCamera, control });
+  const enterExitCar = createEnterExitCar({
+    world,
+    player,
+    playerSnapshot,
+    cars,
+    traffic,
+    telemetry,
+    roadIndex,
+    camera: chaseCamera,
+    control,
+    onCarjack: (_car, doorX, doorZ) => {
+      const p = player.body.translation();
+      pedestrians?.spawnFleeing(doorX, doorZ, doorX - p.x, doorZ - p.z);
+    },
+  });
   const respawn = createRespawn({ world, player, playerSnapshot, roadIndex, camera: chaseCamera, control });
   const carReset = createCarReset(world, roadIndex, telemetry);
   const placeName = createPlaceName(roadIndex);

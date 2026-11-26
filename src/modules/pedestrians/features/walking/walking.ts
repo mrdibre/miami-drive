@@ -1,18 +1,16 @@
-import RAPIER from '@dimforge/rapier3d-compat';
-import { GROUP_WORLD, queryGroups } from '../../../../shared/physics/collisionGroups';
+import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PedestrianConfig } from '../../config';
+import { createGroundProbe } from '../../model/groundProbe';
 import { moveBody, teleportBody, type Pedestrian } from '../../model/pedestrian';
 import type { WalkPose, WalkwayGraph } from '../../model/walkwayGraph';
 
 const MAX_NODES_PER_STEP = 8;
-const PROBE_ABOVE = 0.5;
-const PROBE_REACH = 1;
-const GROUND_GROUPS = queryGroups(GROUP_WORLD);
 
 export type Route = (p: Pedestrian, node: number, from: number) => number;
 
 export interface Walking {
   place(p: Pedestrian, edge: number, distance: number): void;
+  join(p: Pedestrian, edge: number, distance: number): void;
   step(p: Pedestrian, dt: number, speed: number, route: Route): void;
   randomEdge(node: number, from: number, accept: (edge: number) => boolean): number;
 }
@@ -24,7 +22,7 @@ const wrapAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle)
 
 export function createWalking(world: RAPIER.World, graph: WalkwayGraph, cfg: PedestrianConfig): Walking {
   const pose: WalkPose = { x: 0, y: 0, z: 0, yaw: 0 };
-  const probe = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  const groundHeight = createGroundProbe(world);
   let arrivedBy = -1;
   let accepts: (edge: number) => boolean = () => true;
   let optionCount = 0;
@@ -57,14 +55,6 @@ export function createWalking(world: RAPIER.World, graph: WalkwayGraph, cfg: Ped
     p.distance = p.forward ? 0 : next.length;
   }
 
-  function groundHeight(x: number, pathY: number, z: number): number {
-    probe.origin.x = x;
-    probe.origin.y = pathY + PROBE_ABOVE;
-    probe.origin.z = z;
-    const hit = world.castRay(probe, PROBE_REACH, false, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, GROUND_GROUPS);
-    return hit ? probe.origin.y - hit.timeOfImpact : pathY;
-  }
-
   function resolvePose(p: Pedestrian): number {
     graph.sample(p.edge, p.distance, pose);
     p.x = pose.x;
@@ -75,18 +65,22 @@ export function createWalking(world: RAPIER.World, graph: WalkwayGraph, cfg: Ped
     return heading;
   }
 
+  function join(p: Pedestrian, edge: number, distance: number): number {
+    p.edge = edge;
+    p.distance = distance;
+    const heading = resolvePose(p);
+    p.groundY = groundHeight(p.x, pose.y, p.z);
+    p.sinceProbe = 0;
+    return heading;
+  }
+
   return {
     randomEdge,
+    join,
     place(p, edge, distance) {
-      const [slowest, fastest] = cfg.walkSpeed;
-      p.edge = edge;
-      p.distance = distance;
       p.forward = Math.random() < 0.5;
-      p.speed = slowest + Math.random() * (fastest - slowest);
-      p.yaw = resolvePose(p);
-      p.groundY = groundHeight(p.x, pose.y, p.z);
+      p.yaw = join(p, edge, distance);
       p.y = p.groundY;
-      p.sinceProbe = 0;
       teleportBody(p, cfg);
     },
     step(p, dt, speed, route) {

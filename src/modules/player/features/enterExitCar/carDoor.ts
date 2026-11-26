@@ -8,6 +8,8 @@ type Vec3 = { x: number; y: number; z: number };
 export type LineOfSight = (from: Vec3, to: Vec3, margin: number, car: RAPIER.RigidBody) => boolean;
 
 export const DOOR_COUNT = 3;
+export const DRIVER_DOOR = 0;
+export const PASSENGER_DOOR = 1;
 
 const GROUND_PROBE_LIFT = 1;
 const GROUND_PROBE_DEPTH = 3;

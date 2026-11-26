@@ -2,16 +2,29 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Camera, Scene } from 'three/webgpu';
 import { defaultCarConfig } from '../vehicle';
 import { MAX_PEDESTRIANS, type PedestrianConfig } from './config';
-import { captureSnapshot, createPedestrian, resetBehaviour, type Pedestrian, type PedestrianPose } from './model/pedestrian';
+import { createGroundProbe } from './model/groundProbe';
+import {
+  captureSnapshot,
+  createPedestrian,
+  isOnPath,
+  moveBody,
+  resetBehaviour,
+  teleportBody,
+  type Pedestrian,
+  type PedestrianPose,
+} from './model/pedestrian';
 import { createSurroundings, type PedestrianWorld } from './model/surroundings';
 import { isSidewalk, type WalkwayGraph } from './model/walkwayGraph';
 import { createCrossing } from './features/crossing/crossing';
 import { createFleeing } from './features/fleeing/fleeing';
+import { createKnockdown } from './features/knockdown/knockdown';
+import { createRejoining } from './features/rejoining/rejoining';
 import { createSpawning } from './features/spawning/spawning';
 import { createPedestrianView } from './features/view/pedestrianView';
 import { createWalking, type Route } from './features/walking/walking';
 
 const THREAT_SHIFT = 5;
+const CARJACK_THREAT_DISTANCE = 2;
 
 export interface Pedestrians {
   readonly people: readonly PedestrianPose[];
@@ -20,6 +33,7 @@ export interface Pedestrians {
   step(dt: number, world: PedestrianWorld): void;
   syncViews(alpha: number): void;
   updateRing(focus: { x: number; z: number }, camera: Camera): void;
+  spawnFleeing(x: number, z: number, awayX: number, awayZ: number): void;
 }
 
 export function createPedestrians(world: RAPIER.World, scene: Scene, graph: WalkwayGraph, cfg: PedestrianConfig): Pedestrians {
@@ -27,9 +41,12 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
   const walking = createWalking(world, graph, cfg);
   const crossing = createCrossing(graph, cfg);
   const fleeing = createFleeing(graph, cfg);
+  const knockdown = createKnockdown(world, cfg);
+  const rejoining = createRejoining(world, graph, cfg);
+  const groundHeight = createGroundProbe(world);
   const surroundings = createSurroundings(defaultCarConfig.chassis.halfExtents);
   const spawning = createSpawning(graph, cfg, people, (p, edge, distance) => {
-    resetBehaviour(p);
+    resetBehaviour(p, cfg);
     walking.place(p, edge, distance);
   });
   const view = createPedestrianView(cfg, people);
@@ -74,10 +91,50 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
     fleeing.faceAway(p);
   }
 
+  function headBack(p: Pedestrian, radius: number, awayX: number, awayZ: number): void {
+    p.state = rejoining.aim(p, radius, awayX, awayZ) ? 'returning' : 'stranded';
+  }
+
+  function getUp(p: Pedestrian): void {
+    headBack(p, cfg.knockdown.rejoinRadius, 0, 0);
+    p.body.setEnabled(true);
+    teleportBody(p, cfg);
+  }
+
+  function rejoin(p: Pedestrian): void {
+    walking.join(p, p.targetEdge, p.targetDistance);
+    p.state = 'walking';
+    startFleeing(p, p.threatX, p.threatZ);
+  }
+
+  function advance(p: Pedestrian, dt: number): void {
+    switch (p.state) {
+      case 'walking':
+      case 'fleeing':
+        move(p, dt);
+        return;
+      case 'airborne':
+      case 'lying':
+        if (knockdown.fall(p, dt)) getUp(p);
+        return;
+      case 'returning':
+        if (rejoining.step(p, dt, cfg.flee.speed)) rejoin(p);
+        return;
+      case 'stranded':
+        rejoining.rise(p, dt);
+    }
+  }
+
+  function collide(p: Pedestrian, dt: number): void {
+    if (p.state === 'airborne' || knockdown.collide(p, current.cars, surroundings, dt) !== 'pushed') return;
+    if (isOnPath(p)) headBack(p, cfg.knockdown.rejoinRadius, 0, 0);
+    if (p.state !== 'lying') moveBody(p, cfg);
+  }
+
   function spreadAlarm(source: Pedestrian): void {
     const { spread } = cfg.flee;
     for (const p of people) {
-      if (!p.active || p === source) continue;
+      if (!p.active || p === source || !isOnPath(p)) continue;
       const dx = p.x - source.x;
       const dz = p.z - source.z;
       if (dx * dx + dz * dz < spread * spread) startFleeing(p, source.threatX, source.threatZ);
@@ -137,19 +194,41 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
         alarmed[i] = 0;
         if (!p.active) continue;
         captureSnapshot(p);
+        if (!isOnPath(p)) continue;
         const threat = fleeing.findThreat(p, surroundings);
         if (threat < 0) continue;
         startFleeing(p, surroundings.x[threat]!, surroundings.z[threat]!);
         alarmed[i] = 1;
       }
       for (let i = 0; i < people.length; i++) if (alarmed[i]) spreadAlarm(people[i]!);
-      for (const p of people) if (p.active) move(p, dt);
+      for (const p of people) if (p.active) advance(p, dt);
+      for (const p of people) if (p.active) collide(p, dt);
     },
     syncViews(alpha) {
       view.sync(alpha);
     },
     updateRing(focus, camera) {
       spawning.updateRing(focus, camera, target);
+    },
+    spawnFleeing(x, z, awayX, awayZ) {
+      const length = Math.hypot(awayX, awayZ) || 1;
+      const ux = awayX / length;
+      const uz = awayZ / length;
+      const p = spawning.claim(x, z, target);
+      if (!p) return;
+      resetBehaviour(p, cfg);
+      p.x = x;
+      p.z = z;
+      if (!rejoining.aim(p, cfg.carjack.rejoinRadius, ux, uz)) {
+        spawning.release(p);
+        return;
+      }
+      p.y = groundHeight(x, p.targetY, z);
+      p.yaw = Math.atan2(-ux, -uz);
+      p.threatX = x - ux * CARJACK_THREAT_DISTANCE;
+      p.threatZ = z - uz * CARJACK_THREAT_DISTANCE;
+      p.state = 'returning';
+      teleportBody(p, cfg);
     },
   };
 }

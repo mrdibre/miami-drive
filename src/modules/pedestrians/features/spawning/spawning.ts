@@ -9,6 +9,8 @@ const VISIBILITY_RADIUS = 1.5;
 export interface Spawning {
   readonly activeCount: number;
   updateRing(focus: { x: number; z: number }, camera: Camera, target: number): void;
+  claim(x: number, z: number, target: number): Pedestrian | null;
+  release(p: Pedestrian): void;
 }
 
 export function createSpawning(
@@ -26,6 +28,7 @@ export function createSpawning(
   let candidateCount = 0;
   let totalLength = 0;
   let activeCount = 0;
+  const hidden = new Uint8Array(people.length);
   const collectCandidate = (edge: number) => {
     const candidate = graph.edges[edge]!;
     if (!isSidewalk(candidate)) return;
@@ -56,14 +59,42 @@ export function createSpawning(
     activeCount--;
   };
 
-  const idle = () => {
-    for (const p of people) if (!p.active) return p;
+  const activateIdle = () => {
+    for (let i = 0; i < people.length; i++) {
+      const p = people[i]!;
+      if (p.active) continue;
+      p.active = true;
+      p.body.setEnabled(true);
+      hidden[i] = 1;
+      activeCount++;
+      return p;
+    }
     return null;
   };
 
+  function furthestHiddenWalker(x: number, z: number): Pedestrian | null {
+    let furthest: Pedestrian | null = null;
+    let furthestSquared = -1;
+    for (let i = 0; i < people.length; i++) {
+      const p = people[i]!;
+      if (!p.active || !hidden[i] || p.state !== 'walking') continue;
+      const squared = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (squared > furthestSquared) {
+        furthest = p;
+        furthestSquared = squared;
+      }
+    }
+    return furthest;
+  }
+
+  function isRecyclable(p: Pedestrian, isHidden: boolean, range: number, surplus: boolean): boolean {
+    if (!isHidden) return false;
+    if (p.state === 'stranded' || range > cfg.ring.despawnAlways) return true;
+    return p.state === 'walking' && (range > cfg.ring.despawnHidden || surplus);
+  }
+
   function trySpawn(focus: { x: number; z: number }): void {
-    const p = idle();
-    if (!p) return;
+    if (activeCount >= people.length) return;
     const { spawnMin, spawnMax } = cfg.ring;
     candidateCount = 0;
     totalLength = 0;
@@ -77,10 +108,7 @@ export function createSpawning(
       graph.sample(edge, distance, pose);
       const range = Math.hypot(pose.x - focus.x, pose.z - focus.z);
       if (range < spawnMin || range > spawnMax || isVisible(pose.x, pose.y, pose.z)) continue;
-      p.active = true;
-      p.body.setEnabled(true);
-      activeCount++;
-      place(p, edge, distance);
+      place(activateIdle()!, edge, distance);
       return;
     }
   }
@@ -93,18 +121,21 @@ export function createSpawning(
       camera.updateMatrixWorld();
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(viewProjection, camera.coordinateSystem);
-      const { despawnHidden, despawnAlways } = cfg.ring;
       let surplus = activeCount - target;
-      for (const p of people) {
+      for (let i = 0; i < people.length; i++) {
+        const p = people[i]!;
         if (!p.active) continue;
-        const range = Math.hypot(p.x - focus.x, p.z - focus.z);
-        const hidden = !isVisible(p.x, p.y, p.z);
-        if (range > despawnAlways || (hidden && (range > despawnHidden || surplus > 0))) {
-          surplus--;
-          deactivate(p);
-        }
+        hidden[i] = isVisible(p.x, p.y, p.z) ? 0 : 1;
+        if (!isRecyclable(p, hidden[i] === 1, Math.hypot(p.x - focus.x, p.z - focus.z), surplus > 0)) continue;
+        surplus--;
+        deactivate(p);
       }
       if (surplus < 0) trySpawn(focus);
     },
+    claim(x, z, target) {
+      if (activeCount < target) return activateIdle();
+      return furthestHiddenWalker(x, z) ?? activateIdle();
+    },
+    release: deactivate,
   };
 }
