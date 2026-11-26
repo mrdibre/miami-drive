@@ -1,8 +1,8 @@
 import { BoxGeometry, CapsuleGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three/webgpu';
-import { palette } from '../shared/theme/palette';
-import type { Snapshot } from '../modules/vehicle';
+import { palette } from '../../../shared/theme/palette';
+import type { Snapshot } from '../../vehicle';
 import type { Player } from './player';
-import type { PlayerConfig } from './playerConfig';
+import type { PlayerConfig } from '../config';
 
 const MARKER_SIZE = { x: 0.18, y: 0.12, z: 0.1 };
 const MARKER_CHEST_HEIGHT = 0.45;

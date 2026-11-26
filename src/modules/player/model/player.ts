@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { FootInput } from '../shared/input/input';
-import { GROUP_CAR, GROUP_WORLD, PLAYER_COLLISION_GROUPS, queryGroups } from '../shared/physics/collisionGroups';
-import type { PlayerConfig } from './playerConfig';
+import type { FootInput } from '../../../shared/input/input';
+import { GROUP_CAR, GROUP_WORLD, PLAYER_COLLISION_GROUPS, queryGroups } from '../../../shared/physics/collisionGroups';
+import type { PlayerConfig } from '../config';
 
 type Vec3 = { x: number; y: number; z: number };
 

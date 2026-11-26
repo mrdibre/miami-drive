@@ -14,15 +14,15 @@ import {
   type Scene,
   type WebGPURenderer,
 } from 'three/webgpu';
-import type { GameClock } from '../shared/time/gameClock';
-import { isEditableTarget } from '../shared/input/input';
-import { defaultPlayerConfig, type PlayerConfig } from '../player/playerConfig';
-import { palette } from '../shared/theme/palette';
-import { defaultCarConfig, wheelGeometry, type Telemetry, type Vehicle } from '../modules/vehicle';
-import { QUALITY_PRESETS, type PostProcessing, type QualityLevel } from '../modules/rendering';
-import { defaultTrafficConfig, MAX_TRAFFIC_CARS, type Traffic, type TrafficConfig, type TrafficGraph } from '../modules/traffic';
-import { defaultBreakablesConfig, type BreakablesConfig } from '../modules/city';
-import type { Sky } from '../modules/environment';
+import type { GameClock } from '../../../../shared/time/gameClock';
+import { isEditableTarget } from '../../../../shared/input/input';
+import { defaultPlayerConfig, type PlayerConfig } from '../../../player';
+import { palette } from '../../../../shared/theme/palette';
+import { defaultCarConfig, wheelGeometry, type Telemetry, type Vehicle } from '../../../vehicle';
+import { QUALITY_PRESETS, type PostProcessing, type QualityLevel } from '../../../rendering';
+import { defaultTrafficConfig, MAX_TRAFFIC_CARS, type Traffic, type TrafficConfig, type TrafficGraph } from '../../../traffic';
+import { defaultBreakablesConfig, type BreakablesConfig } from '../../../city';
+import type { Sky } from '../../../environment';
 
 interface DebugPanelDeps {
   vehicle: Vehicle;

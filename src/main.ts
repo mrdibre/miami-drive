@@ -1,7 +1,7 @@
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/700.css';
 import '@fontsource/poiret-one/400.css';
-import { startGame } from './game';
+import { startGame } from './app/game';
 import { CityLoadError } from './modules/city';
 import { showFatalError } from './modules/hud';
 

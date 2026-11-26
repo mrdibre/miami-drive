@@ -1,4 +1,3 @@
-import { CityLoadError } from '../../city';
 
 const CELL_SIZE = 50;
 const CELL_KEY_OFFSET = 32768;
@@ -145,11 +144,7 @@ export function createTrafficGraph(data: TrafficGraphData): TrafficGraph {
 }
 
 export async function loadTrafficGraphData(): Promise<TrafficGraphData> {
-  try {
-    const response = await fetch(TRAFFIC_URL);
-    if (!response.ok) throw new Error(`${TRAFFIC_URL}: HTTP ${response.status}`);
-    return (await response.json()) as TrafficGraphData;
-  } catch (cause) {
-    throw new CityLoadError({ cause });
-  }
+  const response = await fetch(TRAFFIC_URL);
+  if (!response.ok) throw new Error(`${TRAFFIC_URL}: HTTP ${response.status}`);
+  return (await response.json()) as TrafficGraphData;
 }

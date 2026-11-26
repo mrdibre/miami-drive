@@ -1,6 +1,6 @@
 export { createCityScene, WATER_LEVEL, type CityScene } from './city';
 export { CityLoadError, loadCity, type CityData, type CityManifest } from './model/cityData';
-export { createRoadIndex, isOpenStreet, type RoadIndex } from './model/roadIndex';
+export { closerHeading, createRoadIndex, isOpenStreet, type RoadIndex } from './model/roadIndex';
 export { addCityColliders } from './features/colliders/cityColliders';
 export { createStreetLights, type StreetLights } from './features/streetLights/streetLights';
 export { createLampPosts, LAMP_HEIGHT, type LampPosts } from './features/breakLampPosts/lampPosts';

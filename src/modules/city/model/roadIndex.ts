@@ -94,3 +94,7 @@ export function isOpenStreet(world: RAPIER.World, x: number, z: number): boolean
   }
   return true;
 }
+
+export function closerHeading(roadYaw: number, heading: number): number {
+  return Math.cos(roadYaw - heading) >= 0 ? roadYaw : roadYaw + Math.PI;
+}

@@ -1,0 +1,360 @@
+import { Quaternion, Vector3 } from 'three/webgpu';
+import { createChaseCamera } from '../modules/camera';
+import { createFixedStepper } from '../shared/time/fixedStepper';
+import { createGameClock } from '../shared/time/gameClock';
+import { createInputSource, NEUTRAL_INPUT, PARKED_INPUT } from '../shared/input/input';
+import { createBenchmarkDrive, createDebugPanel, createLaunchCar, showBenchmarkNeedsCity, type BenchmarkDrive } from '../modules/debug';
+import { createPhysicsWorld } from '../shared/physics/physicsWorld';
+import {
+  createCarImpact,
+  createEnterExitCar,
+  createPlayer,
+  createPlayerSnapshot,
+  createPlayerView,
+  createRespawn,
+  defaultPlayerConfig,
+  type Control,
+  type PlayerMode,
+} from '../modules/player';
+import { createPostProcessing, applyQuality, loadQuality, QUALITY_PRESETS, saveQuality, createRenderer, type QualityLevel } from '../modules/rendering';
+import {
+  createTraffic,
+  createTrafficGraph,
+  defaultTrafficConfig,
+  loadTrafficGraphData,
+  type Car,
+  type Traffic,
+  type TrafficGraph,
+  type TrafficGraphData,
+  type TrafficObstacles,
+} from '../modules/traffic';
+import { showFatalError, createAttribution, createHud, createLoadingOverlay, createPlaceName } from '../modules/hud';
+import {
+  captureSnapshot,
+  createCarReset,
+  createTelemetry,
+  createVehicle,
+  createVehicleLights,
+  createVehicleView,
+  defaultCarConfig,
+} from '../modules/vehicle';
+import {
+  addCityColliders,
+  addTestTrackColliders,
+  CityLoadError,
+  createCityScene,
+  createLampPosts,
+  createRoadIndex,
+  createStreetLights,
+  createTestTrackScene,
+  defaultBreakablesConfig,
+  LAMP_HEIGHT,
+  loadCity,
+  WATER_LEVEL,
+  type CityData,
+  type CityScene,
+  type LampPosts,
+  type RoadIndex,
+  type StreetLights,
+} from '../modules/city';
+import { createSky } from '../modules/environment';
+
+const MAX_FRAME_SECONDS = 0.25;
+const PHYSICS_STEP_SECONDS = 1 / 60;
+const TRACK_SPAWN = { position: { x: 0, y: 1, z: 10 }, yaw: 0 };
+const CAMERA_WATER_CLEARANCE = 0.4;
+const LOADING_TEXT = 'Carregando a cidade…';
+const PLAYER_SPAWN_DOOR_GAP = 2;
+const PLAYER_SPAWN_DOOR_Z = -0.3;
+
+function besidePassengerDoor({ position, yaw }: { position: { x: number; z: number }; yaw: number }): { x: number; z: number } {
+  const localX = defaultCarConfig.chassis.halfExtents.x + PLAYER_SPAWN_DOOR_GAP;
+  return {
+    x: position.x + Math.cos(yaw) * localX + Math.sin(yaw) * PLAYER_SPAWN_DOOR_Z,
+    z: position.z - Math.sin(yaw) * localX + Math.cos(yaw) * PLAYER_SPAWN_DOOR_Z,
+  };
+}
+
+function loadCityAndTraffic(): Promise<[CityData, TrafficGraphData]> {
+  return Promise.all([
+    loadCity(),
+    loadTrafficGraphData().catch((cause: unknown) => {
+      throw new CityLoadError({ cause });
+    }),
+  ]);
+}
+
+export async function startGame(host: HTMLElement): Promise<void> {
+  let quality = loadQuality();
+  const { renderer, scene, camera, gpuTimer, setPixelRatioCap } = await createRenderer(host, QUALITY_PRESETS[quality].pixelRatioCap);
+  const world = await createPhysicsWorld();
+  const params = new URLSearchParams(location.search);
+  let spawn = TRACK_SPAWN;
+  let roadIndex: RoadIndex | null = null;
+  let streetLights: StreetLights | null = null;
+  let cityScene: CityScene | null = null;
+  let lampPosts: LampPosts | null = null;
+  let bench: BenchmarkDrive | null = null;
+  let trafficGraph: TrafficGraph | null = null;
+  if (params.has('pista')) {
+    addTestTrackColliders(world);
+    scene.add(createTestTrackScene());
+  } else {
+    const loading = createLoadingOverlay(document.body, LOADING_TEXT);
+    let city: CityData;
+    let trafficData: TrafficGraphData;
+    let lampPool: CityScene['lampPool'];
+    try {
+      [city, trafficData] = await loadCityAndTraffic();
+      addCityColliders(world, city);
+      cityScene = createCityScene(city);
+      lampPool = cityScene.lampPool;
+      scene.add(cityScene.group);
+    } finally {
+      loading.remove();
+    }
+    const lamps = [...city.tiles.values()].map((tile) => tile.lamps);
+    lampPosts = createLampPosts(world, lamps, defaultCarConfig.chassis.halfExtents, defaultBreakablesConfig.lamps, lampPool.setLit);
+    scene.add(lampPosts.group);
+    streetLights = createStreetLights(lamps, LAMP_HEIGHT, lampPosts.standing);
+    scene.add(streetLights.group);
+    roadIndex = createRoadIndex(city.manifest);
+    trafficGraph = createTrafficGraph(trafficData);
+    createAttribution(document.body, city.manifest.attribution);
+    if (params.has('bench')) {
+      bench = createBenchmarkDrive(city.manifest, () => `${QUALITY_PRESETS[quality].label} · resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`);
+    }
+    const { x, z, yaw } = bench?.start ?? city.manifest.spawn;
+    spawn = { position: { x, y: 1, z }, yaw };
+  }
+  if (params.has('bench') && !bench) showBenchmarkNeedsCity();
+
+  const ownView = createVehicleView(defaultCarConfig);
+  scene.add(ownView.root);
+  const ownCar: Car = {
+    vehicle: createVehicle(world, defaultCarConfig, spawn, roadIndex ? WATER_LEVEL : null),
+    view: ownView,
+    lights: createVehicleLights(defaultCarConfig, ownView.root, { beams: true }),
+    snapshot: { position: new Vector3(), quaternion: new Quaternion() },
+    role: 'player',
+    driver: null,
+    inputs: { ...PARKED_INPUT },
+  };
+  let current = ownCar;
+  const playerSpawn = besidePassengerDoor(spawn);
+  const player = createPlayer(world, defaultPlayerConfig, { ...playerSpawn, y: spawn.position.y, yaw: spawn.yaw }, roadIndex ? WATER_LEVEL : null);
+  const carImpact = createCarImpact(world, player, defaultPlayerConfig);
+  const playerView = createPlayerView(defaultPlayerConfig);
+  scene.add(playerView.root);
+  // Scene queries only see colliders after a world step, and placing the player probes for the ground.
+  world.step();
+  player.placeAt(playerSpawn.x, playerSpawn.z, spawn.yaw);
+  let mode: PlayerMode = bench ? 'car' : 'foot';
+  const chaseCamera = createChaseCamera(camera, renderer.domElement, roadIndex ? WATER_LEVEL + CAMERA_WATER_CLEARANCE : null);
+  const input = createInputSource(window);
+  player.setActive(mode === 'foot');
+  playerView.root.visible = mode === 'foot';
+  chaseCamera.setMode(mode === 'car' ? 'car' : 'foot');
+
+  captureSnapshot(ownCar);
+  const traffic: Traffic | null =
+    trafficGraph && !bench ? createTraffic(world, scene, trafficGraph, defaultTrafficConfig, ownCar, WATER_LEVEL) : null;
+  traffic?.park(ownCar);
+  const cars: readonly Car[] = traffic ? traffic.cars : [ownCar];
+  const footObstacle = { x: 0, z: 0, radius: defaultPlayerConfig.capsule.radius };
+  const trafficObstacles: TrafficObstacles = { player: null };
+  const playerSnapshot = createPlayerSnapshot(player);
+  playerSnapshot.capture();
+
+  const stepper = createFixedStepper();
+  const clock = createGameClock();
+  const hud = createHud(document.body);
+  const telemetry = createTelemetry();
+  const sky = createSky(renderer, scene, camera);
+  const post = createPostProcessing(renderer, scene, camera);
+  // The renderer's animation loop would zero the counters before the debug panel reads them.
+  renderer.info.autoReset = false;
+  const setQuality = (level: QualityLevel) => {
+    quality = level;
+    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene, traffic });
+  };
+  setQuality(quality);
+  const control: Control = {
+    get mode() {
+      return mode;
+    },
+    get current() {
+      return current;
+    },
+    beginEntering(car) {
+      current = car;
+      mode = 'entering';
+    },
+    enterCar() {
+      playerView.root.visible = false;
+      mode = 'car';
+      chaseCamera.setMode('car');
+    },
+    exitCar() {
+      playerView.root.visible = true;
+      mode = 'foot';
+      chaseCamera.setMode('foot');
+    },
+    releaseCar() {
+      current = ownCar;
+    },
+  };
+  const launchCar = createLaunchCar({ player, cars, traffic, control });
+  const debugPanel = createDebugPanel({
+    vehicle: ownCar.vehicle,
+    drivenVehicle: () => current.vehicle,
+    playerConfig: defaultPlayerConfig,
+    launchCarAtPlayer: launchCar.launchCarAtPlayer,
+    clock,
+    telemetry,
+    renderer,
+    world,
+    scene,
+    sky,
+    post,
+    water: cityScene,
+    trafficGraph,
+    traffic,
+    trafficConfig: defaultTrafficConfig,
+    breakablesConfig: defaultBreakablesConfig,
+    quality,
+    setQuality: (level) => {
+      setQuality(level);
+      saveQuality(level);
+    },
+  });
+  bench?.hold(clock);
+  let lastTime: number | null = null;
+  let resetHeld = false;
+  const enterExitCar = createEnterExitCar({ world, player, playerSnapshot, cars, traffic, telemetry, roadIndex, camera: chaseCamera, control });
+  const respawn = createRespawn({ world, player, playerSnapshot, roadIndex, camera: chaseCamera, control });
+  const carReset = createCarReset(world, roadIndex, telemetry);
+  const placeName = createPlaceName(roadIndex);
+
+  const resetCar = () => {
+    carReset.reset(current);
+    if (mode === 'car') chaseCamera.snap();
+  };
+
+  const advanceFrame = (now: number) => {
+    renderer.info.reset();
+    const dt = lastTime === null ? 0 : Math.min((now - lastTime) / 1000, MAX_FRAME_SECONDS);
+    lastTime = now;
+    const freshGpuMs = gpuTimer.freshMs();
+
+    const benchSample = bench?.sample(dt, freshGpuMs, clock) ?? null;
+
+    const frameInput = bench?.active ? NEUTRAL_INPUT : input.read();
+    enterExitCar.update(frameInput, now);
+    const driving = mode === 'car';
+    const resetPressed = driving ? frameInput.driver.reset : frameInput.foot.reset;
+    if (resetPressed && !resetHeld) {
+      if (driving) resetCar();
+      else if (mode === 'foot') respawn.respawn();
+    }
+    resetHeld = resetPressed;
+    const vehicleInput = driving ? frameInput.driver : launchCar.parkedInput(current, now);
+    launchCar.update(now);
+    const { vehicle } = current;
+    const driven = current.role === 'player';
+
+    clock.advance(dt);
+    const { steps, alpha } = stepper.advance(dt);
+    if (benchSample) {
+      bench!.place(current, benchSample);
+    } else {
+      for (let i = 0; i < steps; i++) {
+        if (driven) {
+          captureSnapshot(current);
+          vehicle.step(vehicleInput, PHYSICS_STEP_SECONDS);
+        }
+        if (mode === 'foot') {
+          playerSnapshot.capture();
+          carImpact(cars);
+          player.step(frameInput.foot, chaseCamera.yaw(), PHYSICS_STEP_SECONDS);
+        } else if (mode === 'entering') {
+          playerSnapshot.capture();
+          enterExitCar.advanceEntering(PHYSICS_STEP_SECONDS);
+        }
+        if (traffic) {
+          const onFoot = mode !== 'car';
+          if (onFoot) {
+            const p = player.body.translation();
+            footObstacle.x = p.x;
+            footObstacle.z = p.z;
+          }
+          trafficObstacles.player = onFoot ? footObstacle : null;
+          traffic.step(PHYSICS_STEP_SECONDS, trafficObstacles);
+        }
+        lampPosts?.breakOnImpact(cars, PHYSICS_STEP_SECONDS);
+        world.step();
+        if (driven) {
+          telemetry.update({
+            speedMs: vehicle.speedMs(),
+            lateralAccel: vehicle.lateralAccel(),
+            throttle: vehicleInput.throttle,
+            brake: vehicleInput.brake,
+            dt: PHYSICS_STEP_SECONDS,
+          });
+        }
+      }
+    }
+    enterExitCar.completeEntering();
+
+    if (current.role !== 'traffic' && carReset.hasSunk(current)) resetCar();
+    if (mode === 'foot' && respawn.hasFallen()) respawn.respawn();
+    if (mode === 'car') player.body.setTranslation(vehicle.body.translation(), false);
+
+    gpuTimer.begin();
+    sky.update(clock);
+
+    enterExitCar.releaseLockWhenFar();
+    const inCar = mode === 'car';
+    if (driven) {
+      current.view.sync(vehicle, current.snapshot, alpha);
+      current.lights.update(vehicleInput.brake);
+    }
+    if (!inCar) playerView.sync(player, playerSnapshot.snapshot, alpha);
+    const followed = inCar ? current.view.root : playerView.root;
+    traffic?.syncViews(alpha);
+
+    const place = placeName.update(now, followed.position.x, followed.position.z);
+
+    streetLights?.update(followed.position.x, followed.position.z, now);
+    const speedMs = inCar ? (benchSample?.speedMs ?? vehicle.speedMs()) : Math.hypot(player.velocity.x, player.velocity.z);
+    chaseCamera.update(
+      {
+        position: followed.position,
+        quaternion: followed.quaternion,
+        speedMs,
+        yawRate: inCar && !benchSample ? vehicle.yawRate() : 0,
+      },
+      dt,
+    );
+    traffic?.updateRing(followed.position, camera);
+    lampPosts?.sync();
+    lampPosts?.restoreHidden(followed.position.x, followed.position.z, camera);
+    const hint = enterExitCar.hint(now);
+    hud.update({ speedMs, gear: inCar ? vehicle.drivetrain.gear : null, hour: clock.hour, place, hint });
+    post.update(sky.state);
+    post.render();
+    gpuTimer.end();
+    debugPanel.update(dt * 1000, gpuTimer.frameMs());
+  };
+
+  const frame = (now: number) => {
+    try {
+      advanceFrame(now);
+    } catch (error) {
+      showFatalError(error, 'O jogo encontrou um erro. Recarregue a página.');
+      return;
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}

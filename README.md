@@ -74,7 +74,7 @@ an upper bound on GPU work rather than an exact figure.
 
 Add `?bench` to the URL for the benchmark drive. It fixes the clock at night, waits for shaders and
 environment bakes, then moves the car at a steady speed up Ocean Drive and on toward Collins Avenue,
-without stepping physics and ignoring player input; `src/debug/benchmark.ts` holds the hour, speed and
+without stepping physics and ignoring player input; `src/modules/debug/features/benchmarkDrive/benchmark.ts` holds the hour, speed and
 duration. At the end an overlay and a
 `console.table` give the average, 95th-percentile and worst frame time in ms for the CPU (the interval
 between frames) and the GPU (one reading per resolved frame), plus the frame count and the quality settings

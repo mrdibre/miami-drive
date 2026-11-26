@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { Vehicle } from '../modules/vehicle';
-import { standingHeight } from './player';
-import type { PlayerConfig } from './playerConfig';
+import type { Vehicle } from '../../../vehicle';
+import { standingHeight } from '../../model/player';
+import type { PlayerConfig } from '../../config';
 
 type Vec3 = { x: number; y: number; z: number };
 

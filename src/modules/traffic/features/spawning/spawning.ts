@@ -1,15 +1,15 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Frustum, Matrix4, Sphere, Vector3, type Camera } from 'three/webgpu';
 import { isOpenStreet } from '../../../city';
+import { captureSnapshot } from '../../../vehicle';
 import type { TrafficConfig } from '../../config';
-import { captureSnapshot } from '../../model/snapshot';
 import type { LanePose, TrafficGraph } from '../../model/trafficGraph';
 import type { Car, Perception, Slot } from '../../model/types';
 
 const SPAWN_ATTEMPTS = 8;
 const VISIBILITY_RADIUS = 3;
 
-export interface Spawning {
+interface Spawning {
   readonly active: readonly Slot[];
   readonly cars: readonly Car[];
   activate(slot: Slot): void;

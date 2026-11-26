@@ -34,6 +34,11 @@ export interface InputFrame {
   foot: FootInput;
 }
 
+export const NEUTRAL_INPUT: InputFrame = {
+  driver: { throttle: 0, brake: 0, steer: 0, analogSteer: false, handbrake: false, interact: false, reset: false },
+  foot: { moveX: 0, moveZ: 0, sprint: false, jump: false, interact: false, reset: false },
+};
+
 interface PadSnapshot {
   axes: readonly number[];
   buttons: readonly { value: number; pressed: boolean }[];

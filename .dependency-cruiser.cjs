@@ -1,13 +1,10 @@
-const NOT_MOVED = '^src/(player|debug)/|^src/game\\.ts$';
-
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
     {
       name: 'no-circular',
       severity: 'error',
-      comment: 'Not-yet-moved folders are exempt until they move.',
-      from: { path: '^src/', pathNot: NOT_MOVED },
+      from: { path: '^src/' },
       to: { circular: true },
     },
     {
@@ -54,10 +51,10 @@ module.exports = {
     },
     {
       name: 'shared-is-bottom-layer',
-      comment: 'shared/ imports nothing from modules/, app/ or any not-yet-moved src/ folder.',
+      comment: 'shared/ imports nothing from modules/ or app/.',
       severity: 'error',
       from: { path: '^src/shared/' },
-      to: { path: ['^src/modules/', '^src/app/', NOT_MOVED] },
+      to: { path: ['^src/modules/', '^src/app/'] },
     },
   ],
   options: {

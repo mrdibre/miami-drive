@@ -1,5 +1,5 @@
-import { createLoadingOverlay } from '../modules/hud';
-import type { CityManifest } from '../modules/city';
+import { createLoadingOverlay } from '../../../hud';
+import type { CityManifest } from '../../../city';
 
 export interface BenchSample {
   x: number;
@@ -8,7 +8,7 @@ export interface BenchSample {
   speedMs: number;
 }
 
-export interface Benchmark {
+interface Benchmark {
   readonly active: boolean;
   readonly start: BenchSample;
   update(dtSeconds: number, cpuMs: number, gpuMs: number | null): BenchSample | null;

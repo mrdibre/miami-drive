@@ -1,9 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { GROUP_CAR, GROUP_WORLD, queryGroups } from '../shared/physics/collisionGroups';
-import type { Car } from '../modules/traffic';
-import { defaultCarConfig } from '../modules/vehicle';
-import type { Player } from './player';
-import type { PlayerConfig } from './playerConfig';
+import { GROUP_CAR, GROUP_WORLD, queryGroups } from '../../../../shared/physics/collisionGroups';
+import type { Car } from '../../../traffic';
+import { defaultCarConfig } from '../../../vehicle';
+import type { Player } from '../../model/player';
+import type { PlayerConfig } from '../../config';
 
 type Vec3 = { x: number; y: number; z: number };
 
