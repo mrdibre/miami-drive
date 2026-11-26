@@ -10,6 +10,7 @@ export interface QualityPreset {
   bloom: boolean;
   reflectionScale: number | null;
   trafficCars: number;
+  pedestrians: number;
 }
 
 export interface QualityTargets {
@@ -18,12 +19,13 @@ export interface QualityTargets {
   post: Pick<PostProcessing, 'setBloom'>;
   water: { setReflections(enabled: boolean): void; setReflectionScale(scale: number): void } | null;
   traffic: { setTarget(count: number): void } | null;
+  pedestrians: { setTarget(count: number): void } | null;
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
-  low: { label: 'Baixa', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, reflectionScale: null, trafficCars: 8 },
-  medium: { label: 'Média', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, reflectionScale: 0.5, trafficCars: 16 },
-  high: { label: 'Alta', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, reflectionScale: 0.75, trafficCars: 24 },
+  low: { label: 'Baixa', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, reflectionScale: null, trafficCars: 8, pedestrians: 12 },
+  medium: { label: 'Média', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, reflectionScale: 0.5, trafficCars: 16, pedestrians: 24 },
+  high: { label: 'Alta', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, reflectionScale: 0.75, trafficCars: 24, pedestrians: 40 },
 };
 
 const DEFAULT_QUALITY: QualityLevel = 'medium';
@@ -49,12 +51,13 @@ export function saveQuality(level: QualityLevel): void {
   }
 }
 
-export function applyQuality(level: QualityLevel, { setPixelRatioCap, sky, post, water, traffic }: QualityTargets): void {
+export function applyQuality(level: QualityLevel, { setPixelRatioCap, sky, post, water, traffic, pedestrians }: QualityTargets): void {
   const preset = QUALITY_PRESETS[level];
   setPixelRatioCap(preset.pixelRatioCap);
   sky.setShadowMapSize(preset.shadowMapSize);
   post.setBloom(preset.bloom);
   traffic?.setTarget(preset.trafficCars);
+  pedestrians?.setTarget(preset.pedestrians);
   if (!water) return;
   if (preset.reflectionScale !== null) water.setReflectionScale(preset.reflectionScale);
   water.setReflections(preset.reflectionScale !== null);

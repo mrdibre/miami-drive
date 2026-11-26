@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { FootInput } from '../../../shared/input/input';
-import { GROUP_CAR, GROUP_WORLD, PLAYER_COLLISION_GROUPS, queryGroups } from '../../../shared/physics/collisionGroups';
+import { GROUP_CAR, GROUP_PEDESTRIAN, GROUP_WORLD, PLAYER_COLLISION_GROUPS, queryGroups } from '../../../shared/physics/collisionGroups';
 import type { PlayerConfig } from '../config';
 
 type Vec3 = { x: number; y: number; z: number };
@@ -36,6 +36,7 @@ const BLOCK_EPSILON = 1e-5;
 const MIN_STEER_INPUT = 0.1;
 const DOWN: Vec3 = { x: 0, y: -1, z: 0 };
 const OBSTACLE_GROUPS = queryGroups(GROUP_WORLD | GROUP_CAR);
+const MOVEMENT_GROUPS = queryGroups(GROUP_WORLD | GROUP_CAR | GROUP_PEDESTRIAN);
 const STUNNED_OBSTACLE_GROUPS = queryGroups(GROUP_WORLD);
 
 const wrapAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -278,7 +279,7 @@ export function createPlayer(
       collider,
       desired,
       RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-      stunned ? STUNNED_OBSTACLE_GROUPS : OBSTACLE_GROUPS,
+      stunned ? STUNNED_OBSTACLE_GROUPS : MOVEMENT_GROUPS,
     );
     controller.computedMovement(moved);
     pressingDynamic = isPressingDynamicBody();

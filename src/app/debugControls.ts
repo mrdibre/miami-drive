@@ -4,6 +4,7 @@ import type { GameClock } from '../shared/time/gameClock';
 import { addDebugControls as addBreakablesDebugControls } from '../modules/city';
 import { addRenderControls, createDebugPanel } from '../modules/debug';
 import type { Sky } from '../modules/environment';
+import { addDebugControls as addPedestrianDebugControls, type Pedestrians } from '../modules/pedestrians';
 import { addDebugControls as addPlayerDebugControls } from '../modules/player';
 import { QUALITY_PRESETS, type PostProcessing, type QualityLevel } from '../modules/rendering';
 import { addDebugControls as addTrafficDebugControls, type Traffic, type TrafficGraph } from '../modules/traffic';
@@ -23,10 +24,11 @@ export function createDebugControls(deps: {
   water: { setReflections(enabled: boolean): void } | null;
   trafficGraph: TrafficGraph | null;
   traffic: Traffic | null;
+  pedestrians: Pedestrians | null;
   quality: QualityLevel;
   setQuality(level: QualityLevel): void;
 }): { update(frameMs: number, gpuMs: number | null): void } {
-  const { vehicle, drivenVehicle, telemetry, scene, traffic, quality, setQuality } = deps;
+  const { vehicle, drivenVehicle, telemetry, scene, traffic, pedestrians, quality, setQuality } = deps;
   const panel = createDebugPanel(deps);
   const { gui } = panel;
   addCarDebugControls(gui, { vehicle, fleet: traffic });
@@ -46,6 +48,7 @@ export function createDebugControls(deps: {
     traffic,
     cars: QUALITY_PRESETS[quality].trafficCars,
   });
+  const pedestrianControls = addPedestrianDebugControls(gui, { pedestrians });
 
   return {
     update(frameMs, gpuMs) {
@@ -53,6 +56,7 @@ export function createDebugControls(deps: {
       panel.update();
       telemetryControls.update();
       trafficControls?.update();
+      pedestrianControls?.update();
     },
   };
 }

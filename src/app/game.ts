@@ -30,6 +30,15 @@ import {
   type TrafficGraphData,
   type TrafficObstacles,
 } from '../modules/traffic';
+import {
+  createPedestrians,
+  createWalkwayGraph,
+  defaultPedestrianConfig,
+  loadWalkwayGraphData,
+  type Pedestrians,
+  type WalkwayGraph,
+  type WalkwayGraphData,
+} from '../modules/pedestrians';
 import { showFatalError, createAttribution, createHud, createLoadingOverlay, createPlaceName } from '../modules/hud';
 import {
   captureSnapshot,
@@ -68,13 +77,12 @@ const TRACK_SPAWN = { position: { x: 0, y: 1, z: 10 }, yaw: 0 };
 const CAMERA_WATER_CLEARANCE = 0.4;
 const LOADING_TEXT = 'Carregando a cidade…';
 
-function loadCityAndTraffic(): Promise<[CityData, TrafficGraphData]> {
-  return Promise.all([
-    loadCity(),
-    loadTrafficGraphData().catch((cause: unknown) => {
-      throw new CityLoadError({ cause });
-    }),
-  ]);
+const asCityLoadError = (cause: unknown): never => {
+  throw new CityLoadError({ cause });
+};
+
+function loadCityAndGraphs(): Promise<[CityData, TrafficGraphData, WalkwayGraphData]> {
+  return Promise.all([loadCity(), loadTrafficGraphData().catch(asCityLoadError), loadWalkwayGraphData().catch(asCityLoadError)]);
 }
 
 export async function startGame(host: HTMLElement): Promise<void> {
@@ -89,6 +97,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let lampPosts: LampPosts | null = null;
   let bench: BenchmarkDrive | null = null;
   let trafficGraph: TrafficGraph | null = null;
+  let walkwayGraph: WalkwayGraph | null = null;
   if (params.has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
@@ -96,9 +105,10 @@ export async function startGame(host: HTMLElement): Promise<void> {
     const loading = createLoadingOverlay(document.body, LOADING_TEXT);
     let city: CityData;
     let trafficData: TrafficGraphData;
+    let walkwayData: WalkwayGraphData;
     let lampPool: CityScene['lampPool'];
     try {
-      [city, trafficData] = await loadCityAndTraffic();
+      [city, trafficData, walkwayData] = await loadCityAndGraphs();
       addCityColliders(world, city);
       cityScene = createCityScene(city);
       lampPool = cityScene.lampPool;
@@ -113,6 +123,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     scene.add(streetLights.group);
     roadIndex = createRoadIndex(city.manifest);
     trafficGraph = createTrafficGraph(trafficData);
+    walkwayGraph = createWalkwayGraph(walkwayData);
     createAttribution(document.body, city.manifest.attribution);
     if (params.has('bench')) {
       bench = createBenchmarkDrive(city.manifest, () => `${QUALITY_PRESETS[quality].label} · resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`);
@@ -151,6 +162,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const traffic: Traffic | null =
     trafficGraph && !bench ? createTraffic(world, scene, trafficGraph, defaultTrafficConfig, ownCar, WATER_LEVEL) : null;
   traffic?.park(ownCar);
+  const pedestrians: Pedestrians | null =
+    walkwayGraph && !bench ? createPedestrians(world, scene, walkwayGraph, defaultPedestrianConfig) : null;
   const cars: readonly Car[] = traffic ? traffic.cars : [ownCar];
   const footObstacle = { x: 0, z: 0, radius: defaultPlayerConfig.capsule.radius };
   const trafficObstacles: TrafficObstacles = { player: null };
@@ -167,7 +180,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   renderer.info.autoReset = false;
   const setQuality = (level: QualityLevel) => {
     quality = level;
-    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene, traffic });
+    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene, traffic, pedestrians });
   };
   setQuality(quality);
   const control: Control = {
@@ -210,6 +223,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     water: cityScene,
     trafficGraph,
     traffic,
+    pedestrians,
     quality,
     setQuality: (level) => {
       setQuality(level);
@@ -279,6 +293,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
           trafficObstacles.player = onFoot ? footObstacle : null;
           traffic.step(PHYSICS_STEP_SECONDS, trafficObstacles);
         }
+        pedestrians?.step(PHYSICS_STEP_SECONDS);
         lampPosts?.breakOnImpact(cars, PHYSICS_STEP_SECONDS);
         world.step();
         if (driven) {
@@ -310,6 +325,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     if (!inCar) playerView.sync(player, playerSnapshot.snapshot, alpha);
     const followed = inCar ? current.view.root : playerView.root;
     traffic?.syncViews(alpha);
+    pedestrians?.syncViews(alpha);
 
     const place = placeName.update(now, followed.position.x, followed.position.z);
 
@@ -325,6 +341,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       dt,
     );
     traffic?.updateRing(followed.position, camera);
+    pedestrians?.updateRing(followed.position, camera);
     lampPosts?.sync();
     lampPosts?.restoreHidden(followed.position.x, followed.position.z, camera);
     const hint = enterExitCar.hint(now);
