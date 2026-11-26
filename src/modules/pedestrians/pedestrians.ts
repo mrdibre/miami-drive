@@ -214,7 +214,11 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
       }
       for (let i = 0; i < people.length; i++) if (alarmed[i]) spreadAlarm(people[i]!);
       for (const p of people) if (p.active) advance(p, dt);
-      for (const p of people) if (p.active) collide(p, dt);
+      for (const p of people) {
+        if (!p.active) continue;
+        collide(p, dt);
+        p.obstructsTraffic = p.state !== 'stranded';
+      }
     },
     syncViews(alpha) {
       view.sync(alpha);
@@ -226,15 +230,12 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
       const length = Math.hypot(awayX, awayZ) || 1;
       const ux = awayX / length;
       const uz = awayZ / length;
+      if (!graph.nearest(x, z, cfg.carjack.returnRadius, anyEdge, nearestSpot)) return;
       const p = spawning.claim(x, z, target);
       if (!p) return;
       resetBehaviour(p, cfg);
       p.x = x;
       p.z = z;
-      if (!graph.nearest(x, z, cfg.carjack.returnRadius, anyEdge, nearestSpot)) {
-        spawning.release(p);
-        return;
-      }
       p.y = groundHeight(x, nearestSpot.y, z);
       p.yaw = Math.atan2(-ux, -uz);
       p.threatX = x - ux * CARJACK_THREAT_DISTANCE;

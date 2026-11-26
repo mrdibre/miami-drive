@@ -9,6 +9,7 @@ export interface PedestrianPose {
   z: number;
   radius: number;
   active: boolean;
+  obstructsTraffic: boolean;
 }
 
 export type PedestrianState = 'walking' | 'fleeing' | 'airborne' | 'lying' | 'returning' | 'bolting' | 'stranded';
@@ -47,7 +48,6 @@ export interface Pedestrian extends PedestrianPose {
   targetEdge: number;
   targetDistance: number;
   targetX: number;
-  targetY: number;
   targetZ: number;
 }
 
@@ -70,6 +70,7 @@ export function createPedestrian(world: RAPIER.World, cfg: PedestrianConfig, tin
     z: 0,
     radius,
     active: false,
+    obstructsTraffic: true,
     yaw: 0,
     pitch: 0,
     prevX: 0,
@@ -98,7 +99,6 @@ export function createPedestrian(world: RAPIER.World, cfg: PedestrianConfig, tin
     targetEdge: -1,
     targetDistance: 0,
     targetX: 0,
-    targetY: 0,
     targetZ: 0,
   };
 }
@@ -114,6 +114,7 @@ export function resetBehaviour(p: Pedestrian, cfg: PedestrianConfig): void {
   p.pitch = 0;
   p.stateSeconds = 0;
   p.knockedBy = null;
+  p.obstructsTraffic = true;
 }
 
 export function captureSnapshot(p: Pedestrian): void {

@@ -82,7 +82,6 @@ export function createRejoining(world: RAPIER.World, graph: WalkwayGraph, cfg: P
       p.targetEdge = spot.edge;
       p.targetDistance = spot.distance;
       p.targetX = spot.x;
-      p.targetY = spot.y;
       p.targetZ = spot.z;
       return true;
     },

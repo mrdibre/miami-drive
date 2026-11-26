@@ -314,7 +314,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
           }
           let count = 0;
           if (onFoot) people[count++] = footObstacle;
-          if (pedestrians) for (const person of pedestrians.people) if (person.active) people[count++] = person;
+          if (pedestrians) for (const person of pedestrians.people) if (person.active && person.obstructsTraffic) people[count++] = person;
           people.length = count;
           traffic.step(PHYSICS_STEP_SECONDS, trafficObstacles);
           if (pedestrians && pedestrianWorld) {

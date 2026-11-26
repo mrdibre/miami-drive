@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GROUP_WORLD, queryGroups } from '../../../../shared/physics/collisionGroups';
+import { WATER_LEVEL } from '../../../city';
 import type { Car } from '../../../traffic';
 import { createPersonContact, defaultCarConfig } from '../../../vehicle';
 import type { PedestrianConfig } from '../../config';
@@ -104,7 +105,7 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
 
   function fly(p: Pedestrian, dt: number): void {
     p.stateSeconds += dt;
-    if (p.stateSeconds > MAX_AIR_SECONDS) {
+    if (p.stateSeconds > MAX_AIR_SECONDS || p.y < WATER_LEVEL) {
       p.state = 'stranded';
       return;
     }
@@ -121,7 +122,12 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
     }
     const t = hit.timeOfImpact;
     if (t <= 0) {
-      if (p.vy <= 0) land(p);
+      if (hit.normal.y < MIN_GROUND_NORMAL_Y) {
+        p.vx = 0;
+        p.vz = 0;
+      } else if (p.vy <= 0) {
+        land(p);
+      }
       return;
     }
     const hitX = p.x + dx * t;
@@ -138,9 +144,10 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
     const outX = (hit.normal.x / across) * p.radius;
     const outZ = (hit.normal.z / across) * p.radius;
     const cornered = cast(backOff, hitX + outX * WALL_CLEARANCE, hitY, hitZ + outZ * WALL_CLEARANCE, outX, 0, outZ) !== null;
-    p.x = cornered ? hitX : hitX + outX;
+    const stop = Math.max(0, t - WALL_CLEARANCE / (Math.hypot(dx, dy - RAY_LIFT, dz) || 1));
+    p.x = cornered ? p.x + dx * stop : hitX + outX;
     p.y += dy * t;
-    p.z = cornered ? hitZ : hitZ + outZ;
+    p.z = cornered ? p.z + dz * stop : hitZ + outZ;
     p.vx = 0;
     p.vz = 0;
     p.vy = Math.min(p.vy, 0);

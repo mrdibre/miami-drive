@@ -1,4 +1,5 @@
 import { Frustum, Matrix4, Sphere, Vector3, type Camera } from 'three/webgpu';
+import { WATER_LEVEL } from '../../../city';
 import type { PedestrianConfig } from '../../config';
 import type { Pedestrian } from '../../model/pedestrian';
 import { isSidewalk, type WalkPose, type WalkwayGraph } from '../../model/walkwayGraph';
@@ -10,7 +11,6 @@ export interface Spawning {
   readonly activeCount: number;
   updateRing(focus: { x: number; z: number }, camera: Camera, target: number): void;
   claim(x: number, z: number, target: number): Pedestrian | null;
-  release(p: Pedestrian): void;
 }
 
 export function createSpawning(
@@ -88,6 +88,7 @@ export function createSpawning(
   }
 
   function isRecyclable(p: Pedestrian, isHidden: boolean, range: number, surplus: boolean): boolean {
+    if (p.y < WATER_LEVEL) return true;
     if (!isHidden) return false;
     if (p.state === 'stranded' || range > cfg.ring.despawnAlways) return true;
     return p.state === 'walking' && (range > cfg.ring.despawnHidden || surplus);
@@ -136,6 +137,5 @@ export function createSpawning(
       if (activeCount < target) return activateIdle();
       return furthestHiddenWalker(x, z) ?? activateIdle();
     },
-    release: deactivate,
   };
 }
