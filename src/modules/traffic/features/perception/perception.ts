@@ -1,9 +1,7 @@
-import { STANDSTILL_SPEED_MS } from '../modules/vehicle';
-import type { DriverConstraint } from './driver';
-import type { Signals } from './signals';
-import type { Car, TrafficObstacles } from './traffic';
-import type { TrafficConfig } from './trafficConfig';
-import type { TrafficGraph, TrafficSegment } from './trafficGraph';
+import { STANDSTILL_SPEED_MS } from '../../../vehicle';
+import type { TrafficConfig } from '../../config';
+import type { TrafficGraph, TrafficSegment } from '../../model/trafficGraph';
+import type { Car, Perception, Sense, Sensed, Signals, TrafficObstacles } from '../../model/types';
 
 const ROUTE_SLOTS = 16;
 const CORNERS = [-1, 1] as const;
@@ -79,50 +77,6 @@ function findConflicts(segments: readonly TrafficSegment[], reach: number): numb
     }
   }
   return conflicts;
-}
-
-export interface Sense {
-  readonly id: number;
-  stuck: boolean;
-  held: number;
-  waitSeconds: number;
-  yieldSeconds: number;
-  lineSeconds: number;
-  heldAtLine: boolean;
-  constraint: DriverConstraint;
-  x: number;
-  z: number;
-  forwardX: number;
-  forwardZ: number;
-  velocityX: number;
-  velocityZ: number;
-  speed: number;
-  stillSeconds: number;
-  leader: number;
-  leaderGap: number;
-  leaderSpeed: number;
-  yieldsLeader: boolean;
-  inConnector: number;
-  approachLane: number;
-  approachConnector: number;
-  approachFront: number;
-  segments: Int32Array;
-  starts: Float64Array;
-  count: number;
-  collect(segment: number, startAhead: number): void;
-}
-
-export interface Sensed {
-  car: Car;
-  sense: Sense;
-}
-
-export interface Perception {
-  createSense(): Sense;
-  perceive(entries: readonly Sensed[], player: TrafficObstacles['player'], dt: number): void;
-  forget(sense: Sense): void;
-  reset(sense: Sense): void;
-  gapAhead(entries: readonly Sensed[], index: number): number;
 }
 
 export function createPerception(graph: TrafficGraph, cfg: TrafficConfig, signals: Signals, halfExtents: { x: number; z: number }): Perception {

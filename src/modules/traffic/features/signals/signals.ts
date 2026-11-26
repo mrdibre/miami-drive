@@ -1,12 +1,6 @@
-import type { TrafficConfig } from './trafficConfig';
-import type { TrafficGraph } from './trafficGraph';
-
-export type SignalState = 'green' | 'yellow' | 'red';
-
-export interface Signals {
-  update(seconds: number): void;
-  state(junction: number, group: 0 | 1): SignalState;
-}
+import type { TrafficConfig } from '../../config';
+import type { TrafficGraph } from '../../model/trafficGraph';
+import type { Signals } from '../../model/types';
 
 const HASH_SCALE = 2 ** 32;
 

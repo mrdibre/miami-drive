@@ -12,20 +12,40 @@ import { createPlayer } from './player/player';
 import { defaultPlayerConfig } from './player/playerConfig';
 import { createPlayerView } from './player/playerView';
 import { createPostProcessing, applyQuality, loadQuality, QUALITY_PRESETS, saveQuality, createRenderer, type QualityLevel } from './modules/rendering';
-import { captureSnapshot, createTraffic, type Car, type Traffic, type TrafficObstacles } from './traffic/traffic';
-import { defaultTrafficConfig } from './traffic/trafficConfig';
-import { createTrafficGraph, type TrafficGraph } from './traffic/trafficGraph';
+import {
+  captureSnapshot,
+  createTraffic,
+  createTrafficGraph,
+  defaultTrafficConfig,
+  loadTrafficGraphData,
+  type Car,
+  type Traffic,
+  type TrafficGraph,
+  type TrafficGraphData,
+  type TrafficObstacles,
+} from './modules/traffic';
 import { showFatalError, createAttribution, createHud, createLoadingOverlay } from './modules/hud';
 import { defaultCarConfig, createTelemetry, createVehicle, createVehicleLights, createVehicleView, type Snapshot } from './modules/vehicle';
-import { addCityColliders } from './world/cityColliders';
-import { loadCity, type CityData } from './world/cityData';
-import { defaultBreakablesConfig } from './world/breakablesConfig';
-import { createCityScene, WATER_LEVEL, type CityScene } from './world/cityScene';
-import { createLampPosts, LAMP_HEIGHT, type LampPosts } from './world/lampPosts';
-import { createRoadIndex, isOpenStreet, type RoadIndex } from './world/roadIndex';
+import {
+  addCityColliders,
+  addTestTrackColliders,
+  createCityScene,
+  createLampPosts,
+  createRoadIndex,
+  createStreetLights,
+  createTestTrackScene,
+  defaultBreakablesConfig,
+  isOpenStreet,
+  LAMP_HEIGHT,
+  loadCity,
+  WATER_LEVEL,
+  type CityData,
+  type CityScene,
+  type LampPosts,
+  type RoadIndex,
+  type StreetLights,
+} from './modules/city';
 import { createSky } from './modules/environment';
-import { createStreetLights, type StreetLights } from './world/streetLights';
-import { addTestTrackColliders, createTestTrackScene } from './world/testTrack';
 
 const MAX_FRAME_SECONDS = 0.25;
 const PHYSICS_STEP_SECONDS = 1 / 60;
@@ -88,9 +108,10 @@ export async function startGame(host: HTMLElement): Promise<void> {
   } else {
     const loading = createLoadingOverlay(document.body, LOADING_TEXT);
     let city: CityData;
+    let trafficData: TrafficGraphData;
     let lampPool: CityScene['lampPool'];
     try {
-      city = await loadCity();
+      [city, trafficData] = await Promise.all([loadCity(), loadTrafficGraphData()]);
       addCityColliders(world, city);
       cityScene = createCityScene(city);
       lampPool = cityScene.lampPool;
@@ -104,7 +125,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     streetLights = createStreetLights(lamps, LAMP_HEIGHT, lampPosts.standing);
     scene.add(streetLights.group);
     roadIndex = createRoadIndex(city.manifest);
-    trafficGraph = createTrafficGraph(city.traffic);
+    trafficGraph = createTrafficGraph(trafficData);
     createAttribution(document.body, city.manifest.attribution);
     if (params.has('bench')) {
       bench = createBenchmark(city.manifest, () => `${QUALITY_PRESETS[quality].label} · resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`);

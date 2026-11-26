@@ -1,4 +1,4 @@
-const NOT_MOVED = '^src/(render|world|player|traffic|debug)/|^src/game\\.ts$';
+const NOT_MOVED = '^src/(player|debug)/|^src/game\\.ts$';
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -6,7 +6,7 @@ module.exports = {
     {
       name: 'no-circular',
       severity: 'error',
-      comment: 'Not-yet-moved folders are exempt: traffic/perception.ts and traffic/traffic.ts form a type-only cycle today.',
+      comment: 'Not-yet-moved folders are exempt until they move.',
       from: { path: '^src/', pathNot: NOT_MOVED },
       to: { circular: true },
     },

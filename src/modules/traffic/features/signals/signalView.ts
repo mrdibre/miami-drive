@@ -1,7 +1,7 @@
 import { Color, InstancedMesh, Matrix4, MeshBasicMaterial, SphereGeometry } from 'three/webgpu';
-import { palette } from '../shared/theme/palette';
-import type { SignalState, Signals } from './signals';
-import type { LanePose, TrafficGraph } from './trafficGraph';
+import { palette } from '../../../../shared/theme/palette';
+import type { SignalState, Signals } from '../../model/types';
+import type { LanePose, TrafficGraph } from '../../model/trafficGraph';
 
 const HEAD_RADIUS = 0.35;
 const HEAD_HEIGHT = 4;

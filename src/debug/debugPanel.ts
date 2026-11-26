@@ -20,10 +20,8 @@ import { defaultPlayerConfig, type PlayerConfig } from '../player/playerConfig';
 import { palette } from '../shared/theme/palette';
 import { defaultCarConfig, wheelGeometry, type Telemetry, type Vehicle } from '../modules/vehicle';
 import { QUALITY_PRESETS, type PostProcessing, type QualityLevel } from '../modules/rendering';
-import { MAX_TRAFFIC_CARS, type Traffic } from '../traffic/traffic';
-import { defaultTrafficConfig, type TrafficConfig } from '../traffic/trafficConfig';
-import type { TrafficGraph } from '../traffic/trafficGraph';
-import { defaultBreakablesConfig, type BreakablesConfig } from '../world/breakablesConfig';
+import { defaultTrafficConfig, MAX_TRAFFIC_CARS, type Traffic, type TrafficConfig, type TrafficGraph } from '../modules/traffic';
+import { defaultBreakablesConfig, type BreakablesConfig } from '../modules/city';
 import type { Sky } from '../modules/environment';
 
 interface DebugPanelDeps {

@@ -15,10 +15,11 @@ import {
   type Material,
 } from 'three/webgpu';
 import { color } from 'three/tsl';
-import { GROUP_CAR, GROUP_WORLD, queryGroups, WORLD_COLLISION_GROUPS } from '../shared/physics/collisionGroups';
-import { nightFactor } from '../shared/time/timeUniforms';
-import { palette } from '../shared/theme/palette';
-import type { BreakablesConfig } from './breakablesConfig';
+import { GROUP_CAR, GROUP_WORLD, queryGroups, WORLD_COLLISION_GROUPS } from '../../../../shared/physics/collisionGroups';
+import { nightFactor } from '../../../../shared/time/timeUniforms';
+import { palette } from '../../../../shared/theme/palette';
+import type { CarBody } from '../../model/carBody';
+import type { BreakablesConfig } from './config';
 
 export const LAMP_HEIGHT = 5;
 const HALF_HEIGHT = LAMP_HEIGHT / 2;
@@ -44,10 +45,6 @@ export interface LampPosts {
   breakOnImpact(cars: readonly CarBody[], dt: number): void;
   sync(): void;
   restoreHidden(focusX: number, focusZ: number, camera: Camera): void;
-}
-
-interface CarBody {
-  readonly vehicle: { readonly body: RAPIER.RigidBody };
 }
 
 type LampChange = (x: number, z: number, standing: boolean) => void;

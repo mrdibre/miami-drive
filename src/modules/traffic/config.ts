@@ -1,4 +1,4 @@
-import type { TrafficKind } from './trafficGraph';
+import type { TrafficKind } from './model/trafficGraph';
 
 export interface TrafficConfig {
   laneSpeed: Record<TrafficKind, number>;

@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { WORLD_COLLISION_GROUPS } from '../shared/physics/collisionGroups';
-import type { CityData, CityTile } from './cityData';
+import { WORLD_COLLISION_GROUPS } from '../../../../shared/physics/collisionGroups';
+import type { CityData, CityTile } from '../../model/cityData';
 
 const FRICTION = 1.0;
 const PALM_RADIUS = 0.2;

@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { GROUP_WORLD, queryGroups } from '../shared/physics/collisionGroups';
+import { GROUP_WORLD, queryGroups } from '../../../shared/physics/collisionGroups';
 import type { CityManifest } from './cityData';
 
 const CELL_SIZE = 50;

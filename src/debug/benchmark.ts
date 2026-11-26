@@ -1,5 +1,5 @@
 import { createLoadingOverlay } from '../modules/hud';
-import type { CityManifest } from '../world/cityData';
+import type { CityManifest } from '../modules/city';
 
 export interface BenchSample {
   x: number;

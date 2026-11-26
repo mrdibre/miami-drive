@@ -1,7 +1,7 @@
 import { ClampToEdgeWrapping, DataTexture, LinearFilter, RedFormat, UnsignedByteType } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import { positionWorld, texture, vec2 } from 'three/tsl';
-import type { CityData } from '../world/cityData';
+import type { CityData } from '../../model/cityData';
 
 export type Shore = CityData['shore'];
 

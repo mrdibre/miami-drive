@@ -1,21 +1,8 @@
-import type { DriverInput } from '../shared/input/input';
-import { STANDSTILL_SPEED_MS, maxSteerAngle, type Vehicle } from '../modules/vehicle';
-import type { TrafficConfig } from './trafficConfig';
-import type { LanePose, TrafficGraph } from './trafficGraph';
-
-export interface DriverConstraint {
-  gap: number;
-  leaderSpeed: number;
-}
-
-export interface Driver {
-  place(segment: number, distance: number): void;
-  limitSpeed(maxSpeed: number): void;
-  step(dt: number, constraint: DriverConstraint | null, out: DriverInput): void;
-  lateralError(): number;
-  headingError(): number;
-  upcoming(visit: (segment: number, startAhead: number) => void): void;
-}
+import type { DriverInput } from '../../../../shared/input/input';
+import { STANDSTILL_SPEED_MS, maxSteerAngle, type Vehicle } from '../../../vehicle';
+import type { TrafficConfig } from '../../config';
+import type { LanePose, TrafficGraph } from '../../model/trafficGraph';
+import type { Driver, DriverConstraint } from '../../model/types';
 
 const ROUTE_CAPACITY = 16;
 const PROJECTION_BEHIND = 2;

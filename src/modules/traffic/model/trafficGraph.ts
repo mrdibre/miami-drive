@@ -1,6 +1,9 @@
+import { CityLoadError } from '../../city';
+
 const CELL_SIZE = 50;
 const CELL_KEY_OFFSET = 32768;
 const CELL_KEY_STRIDE = 65536;
+const TRAFFIC_URL = `${import.meta.env.BASE_URL}city/traffic.json`;
 
 export type TrafficKind = 'major' | 'secondary' | 'local';
 
@@ -139,4 +142,14 @@ export function createTrafficGraph(data: TrafficGraphData): TrafficGraph {
       }
     },
   };
+}
+
+export async function loadTrafficGraphData(): Promise<TrafficGraphData> {
+  try {
+    const response = await fetch(TRAFFIC_URL);
+    if (!response.ok) throw new Error(`${TRAFFIC_URL}: HTTP ${response.status}`);
+    return (await response.json()) as TrafficGraphData;
+  } catch (cause) {
+    throw new CityLoadError({ cause });
+  }
 }

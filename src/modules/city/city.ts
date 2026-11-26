@@ -12,14 +12,14 @@ import {
   type Material,
 } from 'three/webgpu';
 import { vertexColor } from 'three/tsl';
-import { createFacadeMaterial } from '../render/facadeMaterial';
-import { createGroundMaterial } from '../render/groundMaterial';
-import { createShoreTexture } from '../render/shoreField';
-import { createWater } from '../render/waterMaterial';
-import { nightFactor } from '../shared/time/timeUniforms';
-import { palette } from '../shared/theme/palette';
-import type { BuildingMesh, CityData, MeshArrays } from './cityData';
-import { createLampPool, type LampPool } from './streetLights';
+import { createFacadeMaterial } from './features/surfaces/facadeMaterial';
+import { createGroundMaterial } from './features/surfaces/groundMaterial';
+import { createShoreTexture } from './features/surfaces/shoreField';
+import { createWater } from './features/surfaces/waterMaterial';
+import { nightFactor } from '../../shared/time/timeUniforms';
+import { palette } from '../../shared/theme/palette';
+import type { BuildingMesh, CityData, MeshArrays } from './model/cityData';
+import { createLampPool, type LampPool } from './model/lampPool';
 
 export const WATER_LEVEL = -0.3;
 const OCEAN_MARGIN = 2000;

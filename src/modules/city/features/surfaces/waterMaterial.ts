@@ -30,9 +30,9 @@ import {
   vec4,
 } from 'three/tsl';
 import type { Node, NodeBuilder, TextureNode } from 'three/webgpu';
-import { palette } from '../shared/theme/palette';
+import { palette } from '../../../../shared/theme/palette';
 import { shoreDistance, type Shore } from './shoreField';
-import { nightFactor } from '../shared/time/timeUniforms';
+import { nightFactor } from '../../../../shared/time/timeUniforms';
 
 const GRAVITY = 9.81;
 const DEFAULT_REFLECTION_SCALE = 0.5;
