@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GROUP_CAR, GROUP_WORLD, queryGroups } from '../shared/physics/collisionGroups';
 import type { Car } from '../traffic/traffic';
-import { defaultCarConfig } from '../vehicle/carConfig';
+import { defaultCarConfig } from '../modules/vehicle';
 import type { Player } from './player';
 import type { PlayerConfig } from './playerConfig';
 

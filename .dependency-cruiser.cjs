@@ -1,4 +1,4 @@
-const NOT_MOVED = '^src/(core|physics|render|world|vehicle|player|traffic|camera|ui|debug|game\\.ts)';
+const NOT_MOVED = '^src/(render|world|player|traffic|debug)/|^src/game\\.ts$';
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {

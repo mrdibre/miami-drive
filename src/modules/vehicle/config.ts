@@ -1,4 +1,4 @@
-import type { TireConfig } from './tire';
+import type { TireConfig } from './model/tire';
 
 export type WheelId = 'FL' | 'FR' | 'RL' | 'RR';
 

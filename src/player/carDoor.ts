@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { Vehicle } from '../vehicle/vehicle';
+import type { Vehicle } from '../modules/vehicle';
 import { standingHeight } from './player';
 import type { PlayerConfig } from './playerConfig';
 

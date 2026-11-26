@@ -1,4 +1,4 @@
-import type { CarConfig } from './carConfig';
+import type { CarConfig } from '../config';
 
 export interface DrivetrainState {
   gear: number;

@@ -1,4 +1,4 @@
-import type { CarConfig } from './carConfig';
+import type { CarConfig } from '../config';
 
 export function maxSteerAngle(speedMs: number, cfg: CarConfig['steering']): number {
   const maxAngle = (cfg.maxAngleDeg * Math.PI) / 180;

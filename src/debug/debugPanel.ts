@@ -18,16 +18,13 @@ import type { GameClock } from '../shared/time/gameClock';
 import { isEditableTarget } from '../shared/input/input';
 import { defaultPlayerConfig, type PlayerConfig } from '../player/playerConfig';
 import { palette } from '../shared/theme/palette';
-import { defaultCarConfig, wheelGeometry } from '../vehicle/carConfig';
-import type { Telemetry } from '../vehicle/telemetry';
-import type { Vehicle } from '../vehicle/vehicle';
-import type { PostProcessing } from '../render/postProcessing';
-import { QUALITY_PRESETS, type QualityLevel } from '../render/quality';
+import { defaultCarConfig, wheelGeometry, type Telemetry, type Vehicle } from '../modules/vehicle';
+import { QUALITY_PRESETS, type PostProcessing, type QualityLevel } from '../modules/rendering';
 import { MAX_TRAFFIC_CARS, type Traffic } from '../traffic/traffic';
 import { defaultTrafficConfig, type TrafficConfig } from '../traffic/trafficConfig';
 import type { TrafficGraph } from '../traffic/trafficGraph';
 import { defaultBreakablesConfig, type BreakablesConfig } from '../world/breakablesConfig';
-import type { Sky } from '../world/sky';
+import type { Sky } from '../modules/environment';
 
 interface DebugPanelDeps {
   vehicle: Vehicle;

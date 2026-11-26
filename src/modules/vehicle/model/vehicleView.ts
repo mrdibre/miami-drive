@@ -7,8 +7,8 @@ import {
   Quaternion,
   Vector3,
 } from 'three/webgpu';
-import { palette } from '../shared/theme/palette';
-import { wheelGeometry, type CarConfig } from './carConfig';
+import { palette } from '../../../shared/theme/palette';
+import { wheelGeometry, type CarConfig } from '../config';
 import type { Vehicle } from './vehicle';
 
 export type Snapshot = { position: Vector3; quaternion: Quaternion };

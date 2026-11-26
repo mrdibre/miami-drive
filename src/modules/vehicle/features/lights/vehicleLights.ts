@@ -1,8 +1,8 @@
 import { color, uniform } from 'three/tsl';
 import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardNodeMaterial, Object3D, SpotLight, type Node } from 'three/webgpu';
-import { nightFactor } from '../shared/time/timeUniforms';
-import { palette } from '../shared/theme/palette';
-import type { CarConfig } from './carConfig';
+import { nightFactor } from '../../../../shared/time/timeUniforms';
+import { palette } from '../../../../shared/theme/palette';
+import type { CarConfig } from '../../config';
 
 const BEAM_INTENSITY = 250;
 const BEAM_ANGLE = 0.5;

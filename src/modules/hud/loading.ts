@@ -1,4 +1,4 @@
-import { palette } from '../shared/theme/palette';
+import { palette } from '../../shared/theme/palette';
 import './hud.css';
 
 export function createLoadingOverlay(root: HTMLElement, text: string, modifier?: 'report'): { remove(): void } {

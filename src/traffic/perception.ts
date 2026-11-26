@@ -1,4 +1,4 @@
-import { STANDSTILL_SPEED_MS } from '../vehicle/drivetrain';
+import { STANDSTILL_SPEED_MS } from '../modules/vehicle';
 import type { DriverConstraint } from './driver';
 import type { Signals } from './signals';
 import type { Car, TrafficObstacles } from './traffic';

@@ -1,5 +1,5 @@
 import type { PostProcessing } from './postProcessing';
-import type { Sky } from '../world/sky';
+import type { Sky } from '../environment';
 
 export type QualityLevel = 'low' | 'medium' | 'high';
 

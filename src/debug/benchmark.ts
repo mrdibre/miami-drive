@@ -1,4 +1,4 @@
-import { createLoadingOverlay } from '../ui/loading';
+import { createLoadingOverlay } from '../modules/hud';
 import type { CityManifest } from '../world/cityData';
 
 export interface BenchSample {

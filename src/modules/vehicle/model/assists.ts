@@ -1,4 +1,4 @@
-import type { CarConfig, WheelId } from './carConfig';
+import type { CarConfig, WheelId } from '../config';
 
 const GRAVITY = 9.81;
 const ESC_MIN_SPEED = 5;

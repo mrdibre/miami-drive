@@ -1,5 +1,5 @@
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu';
-import { activeGamepad } from '../shared/input/gamepad';
+import { activeGamepad } from '../../shared/input/gamepad';
 
 type CameraMode = 'car' | 'foot';
 

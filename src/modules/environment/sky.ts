@@ -33,9 +33,9 @@ import {
 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
-import type { GameClock } from '../shared/time/gameClock';
-import { gameHour, nightFactor } from '../shared/time/timeUniforms';
-import { palette } from '../shared/theme/palette';
+import type { GameClock } from '../../shared/time/gameClock';
+import { gameHour, nightFactor } from '../../shared/time/timeUniforms';
+import { palette } from '../../shared/theme/palette';
 import { lightingAt, type LightingState } from './lighting';
 import { sunPosition } from './solar';
 

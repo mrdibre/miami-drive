@@ -1,6 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import type { CarConfig } from './carConfig';
-import { add, rotate, scale, type Vec3 } from '../shared/physics/vec3';
+import type { CarConfig } from '../config';
+import { add, rotate, scale, type Vec3 } from '../../../shared/physics/vec3';
 
 export interface Buoyancy {
   step(dt: number): void;

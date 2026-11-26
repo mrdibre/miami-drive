@@ -1,8 +1,8 @@
 import { RenderPipeline, type Node, type PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
 import { color, dot, float, mix, pass, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { palette } from '../shared/theme/palette';
-import type { LightingState } from '../world/lighting';
+import { palette } from '../../shared/theme/palette';
+import type { LightingState } from '../environment';
 
 export interface PostProcessing {
   render(): void;

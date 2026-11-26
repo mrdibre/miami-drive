@@ -1,7 +1,5 @@
 import type { DriverInput } from '../shared/input/input';
-import { STANDSTILL_SPEED_MS } from '../vehicle/drivetrain';
-import { maxSteerAngle } from '../vehicle/steering';
-import type { Vehicle } from '../vehicle/vehicle';
+import { STANDSTILL_SPEED_MS, maxSteerAngle, type Vehicle } from '../modules/vehicle';
 import type { TrafficConfig } from './trafficConfig';
 import type { LanePose, TrafficGraph } from './trafficGraph';
 

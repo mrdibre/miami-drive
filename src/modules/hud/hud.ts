@@ -1,4 +1,4 @@
-import { palette } from '../shared/theme/palette';
+import { palette } from '../../shared/theme/palette';
 import { formatClock, formatSpeedKmh, gearLabel } from './hudFormat';
 import './hud.css';
 

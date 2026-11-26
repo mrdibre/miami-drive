@@ -3,7 +3,7 @@ import '@fontsource/inter/700.css';
 import '@fontsource/poiret-one/400.css';
 import { startGame } from './game';
 import { CityLoadError } from './world/cityData';
-import { showFatalError } from './ui/fatalError';
+import { showFatalError } from './modules/hud';
 
 const host = document.getElementById('app')!;
 
