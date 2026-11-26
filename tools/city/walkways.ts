@@ -103,7 +103,7 @@ function createGrid<T>(): { add: (item: T, minX: number, minZ: number, maxX: num
   };
 }
 
-function createCentrelineIndex(roads: Road[]): { blockerAt: (p: Vec2, reach: (road: Road) => number, ignore?: Road) => Road | null; crosses: (a: Vec2, b: Vec2) => boolean } {
+function createCentrelineIndex(roads: Road[]): { blockerAt: (p: Vec2, reach: (road: Road) => number, ignore?: Road) => Road | null; crosses: (a: Vec2, b: Vec2, ignore?: Road) => boolean } {
   const grid = createGrid<Centreline>();
   for (const road of roads) {
     if (!road.drivable) continue;
@@ -121,9 +121,9 @@ function createCentrelineIndex(roads: Road[]): { blockerAt: (p: Vec2, reach: (ro
       }
       return null;
     },
-    crosses: (a, b) => {
+    crosses: (a, b, ignore) => {
       for (const line of grid.query(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z))) {
-        if (segmentsCross(a, b, line.a, line.b)) return true;
+        if (line.road !== ignore && segmentsCross(a, b, line.a, line.b)) return true;
       }
       return false;
     },
@@ -186,9 +186,10 @@ function crossingFinder(traffic: TrafficGraphData): (from: Vec2, to: Vec2, road:
       const [px, pz] = segment.points.at(-2)!;
       return Math.abs((x - px) * (to.x - from.x) + (z - pz) * (to.z - from.z)) < ALONG_ROAD_COS * Math.hypot(x - px, z - pz) * span;
     });
+    if (runsAlongRoad.length === 0) return unsignalled;
     let group: 0 | 1 = 0;
     let nearest = Infinity;
-    for (const segment of runsAlongRoad.length > 0 ? runsAlongRoad : approaches) {
+    for (const segment of runsAlongRoad) {
       const [x, z] = segment.points.at(-1)!;
       const d = Math.hypot(x - at.x, z - at.z);
       if (d < nearest) {
@@ -263,7 +264,7 @@ function cornerJoins(ends: SidewalkEnd[], isClear: (a: Vec2, b: Vec2) => boolean
   return joins;
 }
 
-function crosswalks(pieces: Piece[], crossingAt: (from: Vec2, to: Vec2, road: Road) => WalkwayCrossing): Draft[] {
+function crosswalks(pieces: Piece[], crossingAt: (from: Vec2, to: Vec2, road: Road) => WalkwayCrossing, crossesOther: (a: Vec2, b: Vec2, own: Road) => boolean): Draft[] {
   const drafts: Draft[] = [];
   for (const piece of pieces) {
     const length = polylineLength(piece.road.points);
@@ -272,7 +273,8 @@ function crosswalks(pieces: Piece[], crossingAt: (from: Vec2, to: Vec2, road: Ro
       const left = ends?.get(1);
       const right = ends?.get(-1);
       if (!left || !right) continue;
-      drafts.push({ points: [left, right], y: 0, crossing: crossingAt(left, right, piece.road) });
+      const crossing = crossesOther(left, right, piece.road) ? { junction: -1, group: 0 as const } : crossingAt(left, right, piece.road);
+      drafts.push({ points: [left, right], y: 0, crossing });
     }
   }
   return drafts;
@@ -412,7 +414,7 @@ export function buildWalkwayGraph(roads: Road[], cutsFor: (road: Road) => [numbe
   ];
   const paths = footpaths(roads, blockedWide);
   const { splits, connectors } = snapPaths(walkable, paths, isClear);
-  const drafts = [...walkable, ...crosswalks(pieces, crossingAt), ...paths, ...connectors].flatMap((draft) =>
+  const drafts = [...walkable, ...crosswalks(pieces, crossingAt, index.crosses), ...paths, ...connectors].flatMap((draft) =>
     splitAt(draft.points, splits.get(draft) ?? []).flatMap(splitLoop).map((points) => ({ ...draft, points })),
   );
 
