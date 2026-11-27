@@ -20,6 +20,7 @@ const ARC_FLAGS = RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFl
 export interface Knockdown {
   pushedAside(p: Pedestrian, cars: readonly Car[], surroundings: Surroundings, dt: number): boolean;
   fall(p: Pedestrian, dt: number): boolean;
+  blast(p: Pedestrian, x: number, z: number, radius: number, speed: number): void;
 }
 
 export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Knockdown {
@@ -45,21 +46,25 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
     back.z = bz / backLength;
   }
 
+  function throwFrom(p: Pedestrian, vx: number, vz: number, fromX: number, fromZ: number, by: RAPIER.RigidBody | null): void {
+    p.vx = vx;
+    p.vy = cfg.knockdown.liftSpeed;
+    p.vz = vz;
+    p.yaw = Math.atan2(p.x - fromX, p.z - fromZ);
+    p.state = 'airborne';
+    p.stateSeconds = 0;
+    p.waitEdge = -1;
+    p.knockedBy = by;
+    p.threatX = fromX;
+    p.threatZ = fromZ;
+    p.body.setEnabled(false);
+  }
+
   function launch(p: Pedestrian, body: RAPIER.RigidBody, v: RAPIER.Vector, car: RAPIER.Vector): void {
     const k = cfg.knockdown;
     readAxes(body.rotation());
     const side = (p.x - car.x) * right.x + (p.z - car.z) * right.z >= 0 ? k.sideSpeed : -k.sideSpeed;
-    p.vx = v.x * k.carVelocityScale + right.x * side;
-    p.vy = k.liftSpeed;
-    p.vz = v.z * k.carVelocityScale + right.z * side;
-    p.yaw = Math.atan2(p.x - car.x, p.z - car.z);
-    p.state = 'airborne';
-    p.stateSeconds = 0;
-    p.waitEdge = -1;
-    p.knockedBy = body;
-    p.threatX = car.x;
-    p.threatZ = car.z;
-    p.body.setEnabled(false);
+    throwFrom(p, v.x * k.carVelocityScale + right.x * side, v.z * k.carVelocityScale + right.z * side, car.x, car.z, body);
   }
 
   function pushOut(p: Pedestrian, body: RAPIER.RigidBody, sidewaysOnly: boolean): void {
@@ -183,6 +188,14 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
       if (!touched) return false;
       pushOut(p, touched, touched === p.knockedBy);
       return true;
+    },
+    blast(p, x, z, radius, speed) {
+      const dx = p.x - x;
+      const dz = p.z - z;
+      const distance = Math.hypot(dx, dz);
+      if (distance >= radius) return;
+      const away = (speed * (1 - distance / radius)) / (distance || 1);
+      throwFrom(p, dx * away, dz * away, x, z, null);
     },
     fall(p, dt) {
       p.pitch = Math.min(p.pitch + FALL_RATE * dt, LYING_PITCH);

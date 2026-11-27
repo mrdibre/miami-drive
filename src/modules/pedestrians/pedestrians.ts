@@ -34,6 +34,7 @@ export interface Pedestrians {
   syncViews(alpha: number): void;
   updateRing(focus: { x: number; z: number }, camera: Camera): void;
   spawnFleeing(x: number, z: number, awayX: number, awayZ: number): void;
+  blast(x: number, z: number, radius: number, speed: number): void;
 }
 
 export function createPedestrians(world: RAPIER.World, scene: Scene, graph: WalkwayGraph, cfg: PedestrianConfig): Pedestrians {
@@ -208,8 +209,13 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
         captureSnapshot(p);
         if (!isOnPath(p)) continue;
         const threat = fleeing.findThreat(p, surroundings);
-        if (threat < 0) continue;
-        startFleeing(p, surroundings.x[threat]!, surroundings.z[threat]!);
+        if (threat >= 0) {
+          startFleeing(p, surroundings.x[threat]!, surroundings.z[threat]!);
+        } else {
+          const fire = fleeing.nearestThreat(p, world.threats);
+          if (!fire) continue;
+          startFleeing(p, fire.x, fire.z);
+        }
         alarmed[i] = 1;
       }
       for (let i = 0; i < people.length; i++) if (alarmed[i]) spreadAlarm(people[i]!);
@@ -225,6 +231,9 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
     },
     updateRing(focus, camera) {
       spawning.updateRing(focus, camera, target);
+    },
+    blast(x, z, radius, speed) {
+      for (const p of people) if (p.active) knockdown.blast(p, x, z, radius, speed);
     },
     spawnFleeing(x, z, awayX, awayZ) {
       const length = Math.hypot(awayX, awayZ) || 1;

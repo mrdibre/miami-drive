@@ -20,6 +20,7 @@ const CABIN_OFFSET_Z = 0.3;
 export interface VehicleView {
   root: Group;
   sync(vehicle: Vehicle, prev: Snapshot, alpha: number): void;
+  setWrecked(on: boolean): void;
 }
 
 export function createVehicleView(cfg: CarConfig, bodyColor: string = palette.coral): VehicleView {
@@ -30,7 +31,10 @@ export function createVehicleView(cfg: CarConfig, bodyColor: string = palette.co
   const glassMaterial = new MeshStandardMaterial({ color: palette.glass, roughness: 0.15, metalness: 0.5 });
   const tireMaterial = new MeshStandardMaterial({ color: palette.violet, roughness: 0.8 });
 
-  root.add(new Mesh(new BoxGeometry(halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2), bodyMaterial));
+  const wreckMaterial = new MeshStandardMaterial({ color: palette.wreckBody, roughness: 0.9 });
+
+  const body = new Mesh(new BoxGeometry(halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2), bodyMaterial);
+  root.add(body);
   const cabin = new Mesh(new BoxGeometry(CABIN_SIZE.x, CABIN_SIZE.y, CABIN_SIZE.z), glassMaterial);
   cabin.position.set(0, halfExtents.y + CABIN_SIZE.y / 2, CABIN_OFFSET_Z);
   root.add(cabin);
@@ -72,5 +76,11 @@ export function createVehicleView(cfg: CarConfig, bodyColor: string = palette.co
     object.receiveShadow = true;
   });
 
-  return { root, sync };
+  return {
+    root,
+    sync,
+    setWrecked(on) {
+      body.material = on ? wreckMaterial : bodyMaterial;
+    },
+  };
 }

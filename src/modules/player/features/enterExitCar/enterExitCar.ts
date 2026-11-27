@@ -20,6 +20,7 @@ interface EnterExitCar {
   completeEntering(): void;
   releaseLockWhenFar(): void;
   hint(now: number): string | null;
+  eject(): void;
 }
 
 export function createEnterExitCar({
@@ -73,6 +74,7 @@ export function createEnterExitCar({
     reachable.door = -1;
     for (const car of cars) {
       const centre = car.snapshot.position;
+      if (car.vehicle.damage.phase === 'wrecked') continue;
       if (Math.hypot(centre.x - p.x, centre.z - p.z) > searchRange || car.vehicle.speedMs() >= enterMaxSpeed) continue;
       for (let i = 0; i < DOOR_COUNT; i++) {
         doorPoint(car.vehicle, defaultPlayerConfig, i, door);
@@ -176,6 +178,14 @@ export function createEnterExitCar({
       traffic?.lock(null);
       locked = false;
       control.releaseCar();
+    },
+    eject() {
+      if (control.mode === 'foot') return;
+      const { vehicle } = control.current;
+      const car = vehicle.body.translation();
+      const spot = findExitSpot(world, vehicle, defaultPlayerConfig, lineOfSight, roadIndex ? WATER_LEVEL : null);
+      if (spot) exitTo(spot.x, spot.z, Math.atan2(car.x - spot.x, car.z - spot.z), spot.y);
+      else exitTo(car.x, car.z, vehicle.heading(), car.y + vehicle.cfg.chassis.halfExtents.y);
     },
     hint(now) {
       if (notice && now >= noticeUntil) notice = null;

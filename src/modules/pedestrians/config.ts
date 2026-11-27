@@ -29,6 +29,7 @@ export interface PedestrianConfig {
     speed: number;
     spread: number;
     threatRange: number;
+    threatRadius: number;
     closingSpeed: number;
     lineMargin: number;
     sidewalkRange: number;
@@ -81,6 +82,7 @@ export const defaultPedestrianConfig: PedestrianConfig = {
     speed: 4.5,
     spread: 12,
     threatRange: 15,
+    threatRadius: 15,
     closingSpeed: 8,
     lineMargin: 0.3,
     sidewalkRange: 10,

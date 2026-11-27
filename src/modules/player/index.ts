@@ -7,4 +7,5 @@ export { besidePassengerDoor, placeAfterWorldStep } from './model/spawn';
 export { createEnterExitCar } from './features/enterExitCar/enterExitCar';
 export { createCarImpact } from './features/carHitsPerson/carImpact';
 export { createRespawn } from './features/respawn/respawn';
+export { knockBackFromBlast } from './features/blastKnockback/blastKnockback';
 export { addDebugControls } from './features/debug/debugControls';

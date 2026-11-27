@@ -4,6 +4,7 @@ export interface PedestrianWorld {
   readonly cars: readonly Car[];
   signalState(junction: number, group: 0 | 1): SignalState;
   readonly player: { readonly x: number; readonly z: number; readonly driving: boolean };
+  readonly threats: readonly { readonly x: number; readonly z: number }[];
 }
 
 export interface Surroundings {

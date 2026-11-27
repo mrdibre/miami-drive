@@ -11,9 +11,12 @@ import { addDebugControls as addTrafficDebugControls, type Traffic, type Traffic
 import {
   addDamageDebugControls,
   addDebugControls as addCarDebugControls,
+  addFireDebugControls,
   addTelemetryDebugControls,
   defaultDamageConfig,
+  defaultFireConfig,
   type CarDamage,
+  type CarFire,
   type Telemetry,
   type Vehicle,
 } from '../modules/vehicle';
@@ -21,6 +24,7 @@ import {
 export function createDebugControls(deps: {
   vehicle: Vehicle;
   carDamage: CarDamage;
+  carFire: CarFire;
   drivenVehicle(): Vehicle;
   launchCarAtPlayer(): void;
   clock: GameClock;
@@ -37,11 +41,12 @@ export function createDebugControls(deps: {
   quality: QualityLevel;
   setQuality(level: QualityLevel): void;
 }): { update(frameMs: number, gpuMs: number | null): void } {
-  const { vehicle, carDamage, drivenVehicle, telemetry, scene, traffic, pedestrians, quality, setQuality } = deps;
+  const { vehicle, carDamage, carFire, drivenVehicle, telemetry, scene, traffic, pedestrians, quality, setQuality } = deps;
   const panel = createDebugPanel(deps);
   const { gui } = panel;
   const carFolder = addCarDebugControls(gui, { vehicle, fleet: traffic });
   const damageControls = addDamageDebugControls(carFolder, { carDamage, cfg: defaultDamageConfig, vehicle, drivenVehicle });
+  addFireDebugControls(damageControls.folder, { carFire, cfg: defaultFireConfig, drivenVehicle });
   addPlayerDebugControls(gui, deps);
   addBreakablesDebugControls(gui);
   const telemetryControls = addTelemetryDebugControls(gui, { telemetry, vehicle, drivenVehicle });

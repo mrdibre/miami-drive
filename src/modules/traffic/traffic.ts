@@ -13,6 +13,8 @@ import { createSignalView } from './features/signals/signalView';
 import { createSpawning } from './features/spawning/spawning';
 
 const IDLE_SPAWN = { position: { x: 0, y: 1, z: 0 }, yaw: 0 };
+const DRIVER_DOOR_GAP = 0.6;
+const DRIVER_DOOR_Z = -0.3;
 
 export interface Traffic {
   readonly cars: readonly Car[];
@@ -41,6 +43,7 @@ export function createTraffic(
   cfg: TrafficConfig,
   playerCar: Car,
   waterLevel: number | null,
+  onDriverOut: (car: Car, x: number, z: number) => void,
 ): Traffic {
   const signals = createSignals(graph, cfg);
   const signalView = createSignalView(graph, signals);
@@ -95,6 +98,23 @@ export function createTraffic(
     if (slot.offSeconds > seconds) markStuck(slot);
   }
 
+  function park(car: Car): void {
+    const slot = slotOf.get(car)!;
+    perception.forget(slot.sense);
+    car.role = 'parked';
+    car.driver = null;
+    Object.assign(car.inputs, PARKED_INPUT);
+  }
+
+  function abandon(car: Car): void {
+    park(car);
+    const { vehicle } = car;
+    const p = vehicle.body.translation();
+    const yaw = vehicle.heading();
+    const side = -(vehicle.cfg.chassis.halfExtents.x + DRIVER_DOOR_GAP);
+    onDriverOut(car, p.x + Math.cos(yaw) * side + Math.sin(yaw) * DRIVER_DOOR_Z, p.z - Math.sin(yaw) * side + Math.cos(yaw) * DRIVER_DOOR_Z);
+  }
+
   spawning.activate(ownCar);
 
   return {
@@ -119,6 +139,7 @@ export function createTraffic(
         const slot = active[i]!;
         const { car, sense } = slot;
         if (car.role === 'player') continue;
+        if (car.role === 'traffic' && car.vehicle.damage.phase !== 'running') abandon(car);
         if (car.role === 'traffic' && !sense.stuck && car.driver) {
           car.driver.step(dt, sense.constraint.gap === Number.POSITIVE_INFINITY ? null : sense.constraint, car.inputs);
           recover(slot, car.driver, dt);
@@ -148,13 +169,7 @@ export function createTraffic(
       car.role = 'player';
       car.driver = null;
     },
-    park(car) {
-      const slot = slotOf.get(car)!;
-      perception.forget(slot.sense);
-      car.role = 'parked';
-      car.driver = null;
-      Object.assign(car.inputs, PARKED_INPUT);
-    },
+    park,
     lock(car) {
       locked = car;
     },

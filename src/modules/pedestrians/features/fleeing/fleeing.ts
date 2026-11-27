@@ -1,11 +1,12 @@
 import type { PedestrianConfig } from '../../config';
 import type { Pedestrian } from '../../model/pedestrian';
-import type { Surroundings } from '../../model/surroundings';
+import type { PedestrianWorld, Surroundings } from '../../model/surroundings';
 import { isSidewalk, type WalkwayGraph } from '../../model/walkwayGraph';
 
 export interface Fleeing {
   scan(surroundings: Surroundings): void;
   findThreat(p: Pedestrian, surroundings: Surroundings): number;
+  nearestThreat(p: Pedestrian, threats: PedestrianWorld['threats']): PedestrianWorld['threats'][number] | null;
   faceAway(p: Pedestrian): void;
   awayEdge(p: Pedestrian, node: number): number;
 }
@@ -77,6 +78,17 @@ export function createFleeing(graph: WalkwayGraph, cfg: PedestrianConfig): Fleei
         if (Math.abs(vx * dz - vz * dx) / speed < lineWidth) return i;
       }
       return -1;
+    },
+    nearestThreat(p, threats) {
+      let nearestThreat: PedestrianWorld['threats'][number] | null = null;
+      let nearestSquared = cfg.flee.threatRadius * cfg.flee.threatRadius;
+      for (const threat of threats) {
+        const squared = (p.x - threat.x) ** 2 + (p.z - threat.z) ** 2;
+        if (squared >= nearestSquared) continue;
+        nearestThreat = threat;
+        nearestSquared = squared;
+      }
+      return nearestThreat;
     },
     faceAway(p) {
       const edge = graph.edges[p.edge]!;

@@ -18,7 +18,7 @@ const LAMP_IDS = Object.keys(LAMP_LABELS) as LampId[];
 export function addDamageDebugControls(
   carFolder: GUI,
   { carDamage, cfg, vehicle, drivenVehicle }: { carDamage: CarDamage; cfg: DamageConfig; vehicle: Vehicle; drivenVehicle(): Vehicle },
-): { update(): void } {
+): { folder: GUI; update(): void } {
   const folder = carFolder.addFolder('Dano');
   const readout = { condition: '1.00', lamps: '-', toe: '0.000 / 0.000 rad' };
   folder.add(readout, 'condition').name('Condição').disable().listen();
@@ -30,6 +30,7 @@ export function addDamageDebugControls(
   addConfigFields(folder.addFolder('Motor'), vehicle.cfg.damage, structuredClone(defaultCarConfig.damage), 'damage');
 
   return {
+    folder,
     update() {
       const { condition, broken, toe } = drivenVehicle().damage;
       readout.condition = condition.toFixed(2);

@@ -131,10 +131,15 @@ export function createSpawning(
       for (let i = active.length - 1; i >= 0; i--) {
         const slot = active[i]!;
         const { car } = slot;
-        if (slot === ownCar || car.role === 'player' || car === locked) continue;
+        const { phase } = car.vehicle.damage;
+        if (slot === ownCar || car.role === 'player' || car === locked || phase === 'burning') continue;
         const p = car.vehicle.body.translation();
-        const range = Math.hypot(p.x - focus.x, p.z - focus.z);
         const visible = isVisible(p.x, p.z);
+        if (phase === 'wrecked') {
+          if (!visible) deactivate(slot);
+          continue;
+        }
+        const range = Math.hypot(p.x - focus.x, p.z - focus.z);
         const hidden = !visible || range > hiddenBeyond;
         const extra = car.role === 'traffic' && surplus > 0 && hidden;
         if (range > despawnAlways || (range > despawnHidden && !visible) || (isRecyclable(slot) && hidden) || extra) {

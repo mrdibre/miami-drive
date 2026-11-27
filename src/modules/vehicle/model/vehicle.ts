@@ -127,7 +127,8 @@ export function createVehicle(
   }));
   const drivetrain: DrivetrainState = { gear: 1, rpm: cfg.engine.idleRpm };
   const damage = createDamageState();
-  let misfireCountdown = 0;
+  const misfireGap = () => cfg.damage.misfireGap.min + Math.random() * (cfg.damage.misfireGap.max - cfg.damage.misfireGap.min);
+  let misfireCountdown = misfireGap();
   let smoothedSteer = 0;
   let directionChangeSeconds = 0;
   let velocityBeforeStep: Vec3 = { x: 0, y: 0, z: 0 };
@@ -154,7 +155,7 @@ export function createVehicle(
   }
 
   function drivePower(dt: number): number {
-    const { minPower, misfireBelow, misfireSeconds, misfireGap } = cfg.damage;
+    const { minPower, misfireBelow, misfireSeconds } = cfg.damage;
     const power = powerScale(damage, minPower);
     if (damage.misfireSeconds > 0) {
       damage.misfireSeconds = Math.max(0, damage.misfireSeconds - dt);
@@ -162,7 +163,7 @@ export function createVehicle(
       misfireCountdown -= dt;
       if (misfireCountdown <= 0) {
         damage.misfireSeconds = misfireSeconds;
-        misfireCountdown = misfireGap.min + Math.random() * (misfireGap.max - misfireGap.min);
+        misfireCountdown = misfireGap();
       }
     }
     return damage.misfireSeconds > 0 ? 0 : power;
@@ -403,7 +404,10 @@ export function createVehicle(
     damage,
     step,
     reset,
-    repair: () => repairDamage(damage),
+    repair() {
+      repairDamage(damage);
+      misfireCountdown = misfireGap();
+    },
     placeAt,
     setEnabled: (on) => body.setEnabled(on),
     heading,

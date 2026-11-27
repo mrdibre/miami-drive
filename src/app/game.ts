@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { Quaternion, Vector3 } from 'three/webgpu';
+import { Frustum, Matrix4, Quaternion, Sphere, Vector3 } from 'three/webgpu';
 import { createChaseCamera } from '../modules/camera';
 import { createFixedStepper } from '../shared/time/fixedStepper';
 import { createGameClock } from '../shared/time/gameClock';
@@ -15,6 +15,7 @@ import {
   createPlayerView,
   createRespawn,
   defaultPlayerConfig,
+  knockBackFromBlast,
   placeAfterWorldStep,
   type Control,
   type PlayerMode,
@@ -45,6 +46,7 @@ import { showFatalError, createAttribution, createHud, createLoadingOverlay, cre
 import {
   captureSnapshot,
   createCarDamage,
+  createCarFire,
   createCarReset,
   createTelemetry,
   createVehicle,
@@ -52,6 +54,7 @@ import {
   createVehicleView,
   defaultCarConfig,
   defaultDamageConfig,
+  defaultFireConfig,
 } from '../modules/vehicle';
 import {
   addCityColliders,
@@ -79,6 +82,7 @@ const MAX_FRAME_SECONDS = 0.25;
 const PHYSICS_STEP_SECONDS = 1 / 60;
 const TRACK_SPAWN = { position: { x: 0, y: 1, z: 10 }, yaw: 0 };
 const CAMERA_WATER_CLEARANCE = 0.4;
+const WRECK_VISIBILITY_RADIUS = 3;
 const LOADING_TEXT = 'Carregando a cidade…';
 
 const asCityLoadError = (cause: unknown): never => {
@@ -142,6 +146,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   }
   if (params.has('bench') && !bench) showBenchmarkNeedsCity();
   const carDamage = createCarDamage(world, defaultDamageConfig, !bench);
+  const carFire = createCarFire(scene, carDamage, defaultFireConfig);
 
   const ownView = createVehicleView(defaultCarConfig);
   scene.add(ownView.root);
@@ -170,7 +175,12 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
   captureSnapshot(ownCar);
   const traffic: Traffic | null =
-    trafficGraph && !bench ? createTraffic(world, scene, trafficGraph, defaultTrafficConfig, ownCar, WATER_LEVEL) : null;
+    trafficGraph && !bench
+      ? createTraffic(world, scene, trafficGraph, defaultTrafficConfig, ownCar, WATER_LEVEL, (car, x, z) => {
+          const p = car.vehicle.body.translation();
+          pedestrians?.spawnFleeing(x, z, x - p.x, z - p.z);
+        })
+      : null;
   traffic?.park(ownCar);
   const pedestrians: Pedestrians | null =
     traffic && walkwayGraph ? createPedestrians(world, scene, walkwayGraph, defaultPedestrianConfig) : null;
@@ -179,10 +189,25 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const people: TrafficObstacles['people'][number][] = [];
   const trafficObstacles: TrafficObstacles = { people };
   const pedestrianPlayer = { x: 0, z: 0, driving: false };
+  const threats: { x: number; z: number }[] = [];
+  const threatPool: { x: number; z: number }[] = [];
   const pedestrianWorld: PedestrianWorld | null = traffic && {
     cars,
     signalState: (junction, group) => traffic.signalState(junction, group),
     player: pedestrianPlayer,
+    threats,
+  };
+  const collectThreats = () => {
+    let count = 0;
+    for (const { vehicle } of cars) {
+      if (vehicle.damage.phase !== 'burning') continue;
+      const p = vehicle.body.translation();
+      const threat = (threatPool[count] ??= { x: 0, z: 0 });
+      threat.x = p.x;
+      threat.z = p.z;
+      threats[count++] = threat;
+    }
+    threats.length = count;
   };
   const playerSnapshot = createPlayerSnapshot(player);
   playerSnapshot.capture();
@@ -229,6 +254,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const debugPanel = createDebugControls({
     vehicle: ownCar.vehicle,
     carDamage,
+    carFire,
     drivenVehicle: () => current.vehicle,
     launchCarAtPlayer: launchCar.launchCarAtPlayer,
     clock,
@@ -266,9 +292,32 @@ export async function startGame(host: HTMLElement): Promise<void> {
       pedestrians?.spawnFleeing(doorX, doorZ, doorX - p.x, doorZ - p.z);
     },
   });
+  carFire.onBlast((blast) => {
+    if (mode !== 'foot' && current.vehicle === blast.source) enterExitCar.eject();
+    if (mode === 'foot') knockBackFromBlast(player, defaultPlayerConfig, blast);
+    pedestrians?.blast(blast.x, blast.z, blast.radius, blast.speed);
+  });
   const respawn = createRespawn({ world, player, playerSnapshot, roadIndex, camera: chaseCamera, control });
   const carReset = createCarReset(world, roadIndex, telemetry);
   const placeName = createPlaceName(roadIndex);
+
+  const frustum = new Frustum();
+  const viewProjection = new Matrix4();
+  const wreckProbe = new Sphere(new Vector3(), WRECK_VISIBILITY_RADIUS);
+  const replaceOwnWreck = (focus: Vector3) => {
+    const { vehicle } = ownCar;
+    if (vehicle.damage.phase !== 'wrecked' || (current === ownCar && mode !== 'foot')) return;
+    const p = vehicle.body.translation();
+    if (Math.hypot(p.x - focus.x, p.z - focus.z) <= defaultFireConfig.replaceWreckBeyond) return;
+    camera.updateMatrixWorld();
+    viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(viewProjection, camera.coordinateSystem);
+    wreckProbe.center.set(p.x, p.y, p.z);
+    if (frustum.intersectsSphere(wreckProbe)) return;
+    vehicle.repair();
+    vehicle.placeAt(spawn.position.x, spawn.position.z, spawn.yaw);
+    captureSnapshot(ownCar);
+  };
 
   const resetCar = () => {
     carReset.reset(current);
@@ -303,7 +352,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       bench.place(current, benchSample);
     } else {
       for (let i = 0; i < steps; i++) {
-        if (driven) {
+        if (current.role === 'player') {
           captureSnapshot(current);
           vehicle.step(vehicleInput, PHYSICS_STEP_SECONDS);
         }
@@ -331,6 +380,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
             pedestrianPlayer.x = footObstacle.x;
             pedestrianPlayer.z = footObstacle.z;
             pedestrianPlayer.driving = !onFoot;
+            collectThreats();
             pedestrians.step(PHYSICS_STEP_SECONDS, pedestrianWorld);
           }
         }
@@ -338,6 +388,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
         carDamage.beforeStep(cars);
         world.step(carDamage.events);
         carDamage.afterStep(cars, PHYSICS_STEP_SECONDS);
+        carFire.step(cars, PHYSICS_STEP_SECONDS);
         if (driven) {
           telemetry.update({
             speedMs: vehicle.speedMs(),
@@ -367,6 +418,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     if (!inCar) playerView.sync(player, playerSnapshot.snapshot, alpha);
     const followed = inCar ? current.view.root : playerView.root;
     traffic?.syncViews(alpha);
+    carFire.syncViews(cars, alpha);
     pedestrians?.syncViews(alpha);
 
     const place = placeName.update(now, followed.position.x, followed.position.z);
@@ -384,6 +436,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     );
     traffic?.updateRing(followed.position, camera);
     pedestrians?.updateRing(followed.position, camera);
+    replaceOwnWreck(followed.position);
     lampPosts?.sync();
     lampPosts?.restoreHidden(followed.position.x, followed.position.z, camera);
     const hint = enterExitCar.hint(now);

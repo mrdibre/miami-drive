@@ -37,20 +37,20 @@ export function createVehicleLights(cfg: CarConfig, root: Group, { beams: withBe
   const cornerX = halfExtents.x - CORNER_INSET;
   const lampGeometry = new BoxGeometry(LAMP_SIZE.x, LAMP_SIZE.y, LAMP_SIZE.z);
 
-  const lamp = (id: LampId, hex: string, x: number, z: number) => {
-    const glow = uniform(0);
+  const lamp = (id: LampId, hex: string, x: number, z: number, offGlow: number) => {
+    const glow = uniform(offGlow);
     const mesh = new Mesh(lampGeometry, createLampMaterial(hex, glow));
     mesh.position.set(x, 0, z);
     root.add(mesh);
     return { id, glow, mesh };
   };
   const heads = [
-    lamp('headLeft', palette.headlight, -cornerX, -halfExtents.z),
-    lamp('headRight', palette.headlight, cornerX, -halfExtents.z),
+    lamp('headLeft', palette.headlight, -cornerX, -halfExtents.z, HEAD_OFF_GLOW),
+    lamp('headRight', palette.headlight, cornerX, -halfExtents.z, HEAD_OFF_GLOW),
   ];
   const tails = [
-    lamp('tailLeft', palette.tailLight, -cornerX, halfExtents.z),
-    lamp('tailRight', palette.tailLight, cornerX, halfExtents.z),
+    lamp('tailLeft', palette.tailLight, -cornerX, halfExtents.z, TAIL_OFF_GLOW),
+    lamp('tailRight', palette.tailLight, cornerX, halfExtents.z, TAIL_OFF_GLOW),
   ];
 
   const beams = withBeams
@@ -66,13 +66,14 @@ export function createVehicleLights(cfg: CarConfig, root: Group, { beams: withBe
     : [];
 
   return {
-    update(brake, { broken }) {
+    update(brake, { broken, phase }) {
+      const dark = phase === 'wrecked';
       const headlights = MathUtils.smoothstep(nightFactor.value, HEADLIGHT_FADE_START, HEADLIGHT_FADE_END);
-      for (const { id, beam } of beams) beam.intensity = broken[id] ? 0 : BEAM_INTENSITY * headlights;
+      for (const { id, beam } of beams) beam.intensity = dark || broken[id] ? 0 : BEAM_INTENSITY * headlights;
       const headOn = HEAD_OFF_GLOW + (HEAD_ON_GLOW - HEAD_OFF_GLOW) * headlights;
-      for (const { id, glow } of heads) glow.value = broken[id] ? 0 : headOn;
+      for (const { id, glow } of heads) glow.value = dark || broken[id] ? 0 : headOn;
       const tailOn = brake > BRAKE_THRESHOLD ? BRAKE_GLOW : TAIL_OFF_GLOW + (TAIL_ON_GLOW - TAIL_OFF_GLOW) * headlights;
-      for (const { id, glow } of tails) glow.value = broken[id] ? 0 : tailOn;
+      for (const { id, glow } of tails) glow.value = dark || broken[id] ? 0 : tailOn;
     },
   };
 }

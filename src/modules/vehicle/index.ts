@@ -13,3 +13,6 @@ export { addDebugControls } from './features/debug/debugControls';
 export { createCarDamage, type CarDamage } from './features/damage/carDamage';
 export { defaultDamageConfig } from './features/damage/config';
 export { addDamageDebugControls } from './features/damage/damageDebug';
+export { createCarFire, type Blast, type CarFire } from './features/fire/carFire';
+export { defaultFireConfig } from './features/fire/config';
+export { addFireDebugControls } from './features/fire/fireDebug';
