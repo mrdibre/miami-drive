@@ -2,6 +2,7 @@ import { Color, EnvironmentNode, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   abs,
   attribute,
+  cameraViewMatrix,
   color,
   dot,
   float,
@@ -11,12 +12,16 @@ import {
   max,
   min,
   mix,
+  mx_noise_float,
   normalGeometry,
+  normalWorldGeometry,
+  normalize,
   pmremTexture,
   positionWorld,
   select,
   smoothstep,
   step,
+  texture,
   vec2,
   vec3,
   vec4,
@@ -25,8 +30,36 @@ import {
 import type { Node, NodeBuilder, TextureNode } from 'three/webgpu';
 import { palette } from '../../../../shared/theme/palette';
 import { gameHour, nightFactor } from '../../../../shared/time/timeUniforms';
+import type { SceneryAssets } from './sceneryAssets';
 
 type FloatNode = Node<'float'>;
+
+interface SurfaceLook {
+  set: 'plaster' | 'concreteWall' | 'roofGravel';
+  tileMeters: number;
+  meanShade: number;
+  saturation: number;
+  aoStrength: number;
+  roughnessScale: number;
+}
+
+interface SurfaceSample {
+  shade: Node<'vec3'>;
+  roughness: FloatNode;
+  normal: Node<'vec3'>;
+}
+
+const LOW_RISE_WALL: SurfaceLook = { set: 'plaster', tileMeters: 2, meanShade: 0.357, saturation: 0.5, aoStrength: 1, roughnessScale: 0.9 };
+const TOWER_WALL: SurfaceLook = { set: 'concreteWall', tileMeters: 2.71, meanShade: 0.23, saturation: 0.2, aoStrength: 1, roughnessScale: 1.1 };
+const ROOF: SurfaceLook = { set: 'roofGravel', tileMeters: 2.12, meanShade: 0.195, saturation: 0.3, aoStrength: 0.5, roughnessScale: 1.15 };
+const ROOF_EPSILON = 0.05;
+const MACRO_FREQUENCY = 1 / 18;
+const MACRO_CONTRAST = 0.08;
+const MESO_FREQUENCY = 1 / 3.5;
+const MESO_CONTRAST = 0.04;
+const MACRO_ROUGHNESS = 0.4;
+const WEATHERING_SPREAD = 0.45;
+const MIN_SURFACE_ROUGHNESS = 0.55;
 
 const TOWER_GLASS_LIGHTEN = 0.35;
 const TOWER_GLASS_TINT = 0.2;
@@ -77,19 +110,21 @@ function hash4(p: Node<'vec3'>): Node<'vec4'> {
   return fract(q.xxyz.add(q.yzzw).mul(q.zywx));
 }
 
-function hash2(p: Node<'vec2'>): FloatNode {
-  const p3 = fract(vec3(p.x, p.y, p.x).mul(0.1031));
-  const q = p3.add(dot(p3, p3.yzx.add(33.33)));
-  return fract(q.x.add(q.y).mul(q.z));
+function sampleSurface(assets: SceneryAssets, look: SurfaceLook, projected: Node<'vec2'>, offset: Node<'vec2'>): SurfaceSample {
+  const set = assets[look.set];
+  const uv = projected.div(look.tileMeters).add(offset);
+  const albedo = texture(set.albedo, uv).rgb;
+  const orm = texture(set.orm, uv).rgb;
+  const luminance = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
+  return {
+    shade: mix(vec3(luminance), albedo, look.saturation).mul(mix(float(1), orm.r, look.aoStrength)).div(look.meanShade),
+    roughness: orm.g.mul(look.roughnessScale),
+    normal: texture(set.normal, uv).rgb.mul(2).sub(1),
+  };
 }
 
-function valueNoise(p: Node<'vec2'>): FloatNode {
-  const cell = floor(p);
-  const f = fract(p);
-  const w = f.mul(f).mul(f.mul(-2).add(3));
-  const bottom = mix(hash2(cell), hash2(cell.add(vec2(1, 0))), w.x);
-  const top = mix(hash2(cell.add(vec2(0, 1))), hash2(cell.add(vec2(1, 1))), w.x);
-  return mix(bottom, top, w.y);
+function blendSurfaces(a: SurfaceSample, b: SurfaceSample, weight: FloatNode): SurfaceSample {
+  return { shade: mix(a.shade, b.shade, weight), roughness: mix(a.roughness, b.roughness, weight), normal: mix(a.normal, b.normal, weight) };
 }
 
 function within(hour: FloatNode, on: FloatNode | number, off: FloatNode | number): FloatNode {
@@ -108,7 +143,7 @@ function between(x: FloatNode, low: FloatNode | number, high: FloatNode | number
   return positive(x.sub(low), aa).mul(positive(x.sub(high).negate(), aa));
 }
 
-export function createFacadeMaterial(): MeshStandardNodeMaterial {
+export function createFacadeMaterial(assets: SceneryAssets): MeshStandardNodeMaterial {
   const facade = attribute('facade', 'vec4');
   const seed = facade.x;
   const wallU = facade.z;
@@ -225,7 +260,6 @@ export function createFacadeMaterial(): MeshStandardNodeMaterial {
 
   const parapetCap = wallF.mul(positive(v.sub(facadeTop.add(parapet).sub(PARAPET_CAP)), aaV));
   const grime = wallF.mul(float(1).sub(smoothstep(0, GRIME_HEIGHT, v))).mul(0.1);
-  const noise = wallF.mul(valueNoise(vec2(positionWorld.x.add(positionWorld.z), v)).sub(0.5)).mul(0.06);
 
   const trim = color(palette.trimLight);
   const accentChoice = fract(seed.mul(7.37));
@@ -234,7 +268,7 @@ export function createFacadeMaterial(): MeshStandardNodeMaterial {
     select(accentChoice.lessThan(0.25), color(palette.mint), color(palette.coral)),
     select(accentChoice.lessThan(0.75), color(palette.sunsetOrange), color(palette.blush)),
   );
-  const wall = vertexColor().rgb.mul(noise.add(1)).mul(float(1).sub(grime));
+  const wall = vertexColor().rgb.mul(float(1).sub(grime));
   const slats = float(1).sub(between(fract(v.div(SLAT_PERIOD)), 0, 0.5, aaV.div(SLAT_PERIOD)).mul(0.06).mul(near));
 
   const styled = mix(
@@ -266,9 +300,30 @@ export function createFacadeMaterial(): MeshStandardNodeMaterial {
   const towerGlass = new Color(palette.glass).lerp(new Color(palette.glassTower), TOWER_GLASS_LIGHTEN);
   const glassColor = mix(color(palette.glass), color(towerGlass), towerF.mul(seed.mul(-TOWER_GLASS_TINT).add(1)));
 
+  const up = step(0.5, normalWorldGeometry.y);
+  const tangent = mix(vec3(normalWorldGeometry.z.negate(), 0, normalWorldGeometry.x), vec3(1, 0, 0), up);
+  const bitangent = mix(vec3(0, 1, 0), vec3(0, 0, 1), up);
+  const projected = vec2(dot(positionWorld, tangent), dot(positionWorld, bitangent));
+  const offset = fract(seed.mul(vec2(17.13, 31.71)));
+  const roofF = float(1).sub(wallF).mul(step(v, facadeTop.add(ROOF_EPSILON)));
+  const surface = blendSurfaces(
+    blendSurfaces(sampleSurface(assets, LOW_RISE_WALL, projected, offset), sampleSurface(assets, TOWER_WALL, projected, offset), towerF),
+    sampleSurface(assets, ROOF, projected, offset),
+    roofF,
+  );
+
+  const macro = mx_noise_float(positionWorld.mul(MACRO_FREQUENCY)).mul(MACRO_CONTRAST).add(mx_noise_float(positionWorld.mul(MESO_FREQUENCY)).mul(MESO_CONTRAST));
+  const weathering = fract(seed.mul(3.17)).sub(0.5).mul(WEATHERING_SPREAD).add(1);
+  const shade = mix(surface.shade.sub(1).mul(weathering).add(1).mul(macro.add(1)), vec3(1), mullion);
+  const textured = float(1).sub(glassMask).mul(float(1).sub(mullion));
+  const surfaceRoughness = surface.roughness.add(macro.mul(MACRO_ROUGHNESS)).clamp(MIN_SURFACE_ROUGHNESS, 1);
+  const detailNormal = normalize(tangent.mul(surface.normal.x).add(bitangent.mul(surface.normal.y)).add(normalWorldGeometry.mul(surface.normal.z)));
+  const worldNormal = normalize(mix(normalWorldGeometry, detailNormal, textured));
+
   const material = new FacadeMaterial(mix(float(1), float(WINDOW_ENVIRONMENT_GAIN), glassMask));
-  material.colorNode = mix(capped, glassColor, glassMask).mul(overhang);
-  material.roughnessNode = mix(float(0.8), float(GLASS_ROUGHNESS), glassMask);
+  material.colorNode = mix(capped.mul(shade), glassColor, glassMask).mul(overhang);
+  material.roughnessNode = mix(surfaceRoughness, float(GLASS_ROUGHNESS), glassMask);
+  material.normalNode = cameraViewMatrix.mul(vec4(worldNormal, 0)).xyz;
   material.metalnessNode = mix(float(0), mix(float(GLASS_DAY_METALNESS), float(GLASS_NIGHT_METALNESS), nightFactor), glassMask);
   material.emissiveNode = glow.mul(glassMask).mul(nightGain);
   return material;

@@ -13,3 +13,6 @@ convention.
 | Aerial Beach 01 | https://polyhaven.com/a/aerial_beach_01 | Rob Tuytel | CC0 | `textures/sand/albedo.webp`, `normal.webp`, `orm.webp` |
 | Ground 054 | https://ambientcg.com/view?id=Ground054 | ambientCG (Lennart Demes) | CC0 | `textures/sand-trodden/albedo.webp`, `normal.webp`, `orm.webp` |
 | Aerial Beach 02 | https://polyhaven.com/a/aerial_beach_02 | Rob Tuytel | CC0 | `textures/sand-wet/albedo.webp`, `normal.webp`, `orm.webp` |
+| Painted Plaster Wall | https://polyhaven.com/a/painted_plaster_wall | Amal Kumar | CC0 | `textures/plaster/albedo.webp`, `normal.webp`, `orm.webp` |
+| Concrete Wall 008 | https://polyhaven.com/a/concrete_wall_008 | Dario Barresi, Charlotte Baglioni | CC0 | `textures/concrete-wall/albedo.webp`, `normal.webp`, `orm.webp` |
+| Gravel Concrete | https://polyhaven.com/a/gravel_concrete | Dario Barresi, Charlotte Baglioni | CC0 | `textures/roof-gravel/albedo.webp`, `normal.webp`, `orm.webp` |

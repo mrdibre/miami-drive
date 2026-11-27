@@ -110,7 +110,7 @@ export function createCityScene(city: CityData, assets: SceneryAssets): CityScen
   const pool = lampPool.texture;
   const shore = { texture: createShoreTexture(city.shore), area: city.shore };
   const surfaceMaterials = GROUND_SURFACES.map((surface) => createGroundMaterial(pool, bounds, shore, assets, surface));
-  const facade = createFacadeMaterial();
+  const facade = createFacadeMaterial(assets);
   const neon = createNeonMaterial();
   for (const tile of tiles) {
     for (const key of ['ground', 'roads', 'sidewalks'] as const) {
