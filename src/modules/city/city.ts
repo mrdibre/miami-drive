@@ -73,6 +73,7 @@ export interface CityScene {
   setReflectionScale(scale: number): void;
   setWaterCells(water: number, seabed: number): void;
   setPalmShadows(enabled: boolean): void;
+  setDetailShadows(enabled: boolean): void;
   lampPool: LampPool;
 }
 
@@ -119,8 +120,10 @@ export function createCityScene(city: CityData, assets: SceneryAssets, cells: Wa
 
   const palms = createPalms(tiles.map((tile) => tile.palms));
   group.add(palms);
-  group.add(createProps({ hydrants: tiles.map((tile) => tile.hydrants), benches: tiles.map((tile) => tile.benches) }));
-  group.add(createBuildingDetails(tiles.map((tile) => tile.details)));
+  const props = createProps({ hydrants: tiles.map((tile) => tile.hydrants), benches: tiles.map((tile) => tile.benches) });
+  group.add(props);
+  const details = createBuildingDetails(tiles.map((tile) => tile.details));
+  group.add(details.group);
 
   const size = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) + OCEAN_MARGIN * 2;
   const water = createWater(shore.texture, shore.area, size, assets, cells.water);
@@ -141,6 +144,12 @@ export function createCityScene(city: CityData, assets: SceneryAssets, cells: Wa
     },
     setPalmShadows(enabled) {
       palms.traverse((object) => {
+        object.castShadow = enabled;
+      });
+    },
+    setDetailShadows(enabled) {
+      details.setShadows(enabled);
+      props.traverse((object) => {
         object.castShadow = enabled;
       });
     },

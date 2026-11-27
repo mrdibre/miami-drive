@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, Matrix4, Quaternion, Vector2, Vector3, type BufferGeometry } from 'three/webgpu';
+import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Quaternion, Vector2, Vector3 } from 'three/webgpu';
 import { chamferedBox, PartMerger } from '../../model/meshParts';
 import type { DetailKind } from '../../model/cityData';
 import { detailsConfig } from './config';
@@ -106,24 +106,44 @@ function awning(builder: DetailBuilder, width: number): void {
 
 function balcony(builder: DetailBuilder, width: number): void {
   const cfg = detailsConfig.balcony;
-  const { trim, metal } = finishes();
+  const { trim } = finishes();
   builder.add(bevelledBox(width, cfg.slabThickness, cfg.depth), trim, translate(0, cfg.slabThickness / 2, cfg.depth / 2));
+}
+
+export function createRailingGeometry(width: number): BufferGeometry {
+  const cfg = detailsConfig.balcony;
   const side = width / 2 - cfg.railInset;
   const front = cfg.depth - cfg.railInset - detailsConfig.wallEmbed;
   const back = -detailsConfig.wallEmbed;
-  const top = cfg.railHeights[cfg.railHeights.length - 1]!;
-  for (const height of cfg.railHeights) {
-    const y = cfg.slabThickness + height;
-    const radius = height === top ? cfg.topRailRadius : cfg.railRadius;
-    rod(builder, new Vector3(-side, y, front), new Vector3(side, y, front), radius, cfg.railSides, metal);
-    for (const x of [-side, side]) rod(builder, new Vector3(x, y, back), new Vector3(x, y, front), radius, cfg.railSides, metal);
-  }
+  const bottom = cfg.slabThickness;
+  const top = bottom + cfg.railHeights[cfg.railHeights.length - 1]! + cfg.topRailRadius;
   const bays = Math.max(1, Math.ceil((side * 2) / cfg.postSpacing));
-  for (let i = 0; i <= bays; i++) {
-    const x = -side + (i / bays) * side * 2;
-    const post = new BoxGeometry(cfg.postSize, top, cfg.postSize);
-    builder.add(post, metal, new Matrix4().makeTranslation(x, cfg.slabThickness + top / 2, front));
-  }
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const rail: number[] = [];
+  const panel = (from: Vector3, to: Vector3, normal: Vector3, postPitch: number) => {
+    const length = from.distanceTo(to);
+    const corners = [
+      [from, 0, bottom],
+      [to, length, bottom],
+      [to, length, top],
+      [from, 0, top],
+    ] as const;
+    for (const k of [0, 1, 2, 0, 2, 3]) {
+      const [point, u, y] = corners[k]!;
+      positions.push(point.x, y, point.z);
+      normals.push(normal.x, normal.y, normal.z);
+      rail.push(u, y - bottom, postPitch);
+    }
+  };
+  panel(new Vector3(-side, 0, front), new Vector3(side, 0, front), new Vector3(0, 0, 1), (side * 2) / bays);
+  for (const x of [-side, side]) panel(new Vector3(x, 0, front), new Vector3(x, 0, back), new Vector3(Math.sign(x), 0, 0), front - back);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('rail', new Float32BufferAttribute(rail, 3));
+  geometry.computeBoundingSphere();
+  return geometry;
 }
 
 function eyebrow(builder: DetailBuilder, width: number): void {

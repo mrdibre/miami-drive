@@ -93,10 +93,10 @@ In both, the right stick orbits the camera.
 The Render folder's `Qualidade` select switches between three presets, Baixa, Média (the default) and
 Alta; the presets live in `src/modules/rendering/quality.ts`. Each sets the pixel-ratio cap, the shadow map size,
 bloom, the anti-aliasing, the screen-space effects, the water reflections with their resolution, how finely the
-sea and seabed are meshed, and whether palms cast shadows.
+sea and seabed are meshed, and whether palms, building details and street props cast shadows.
 
 - **Baixa** is for weaker GPUs: hardware MSAA, no bloom, no water reflections, no screen-space effects, a coarser
-  sea mesh and no palm shadows.
+  sea mesh, and no shadows from palms, building details or street props.
 - **Média** uses temporal anti-aliasing (TRAA), which smooths thin geometry such as lamp posts and palm trunks,
   plus ground-truth ambient occlusion (GTAO).
 - **Alta** keeps TRAA, takes its occlusion from screen-space global illumination (SSGI), which also bounces

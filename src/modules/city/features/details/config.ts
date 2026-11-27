@@ -21,7 +21,6 @@ export const detailsConfig = {
     railHeights: [0.35, 0.7, 1.05],
     railRadius: 0.02,
     topRailRadius: 0.028,
-    railSides: 6,
     railInset: 0.06,
     postSize: 0.045,
     postSpacing: 1.5,

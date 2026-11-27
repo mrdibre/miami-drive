@@ -1,6 +1,7 @@
 import {
   BufferGeometry,
   Color,
+  DoubleSide,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
@@ -10,10 +11,11 @@ import {
   Vector3,
 } from 'three/webgpu';
 import { abs, attribute, color, float, fract, fwidth, max, mix, positionWorld, smoothstep, step, vec2, vertexColor } from 'three/tsl';
+import type { Node } from 'three/webgpu';
 import type { DetailKind, DetailPlacement } from '../../model/cityData';
 import { valueNoise } from '../../model/valueNoise';
 import { detailsConfig } from './config';
-import { createDetailGeometry } from './detailGeometry';
+import { createDetailGeometry, createRailingGeometry } from './detailGeometry';
 
 const STRIPE_HALF_BAND = 0.25;
 const WHITE = new Color(1, 1, 1);
@@ -36,6 +38,25 @@ function createDetailMaterial(): MeshStandardNodeMaterial {
   material.colorNode = mix(base, color(finish.stripeColor), stripe).mul(weathering.sub(0.5).mul(finish.weathering).add(1));
   material.roughnessNode = surface.x;
   material.metalnessNode = surface.y;
+  return material;
+}
+
+function createRailingMaterial(): MeshStandardNodeMaterial {
+  const { balcony, finish } = detailsConfig;
+  const rail = attribute('rail', 'vec3');
+  const along = rail.x;
+  const height = rail.y;
+  const pitch = rail.z;
+  const halfPixelV = fwidth(height).mul(0.5);
+  const halfPixelU = fwidth(along).mul(0.5);
+  const top = balcony.railHeights[balcony.railHeights.length - 1]!;
+  const onRail = balcony.railHeights
+    .map((h) => abs(height.sub(h)).lessThan(max(float(h === top ? balcony.topRailRadius : balcony.railRadius), halfPixelV)))
+    .reduce((any: Node<'bool'>, bar) => any.or(bar));
+  const onPost = abs(fract(along.div(pitch).add(0.5)).sub(0.5)).mul(pitch).lessThan(max(float(balcony.postSize / 2), halfPixelU));
+  const material = new MeshStandardNodeMaterial({ color: finish.metalColor, roughness: finish.metalRoughness, metalness: 1 });
+  material.side = DoubleSide;
+  material.maskNode = onRail.or(onPost);
   return material;
 }
 
@@ -63,9 +84,16 @@ function templateWidth(width: number): number {
   return Math.max(widthStep, Math.round(width / widthStep) * widthStep);
 }
 
-export function createBuildingDetails(placements: DetailPlacement[][]): Group {
+export interface BuildingDetails {
+  group: Group;
+  setShadows(enabled: boolean): void;
+}
+
+export function createBuildingDetails(placements: DetailPlacement[][]): BuildingDetails {
   const group = new Group();
+  const casters: InstancedMesh[] = [];
   const material = createDetailMaterial();
+  const railingMaterial = createRailingMaterial();
   const batches = new Map<string, { kind: DetailKind; width: number; items: DetailPlacement[] }>();
   placements.forEach((tile, index) => {
     for (const placement of tile) {
@@ -82,6 +110,7 @@ export function createBuildingDetails(placements: DetailPlacement[][]): Group {
   const scale = new Vector3(1, 1, 1);
   const up = new Vector3(0, 1, 0);
   const templates = new Map<string, BufferGeometry>();
+  const railings = new Map<number, BufferGeometry>();
   for (const { kind, width, items } of batches.values()) {
     const key = `${kind}:${width}`;
     const template = templates.get(key) ?? createDetailGeometry(kind, width);
@@ -97,7 +126,20 @@ export function createBuildingDetails(placements: DetailPlacement[][]): Group {
     });
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    casters.push(mesh);
     group.add(mesh);
+    if (kind !== 'balcony') continue;
+    const railingGeometry = railings.get(width) ?? createRailingGeometry(width);
+    railings.set(width, railingGeometry);
+    const railing = new InstancedMesh(railingGeometry, railingMaterial, items.length);
+    railing.instanceMatrix = mesh.instanceMatrix;
+    railing.receiveShadow = true;
+    group.add(railing);
   }
-  return group;
+  return {
+    group,
+    setShadows(enabled) {
+      for (const mesh of casters) mesh.castShadow = enabled;
+    },
+  };
 }
