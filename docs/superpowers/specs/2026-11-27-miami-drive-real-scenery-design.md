@@ -23,13 +23,13 @@ Stage 13 made the light physical, but the surfaces it lands on are still flat ve
 - **Street props:** Poly Haven CC0 models placed by the city build:
   - fire hydrants along sidewalks;
   - benches along the beach walk and in parks.
+- **Building details (owner-approved 2026-11-27):** code-modelled detail meshes on facades: awnings over shopfronts, balcony slabs with railings on residential mid-rises, Art Deco eyebrows and parapet fins. They are instanced or merged per tile, cheap enough for Média.
 - **Asset record:** a single file in the repo lists every downloaded asset with its source URL, author and licence.
 
 ## Non-goals
 
 - Cars, people and the player figure are stage 15.
 - Weather and wet streets.
-- New building geometry such as balconies or awnings as meshes. Facades stay one extruded mesh per tile.
 - Anything that is not CC0.
 
 ## Anti-goals
@@ -64,8 +64,8 @@ The stage fails if any of these happens:
 ## Decided
 
 **Sources:**
-- Surfaces come from Poly Haven and ambientCG.
-- Props come from Poly Haven: `fire_hydrant`, and `modular_street_seating` or a similar bench.
+- Surfaces come from scanned CC0 photo sets (Poly Haven, ambientCG), mixed with code-generated variation.
+- Palms, street props and building details are modelled in code, as the owner chose on 2026-11-27. They may use CC0 textures on their surfaces.
 - If no CC0 frond texture is good enough, the frond is generated in code: an alpha-cut leaf card with procedural leaflets.
 
 **Anti-tiling:** every tiled texture is broken up with world-space macro variation, at least one of:

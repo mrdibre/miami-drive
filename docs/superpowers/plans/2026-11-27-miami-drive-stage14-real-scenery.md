@@ -187,7 +187,7 @@
 **Files:**
 - Modify `tools/city/placements.ts`, `build.ts`, `types.ts`, `cityData.ts`, the colliders in `src/modules/city/features/colliders/` (and `breakLampPosts` if hydrants reuse it) and `city.ts`.
 - Create `src/modules/city/features/props/propsView.ts`.
-- Add Poly Haven `fire_hydrant` and a bench model (glTF, CC0), and update `ASSETS.md` and `README.md`.
+- Create `src/modules/city/features/props/{hydrantGeometry.ts, benchGeometry.ts}`: code-modelled meshes, with CC0 textures allowed on their surfaces. Update `ASSETS.md` and `README.md`.
 
 **Interfaces:**
 - Produces new tile fields `hydrants: Float32Array` (x, z, yaw) and `benches: Float32Array` (x, z, yaw).
@@ -198,7 +198,7 @@
   - Benches along the beach walk and in parks, facing the sea or the path.
   - Reuse the existing clearance and footprint checks.
 - [ ] **Step 2: Views.**
-  - Instanced glTF meshes.
+  - Code-modelled, instanced meshes: a Miami-style hydrant (body, bonnet, caps, chains optional), and a slatted bench with metal frame.
   - Materials take the stage 13 MRT path untouched (they are standard materials).
   - Shadows on.
 - [ ] **Step 3: Collision.**
@@ -212,4 +212,27 @@
   - Walk around a bench.
   - Final day and night bench per preset against the Task 1 baseline.
   - Total `public/assets/` size.
+  - `npm run check`.
+
+### Task 6: Building details
+
+**Files:**
+- Create `tools/city/details.ts`, which places details from the footprints, heights and street frontage in the build.
+- Create `src/modules/city/features/details/{detailGeometry.ts, detailView.ts}`.
+- Modify `tools/city/{build.ts, types.ts}`, `cityData.ts` and `city.ts`.
+
+**Steps:**
+- [ ] **Step 1: Placement in the build.** Place each detail type on facades as follows:
+  - awnings over street-facing ground floors of low-rise buildings;
+  - balcony slabs with railings on residential mid-rises;
+  - Art Deco eyebrows (thin horizontal shades over windows) and parapet fins on low-rise buildings near Ocean Drive and Collins Avenue.
+
+  Each detail is aligned to its wall, and the placements are deterministic.
+- [ ] **Step 2: Geometry.** Code-modelled detail meshes, instanced or merged per tile:
+  - awning colours come from the palette;
+  - the details cast shadows;
+  - they never cover the procedural windows they shade.
+- [ ] **Step 3: Checks.**
+  - Screenshots at the four hours, close and far.
+  - Benches within budget.
   - `npm run check`.
