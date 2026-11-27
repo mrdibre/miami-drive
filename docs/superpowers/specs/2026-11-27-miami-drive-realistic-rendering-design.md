@@ -25,7 +25,8 @@ The image should read as a photograph of South Beach at every hour. Today the li
 These are out of scope for this stage:
 - new models or downloaded textures (stage 14 and later, after the owner approves the downloads);
 - weather;
-- hardware ray tracing (WebGPU does not expose it);
+- hardware ray tracing: no shipped browser exposes it, and WebGPU's ray-query proposals are still open;
+- world-space ray tracing: the next stage is a software ray tracing spike in TSL compute (a city BVH traced for reflections first), built on this stage's MRT, TRAA and temporal denoise;
 - path tracing;
 - changes to the colour grade or exposure curve beyond what the new light needs.
 
@@ -72,7 +73,7 @@ The stage fails if any of these happens:
 
 **Budget, `?bench` GPU average on the owner's machine:**
 - Média ≤ 14 ms (today 6.3 ms).
-- Alta ≤ 25 ms; the spec floor is 30 FPS.
+- Alta ≤ 33 ms: the owner accepts 30 FPS on the top preset (2026-11-27).
 - Baixa unchanged.
 
 ## Left to the builder

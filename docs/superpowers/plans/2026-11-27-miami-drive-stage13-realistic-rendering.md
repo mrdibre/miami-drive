@@ -19,7 +19,7 @@
 - **Architecture:** follow `docs/architecture.md`, and keep `npm run check` passing (typecheck, dependency rules, build).
 - **Budget, `?bench` GPU average:**
   - Média ≤ 14 ms.
-  - Alta ≤ 25 ms.
+  - Alta ≤ 33 ms (the owner accepts 30 FPS).
   - Baixa within noise of today (CPU 8.3 / GPU 6.3 ms at Média before this stage).
   - Measure each preset at the end of each task and report the table.
 - **Presets:** `QualityPreset` gains `antialias: 'msaa' | 'traa'`, `ao: 'none' | 'gtao' | 'ssgi'` and `ssr: number | null` (resolution scale).
