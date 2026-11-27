@@ -31,6 +31,7 @@ export const palette = {
   wreckBody: '#1c1a1d',
   smoke: '#55525a',
   fire: '#ff7a1f',
+  healthBar: '#ff4f81',
   trafficBodies: ['#f4ece2', '#8fd1cf', '#3c6e9e', '#2b2d33', '#c9c4bb', '#ffb347', '#7a8f6a'],
   pedestrianBodies: ['#e2557a', '#8fd1cf', '#ffb347', '#3c6e9e', '#f4ece2', '#7a8f6a', '#5b2d78', '#f2c1b5', '#2b2d33'],
   nightSky: '#0b0d24',

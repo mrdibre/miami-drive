@@ -8,4 +8,7 @@ export { createEnterExitCar } from './features/enterExitCar/enterExitCar';
 export { createCarImpact } from './features/carHitsPerson/carImpact';
 export { createRespawn } from './features/respawn/respawn';
 export { knockBackFromBlast } from './features/blastKnockback/blastKnockback';
+export { defaultPlayerHealthConfig } from './features/health/config';
+export { createPlayerHealth, type PlayerHealth } from './features/health/playerHealth';
+export { createDeath } from './features/death/death';
 export { addDebugControls } from './features/debug/debugControls';

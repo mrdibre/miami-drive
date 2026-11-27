@@ -1,4 +1,5 @@
 import { palette } from '../../shared/theme/palette';
+import { createHealthBar } from './healthBar';
 import { formatClock, formatSpeedKmh, gearLabel } from './hudFormat';
 import './hud.css';
 
@@ -10,6 +11,7 @@ interface HudState {
   hour: number;
   place: string;
   hint: string | null;
+  health: number | null;
 }
 
 const HUD_COLORS = {
@@ -18,6 +20,7 @@ const HUD_COLORS = {
   '--hud-coral': palette.coral,
   '--hud-violet': palette.violet,
   '--hud-glass': palette.glass,
+  '--hud-health': palette.healthBar,
 };
 
 function createPanel(root: HTMLElement, className: string): HTMLElement {
@@ -37,6 +40,7 @@ export function createHud(root: HTMLElement): { update(state: HudState): void } 
       <span><span class="hud__gear-label">Marcha</span><span class="hud__gear"></span></span>
       <span class="hud__clock"></span>
     </div>`;
+  const healthBar = createHealthBar(element);
   const hint = createPanel(root, 'hud-hint');
   hint.hidden = true;
 
@@ -55,6 +59,7 @@ export function createHud(root: HTMLElement): { update(state: HudState): void } 
       speed.textContent = formatSpeedKmh(state.speedMs);
       gear.textContent = gearLabel(state.gear);
       clock.textContent = formatClock(state.hour);
+      healthBar.update(state.health);
       hint.hidden = state.hint === null;
       if (state.hint !== null && hint.textContent !== state.hint) hint.textContent = state.hint;
     },

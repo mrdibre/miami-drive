@@ -54,6 +54,11 @@ export interface PlayerConfig {
     exitMaxSpeed: number;
     enterSeconds: number;
   };
+  death: {
+    fadeOutSeconds: number;
+    holdSeconds: number;
+    fadeInSeconds: number;
+  };
 }
 
 export const defaultPlayerConfig: PlayerConfig = {
@@ -111,5 +116,10 @@ export const defaultPlayerConfig: PlayerConfig = {
     enterMaxSpeed: 2,
     exitMaxSpeed: 3,
     enterSeconds: 0.6,
+  },
+  death: {
+    fadeOutSeconds: 0.6,
+    holdSeconds: 0.4,
+    fadeInSeconds: 0.6,
   },
 };

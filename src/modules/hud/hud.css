@@ -69,6 +69,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+.hud__health {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.hud__health[hidden] {
+  display: none;
+}
+
+.hud__health-label {
+  opacity: 0.7;
+}
+
+.hud__health-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--hud-cream) 18%, transparent);
+  overflow: hidden;
+}
+
+.hud__health-fill {
+  height: 100%;
+  background: var(--hud-health);
+  transform-origin: left;
+}
+
 .hud-hint {
   position: fixed;
   left: 50%;

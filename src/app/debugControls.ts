@@ -5,7 +5,7 @@ import { addDebugControls as addBreakablesDebugControls } from '../modules/city'
 import { addRenderControls, createDebugPanel } from '../modules/debug';
 import type { Sky } from '../modules/environment';
 import { addDebugControls as addPedestrianDebugControls, type Pedestrians } from '../modules/pedestrians';
-import { addDebugControls as addPlayerDebugControls } from '../modules/player';
+import { addDebugControls as addPlayerDebugControls, type PlayerHealth } from '../modules/player';
 import { QUALITY_PRESETS, type PostProcessing, type QualityLevel } from '../modules/rendering';
 import { addDebugControls as addTrafficDebugControls, type Traffic, type TrafficGraph } from '../modules/traffic';
 import {
@@ -27,6 +27,7 @@ export function createDebugControls(deps: {
   carFire: CarFire;
   drivenVehicle(): Vehicle;
   launchCarAtPlayer(): void;
+  playerHealth: PlayerHealth;
   clock: GameClock;
   telemetry: Telemetry;
   renderer: WebGPURenderer;

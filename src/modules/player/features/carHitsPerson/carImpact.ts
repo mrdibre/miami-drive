@@ -17,7 +17,12 @@ const horizontalUnit = (x: number, z: number) => {
   return { x: x / length, z: z / length };
 };
 
-export function createCarImpact(world: RAPIER.World, player: Player, cfg: PlayerConfig): (cars: readonly Car[]) => void {
+export function createCarImpact(
+  world: RAPIER.World,
+  player: Player,
+  cfg: PlayerConfig,
+  onHit: (speed: number) => void,
+): (cars: readonly Car[]) => void {
   const { halfExtents } = defaultCarConfig.chassis;
   const capsule = new RAPIER.Capsule(cfg.capsule.halfHeight, cfg.capsule.radius);
   const contact = createPersonContact(cfg.capsule.radius, cfg.capsule.halfHeight);
@@ -78,6 +83,7 @@ export function createCarImpact(world: RAPIER.World, player: Player, cfg: Player
     const right = horizontalUnit(1 - 2 * (q.y * q.y + q.z * q.z), 2 * (q.x * q.z - q.w * q.y));
     const side = (p.x - car.x) * right.x + (p.z - car.z) * right.z >= 0 ? k.sideSpeed : -k.sideSpeed;
     player.knockBack(v.x * k.carVelocityScale + right.x * side, k.liftSpeed, v.z * k.carVelocityScale + right.z * side);
+    onHit(closingSpeed);
     return true;
   }
 

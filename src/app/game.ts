@@ -11,12 +11,15 @@ import { createViewFrustum } from '../shared/render/viewFrustum';
 import {
   besidePassengerDoor,
   createCarImpact,
+  createDeath,
   createEnterExitCar,
   createPlayer,
+  createPlayerHealth,
   createPlayerSnapshot,
   createPlayerView,
   createRespawn,
   defaultPlayerConfig,
+  defaultPlayerHealthConfig,
   knockBackFromBlast,
   placeAfterWorldStep,
   type Control,
@@ -166,7 +169,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let current = ownCar;
   const playerSpawn = besidePassengerDoor(spawn);
   const player = createPlayer(world, defaultPlayerConfig, { ...playerSpawn, y: spawn.position.y, yaw: spawn.yaw }, roadIndex ? WATER_LEVEL : null);
-  const carImpact = createCarImpact(world, player, defaultPlayerConfig);
+  const playerHealth = createPlayerHealth(player, defaultPlayerHealthConfig, () => death.active);
+  const carImpact = createCarImpact(world, player, defaultPlayerConfig, playerHealth.hitByCar);
   const playerView = createPlayerView(defaultPlayerConfig);
   scene.add(playerView.root);
   placeAfterWorldStep(world, player, playerSpawn, spawn.yaw);
@@ -261,6 +265,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     carFire,
     drivenVehicle: () => current.vehicle,
     launchCarAtPlayer: launchCar.launchCarAtPlayer,
+    playerHealth,
     clock,
     telemetry,
     renderer,
@@ -298,10 +303,17 @@ export async function startGame(host: HTMLElement): Promise<void> {
   });
   carFire.onBlast((blast) => {
     if (mode !== 'foot' && current.vehicle === blast.source) enterExitCar.eject();
-    if (mode === 'foot') knockBackFromBlast(player, defaultPlayerConfig, blast);
+    if (mode === 'foot') {
+      playerHealth.caughtInBlast(blast);
+      knockBackFromBlast(player, defaultPlayerConfig, blast);
+    }
     pedestrians?.blast(blast.x, blast.z, blast.radius, blast.speed);
   });
   const respawn = createRespawn({ world, player, playerSnapshot, roadIndex, camera: chaseCamera, control });
+  carDamage.onCrash((vehicle, deltaV) => {
+    if (mode === 'car' && vehicle === current.vehicle) playerHealth.crashed(deltaV);
+  });
+  const death = createDeath({ health: playerHealth.health, cfg: defaultPlayerConfig.death, enterExitCar, respawn, root: document.body });
   const carReset = createCarReset(world, roadIndex, telemetry);
   const placeName = createPlaceName(roadIndex);
 
@@ -346,7 +358,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
     const benchSample = bench?.sample(dt, freshGpuMs, clock) ?? null;
 
-    const frameInput = bench?.active ? NEUTRAL_INPUT : input.read();
+    death.update(dt);
+    const frameInput = bench?.active || death.active ? NEUTRAL_INPUT : input.read();
     enterExitCar.update(frameInput, now);
     const driving = mode === 'car';
     const resetPressed = driving ? frameInput.driver.reset : frameInput.foot.reset;
@@ -366,6 +379,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       bench.place(current, benchSample);
     } else {
       for (let i = 0; i < steps; i++) {
+        playerHealth.step(PHYSICS_STEP_SECONDS);
         if (current.role === 'player') {
           captureSnapshot(current);
           vehicle.step(vehicleInput, PHYSICS_STEP_SECONDS);
@@ -454,7 +468,14 @@ export async function startGame(host: HTMLElement): Promise<void> {
     lampPosts?.sync();
     lampPosts?.restoreHidden(followed.position.x, followed.position.z, camera);
     const hint = enterExitCar.hint(now);
-    hud.update({ speedMs, gear: inCar ? vehicle.drivetrain.gear : null, hour: clock.hour, place, hint });
+    hud.update({
+      speedMs,
+      gear: inCar ? vehicle.drivetrain.gear : null,
+      hour: clock.hour,
+      place,
+      hint,
+      health: bench ? null : playerHealth.health.value / defaultPlayerHealthConfig.health.max,
+    });
     post.update(sky.state);
     post.render();
     gpuTimer.end();
