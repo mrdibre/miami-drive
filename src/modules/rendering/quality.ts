@@ -1,4 +1,4 @@
-import type { PostProcessing } from './postProcessing';
+import type { Antialias, PostProcessing } from './postProcessing';
 import type { Sky } from '../environment';
 
 export type QualityLevel = 'low' | 'medium' | 'high';
@@ -8,6 +8,7 @@ export interface QualityPreset {
   pixelRatioCap: number;
   shadowMapSize: 1024 | 2048 | 4096;
   bloom: boolean;
+  antialias: Antialias;
   reflectionScale: number | null;
   trafficCars: number;
   pedestrians: number;
@@ -16,16 +17,16 @@ export interface QualityPreset {
 export interface QualityTargets {
   setPixelRatioCap(cap: number): void;
   sky: Pick<Sky, 'setShadowMapSize'>;
-  post: Pick<PostProcessing, 'setBloom'>;
+  post: Pick<PostProcessing, 'setBloom' | 'setAntialias'>;
   water: { setReflections(enabled: boolean): void; setReflectionScale(scale: number): void } | null;
   traffic: { setTarget(count: number): void } | null;
   pedestrians: { setTarget(count: number): void } | null;
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
-  low: { label: 'Baixa', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, reflectionScale: null, trafficCars: 8, pedestrians: 12 },
-  medium: { label: 'Média', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, reflectionScale: 0.5, trafficCars: 16, pedestrians: 24 },
-  high: { label: 'Alta', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, reflectionScale: 0.75, trafficCars: 24, pedestrians: 40 },
+  low: { label: 'Baixa', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, antialias: 'msaa', reflectionScale: null, trafficCars: 8, pedestrians: 12 },
+  medium: { label: 'Média', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, antialias: 'traa', reflectionScale: 0.5, trafficCars: 16, pedestrians: 24 },
+  high: { label: 'Alta', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, antialias: 'traa', reflectionScale: 0.75, trafficCars: 24, pedestrians: 40 },
 };
 
 const DEFAULT_QUALITY: QualityLevel = 'medium';
@@ -56,6 +57,7 @@ export function applyQuality(level: QualityLevel, { setPixelRatioCap, sky, post,
   setPixelRatioCap(preset.pixelRatioCap);
   sky.setShadowMapSize(preset.shadowMapSize);
   post.setBloom(preset.bloom);
+  post.setAntialias(preset.antialias);
   traffic?.setTarget(preset.trafficCars);
   pedestrians?.setTarget(preset.pedestrians);
   if (!water) return;

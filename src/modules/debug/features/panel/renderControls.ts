@@ -2,7 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type GUI from 'lil-gui';
 import { BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, type Scene, type WebGPURenderer } from 'three/webgpu';
 import { palette } from '../../../../shared/theme/palette';
-import { QUALITY_PRESETS, type PostProcessing, type QualityLevel } from '../../../rendering';
+import { QUALITY_PRESETS, type Antialias, type PostProcessing, type QualityLevel } from '../../../rendering';
 import type { Sky } from '../../../environment';
 
 const FRAME_SMOOTHING = 0.05;
@@ -10,6 +10,7 @@ const SHADOW_MAP_SIZES = [1024, 2048, 4096] as const;
 const QUALITY_OPTIONS = Object.fromEntries(
   Object.entries(QUALITY_PRESETS).map(([level, preset]) => [preset.label, level]),
 ) as Record<string, QualityLevel>;
+const ANTIALIAS_OPTIONS: Record<string, Antialias> = { MSAA: 'msaa', TRAA: 'traa' };
 
 function createColliderWireframe(scene: Scene, world: RAPIER.World) {
   const material = new LineBasicMaterial({ color: palette.mint });
@@ -72,11 +73,12 @@ export function addRenderControls(
   folder.add(stats, 'frameMs').name('Frame time').disable().listen();
   folder.add(stats, 'gpuMs').name('GPU time').disable().listen();
   folder.add(stats, 'drawCalls').name('Draw calls').disable().listen();
-  const options = { quality, colliders: false, shadows: true, shadowMapSize: 2048, bloom: true, waterReflections: true };
+  const options = { quality, colliders: false, shadows: true, shadowMapSize: 2048, bloom: true, antialias: QUALITY_PRESETS[quality].antialias, waterReflections: true };
   const syncPreset = (level: QualityLevel) => {
     const preset = QUALITY_PRESETS[level];
     options.shadowMapSize = preset.shadowMapSize;
     options.bloom = preset.bloom;
+    options.antialias = preset.antialias;
     options.waterReflections = preset.reflectionScale !== null;
   };
   syncPreset(quality);
@@ -90,6 +92,7 @@ export function addRenderControls(
     });
   folder.add(options, 'shadows').name('Shadows').onChange((on: boolean) => sky.setShadows(on));
   folder.add(options, 'bloom').name('Bloom').onChange((on: boolean) => post.setBloom(on));
+  folder.add(options, 'antialias', ANTIALIAS_OPTIONS).name('Antialiasing').onChange((mode: Antialias) => post.setAntialias(mode));
   folder
     .add(options, 'shadowMapSize', SHADOW_MAP_SIZES)
     .name('Shadow map')

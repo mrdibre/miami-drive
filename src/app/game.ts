@@ -233,6 +233,12 @@ export async function startGame(host: HTMLElement): Promise<void> {
     applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene, traffic, pedestrians });
   };
   setQuality(quality);
+  const cameraCut = {
+    snap() {
+      chaseCamera.snap();
+      post.resetHistory();
+    },
+  };
   const control: Control = {
     get mode() {
       return mode;
@@ -294,7 +300,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     traffic,
     telemetry,
     roadIndex,
-    camera: chaseCamera,
+    camera: cameraCut,
     control,
     onCarjack: (_car, doorX, doorZ) => {
       const p = player.body.translation();
@@ -311,7 +317,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     }
     pedestrians?.blast(blast.x, blast.z, blast.radius, blast.speed);
   });
-  const respawn = createRespawn({ world, player, playerSnapshot, roadIndex, camera: chaseCamera, control });
+  const respawn = createRespawn({ world, player, playerSnapshot, roadIndex, camera: cameraCut, control });
   carDamage.onCrash((vehicle, deltaV) => {
     if (mode === 'car' && vehicle === current.vehicle) playerHealth.crashed(deltaV);
   });
@@ -349,7 +355,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
 
   const resetCar = () => {
     carReset.reset(current);
-    if (mode === 'car') chaseCamera.snap();
+    if (mode === 'car') cameraCut.snap();
   };
 
   const advanceFrame = (now: number) => {

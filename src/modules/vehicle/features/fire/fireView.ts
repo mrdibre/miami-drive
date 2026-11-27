@@ -1,15 +1,18 @@
 import {
-  AdditiveBlending,
   Color,
+  CustomBlending,
   Group,
   IcosahedronGeometry,
   InstancedMesh,
   Matrix4,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  OneFactor,
   PointLight,
   Quaternion,
+  SrcAlphaFactor,
   Vector3,
+  ZeroFactor,
   type Material,
 } from 'three/webgpu';
 import { palette } from '../../../../shared/theme/palette';
@@ -121,8 +124,18 @@ function createPool(
 
 export function createFireView(): FireView {
   const group = new Group();
+  // Additive in colour only: post-processing reads alpha as coverage when it lays effects over the anti-aliased scene, and glow covers nothing.
   const glowMaterial = () =>
-    new MeshBasicMaterial({ color: '#ffffff', blending: AdditiveBlending, transparent: true, depthWrite: false });
+    new MeshBasicMaterial({
+      color: '#ffffff',
+      blending: CustomBlending,
+      blendSrc: SrcAlphaFactor,
+      blendDst: OneFactor,
+      blendSrcAlpha: ZeroFactor,
+      blendDstAlpha: OneFactor,
+      transparent: true,
+      depthWrite: false,
+    });
   const fire = new Color(palette.fire);
   const smoke = createPool(
     group,
