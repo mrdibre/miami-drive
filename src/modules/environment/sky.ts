@@ -1,11 +1,15 @@
 import {
+  CubeCamera,
+  CubeRenderTarget,
   DirectionalLight,
+  HalfFloatType,
   HemisphereLight,
+  LinearMipmapLinearFilter,
+  LinearSRGBColorSpace,
   MathUtils,
   PMREMGenerator,
   Scene,
   Vector3,
-  type CubeRenderTarget,
   type Node,
   type PerspectiveCamera,
   type UniformNode,
@@ -57,7 +61,10 @@ const NORMAL_BIAS_TEXELS = 1;
 const STAR_CELLS = 400;
 const STAR_THRESHOLD = 0.9985;
 const STAR_BRIGHTNESS = 0.6;
-const ENV_REBAKE_DEGREES = 0.5;
+// The environment is faint, so a small cube is enough; PMREMGenerator's own targets never go below 256, which costs several milliseconds of GPU per bake.
+const ENV_SIZE = 64;
+const PMREM_ROUGHEST_SIZE = 8;
+const ENV_REBAKE_DEGREES = 1;
 const ENV_REBAKE_MS = 1000;
 // The raw Preetham sky is HDR; at full strength its irradiance stacks on the hemisphere light and washes daytime out.
 const ENVIRONMENT_INTENSITY = 0.1;
@@ -89,6 +96,15 @@ function createSkyDome(amount: UniformNode<'float'>, withStars: boolean): SkyMes
   return dome;
 }
 
+// Mirrors PMREMGenerator's own target allocation, at a size it would not choose.
+function createEnvironmentTarget(): CubeRenderTarget {
+  const target = new CubeRenderTarget(ENV_SIZE, { minFilter: LinearMipmapLinearFilter, generateMipmaps: false, type: HalfFloatType, colorSpace: LinearSRGBColorSpace, depthBuffer: false });
+  const mipmaps = [];
+  for (let size = ENV_SIZE; size >= PMREM_ROUGHEST_SIZE; size >>= 1) mipmaps.push({ width: size, height: size });
+  Object.assign(target.texture, { name: 'PMREM', isPMREMTexture: true, mipmaps });
+  return target;
+}
+
 function moonDirection(sun: Vector3, target: Vector3): Vector3 {
   target.copy(sun).negate();
   const horizontal = Math.hypot(target.x, target.z);
@@ -108,9 +124,13 @@ export function createSky(renderer: WebGPURenderer, scene: Scene, camera: Perspe
   const envDome = createSkyDome(overlayAmount, false);
   envDome.showSunDisc.value = 0;
   envScene.add(envDome);
+  const envCapture = new CubeRenderTarget(ENV_SIZE, { type: HalfFloatType });
+  const envCamera = new CubeCamera(0.1, 100, envCapture);
   const pmrem = new PMREMGenerator(renderer);
+  const envTarget = createEnvironmentTarget();
+  scene.environment = envTarget.texture;
   scene.environmentIntensity = ENVIRONMENT_INTENSITY;
-  let envTarget: CubeRenderTarget | null = null;
+  let baked = false;
   let bakedElevationDeg = 0;
   let bakedAt = Number.NEGATIVE_INFINITY;
 
@@ -140,10 +160,9 @@ export function createSky(renderer: WebGPURenderer, scene: Scene, camera: Perspe
   let sunElevationDeg = 90;
 
   const rebakeEnvironment = (now: number) => {
-    // Reusing the target keeps the environment texture's identity, so materials keyed on it are not rebuilt per bake.
-    const first = envTarget === null;
-    envTarget = pmrem.fromScene(envScene, 0, 0.1, 100, { renderTarget: envTarget });
-    if (first) scene.environment = envTarget.texture;
+    envCamera.update(renderer, envScene);
+    pmrem.fromCubemap(envCapture.texture, envTarget);
+    baked = true;
     bakedElevationDeg = sunElevationDeg;
     bakedAt = now;
   };
@@ -203,7 +222,7 @@ export function createSky(renderer: WebGPURenderer, scene: Scene, camera: Perspe
 
       const now = performance.now();
       const fullyNight = sunElevationDeg < NIGHT_OVERLAY_FULL_DEG && bakedElevationDeg < NIGHT_OVERLAY_FULL_DEG;
-      const moved = envTarget === null || (!fullyNight && Math.abs(sunElevationDeg - bakedElevationDeg) > ENV_REBAKE_DEGREES);
+      const moved = !baked || (!fullyNight && Math.abs(sunElevationDeg - bakedElevationDeg) > ENV_REBAKE_DEGREES);
       if (moved && now - bakedAt >= ENV_REBAKE_MS) rebakeEnvironment(now);
     },
     setShadows(enabled) {

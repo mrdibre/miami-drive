@@ -90,11 +90,11 @@ export function createCityScene(city: CityData): CityScene {
   const lampPool = createLampPool(bounds, lamps);
   const pool = lampPool.texture;
   const shore = { texture: createShoreTexture(city.shore), area: city.shore };
-  const dry = createGroundMaterial(pool, bounds, shore, { wet: false, grain: true });
+  const dry = createGroundMaterial(pool, bounds, shore, { asphalt: false, grain: true });
   const groundLayers = [
     ['ground', dry],
     ['skirt', dry],
-    ['roads', createGroundMaterial(pool, bounds, shore, { wet: true, grain: false })],
+    ['roads', createGroundMaterial(pool, bounds, shore, { asphalt: true, grain: false })],
     ['sidewalks', dry],
   ] as const;
   const facade = createFacadeMaterial();

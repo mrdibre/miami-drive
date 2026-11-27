@@ -23,7 +23,7 @@ export function createGroundMaterial(
   pool: DataTexture,
   bounds: CityManifest['bounds'],
   shore: { texture: DataTexture; area: Shore },
-  options: { wet: boolean; grain: boolean },
+  options: { asphalt: boolean; grain: boolean },
 ): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial();
   const edgeDistance = min(
@@ -35,7 +35,7 @@ export function createGroundMaterial(
   if (options.grain) albedo = albedo.mul(mx_noise_float(positionWorld.xz.mul(GRAIN_SCALE)).mul(GRAIN_STRENGTH).add(1));
   material.colorNode = albedo;
   const wear = mx_noise_float(positionWorld.xz.mul(WEAR_SCALE)).mul(WEAR_ROUGHNESS);
-  const baseRoughness = options.wet ? mix(float(ASPHALT_DAY_ROUGHNESS), float(ASPHALT_NIGHT_ROUGHNESS), nightFactor).add(wear) : float(DRY_ROUGHNESS);
+  const baseRoughness = options.asphalt ? mix(float(ASPHALT_DAY_ROUGHNESS), float(ASPHALT_NIGHT_ROUGHNESS), nightFactor).add(wear) : float(DRY_ROUGHNESS);
   material.roughnessNode = mix(baseRoughness, float(WET_SAND_ROUGHNESS), wetSand);
   const { width, height } = poolTextureSize(bounds);
   const extent = vec2(width * POOL_TEXEL_METERS, height * POOL_TEXEL_METERS);

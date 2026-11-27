@@ -3,6 +3,7 @@ import {
   RGFormat,
   RedFormat,
   RenderPipeline,
+  type RenderTarget,
   UnsignedByteType,
   type Material,
   type Node,
@@ -117,9 +118,21 @@ const SSR_QUALITY = 0.5;
 const SSR_INTENSITY = 1;
 
 class ResettableTRAANode extends TRAANode {
+  private historyStale = false;
+
   resetHistory() {
-    // TRAA reseeds its history from the current frame whenever its size changes.
-    (this as unknown as { setSize(width: number, height: number): void }).setSize(1, 1);
+    this.historyStale = true;
+  }
+
+  // The same reseed TRAANode does on a resize, so the restarted history starts from this frame instead of fading in from black.
+  override updateBefore(frame: NodeFrame) {
+    const history = (this as unknown as { _historyRenderTarget: RenderTarget })._historyRenderTarget;
+    const beauty = (this.beautyNode as RTTNode).renderTarget;
+    if (this.historyStale && frame.renderer && beauty && history.width === beauty.width && history.height === beauty.height) {
+      frame.renderer.copyTextureToTexture(beauty.texture, history.texture);
+    }
+    this.historyStale = false;
+    return super.updateBefore(frame);
   }
 }
 
@@ -166,8 +179,13 @@ const reflectivity = Fn(({ material }) => {
   return vec2(mix(fresnel, float(1), metalness).mul(gloss), surfaceRoughness);
 });
 
-function createMsaaChain(scene: Scene, camera: PerspectiveCamera): TextureNode {
-  return pass(scene, camera, { samples: MSAA_SAMPLES }).getTextureNode();
+// Effect nodes keep their render targets in private fields, so they are found by type rather than by name.
+const renderTargetsOf = (nodes: object[]): RenderTarget[] =>
+  nodes.flatMap((node) => Object.values(node).flat()).filter((value): value is RenderTarget => (value as { isRenderTarget?: boolean } | null)?.isRenderTarget === true);
+
+function createMsaaChain(scene: Scene, camera: PerspectiveCamera) {
+  const scenePass = pass(scene, camera, { samples: MSAA_SAMPLES });
+  return { color: scenePass.getTextureNode(), nodes: [scenePass] };
 }
 
 function createIndirect(lit: TextureNode, depth: TextureNode, normal: Node<'vec3'>, reflectivityTexture: TextureNode, camera: PerspectiveCamera) {
@@ -215,7 +233,7 @@ function createIndirect(lit: TextureNode, depth: TextureNode, normal: Node<'vec3
     reflections.resolutionScale = scale;
   };
 
-  return { terms, tunables, setReflectionScale };
+  return { terms, tunables, setReflectionScale, nodes: [gtao, denoisedGtao, gi, reflections] };
 }
 
 function createTraaChain(scene: Scene, camera: PerspectiveCamera) {
@@ -257,7 +275,9 @@ function createTraaChain(scene: Scene, camera: PerspectiveCamera) {
     return terms.occlusion;
   };
 
-  return { color: convertToTexture(vec4(resolved, 1)), traa, setIndirect, setReflectionScale: indirect.setReflectionScale, tunables: indirect.tunables };
+  const color = convertToTexture(vec4(resolved, 1));
+  const nodes = [scenePass, composed, traa, effectsPass, color, ...indirect.nodes];
+  return { color, nodes, traa, setIndirect, setReflectionScale: indirect.setReflectionScale, tunables: indirect.tunables };
 }
 
 export function createPostProcessing(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera): PostProcessing {
@@ -266,11 +286,14 @@ export function createPostProcessing(renderer: WebGPURenderer, scene: Scene, cam
   const nightWeight = uniform(0);
   const shadowLift = color(palette.violet);
 
-  const withBloom = (sceneColor: TextureNode) => ({ sceneColor, bloomNode: bloom(sceneColor, 0, BLOOM_RADIUS, BLOOM_THRESHOLD) });
+  const withBloom = ({ color: sceneColor, nodes }: { color: TextureNode; nodes: object[] }) => {
+    const bloomNode = bloom(sceneColor, 0, BLOOM_RADIUS, BLOOM_THRESHOLD);
+    return { sceneColor, bloomNode, nodes: [...nodes, bloomNode] };
+  };
   const traaChain = createTraaChain(scene, camera);
   const chains: Record<Antialias, ReturnType<typeof withBloom>> = {
     msaa: withBloom(createMsaaChain(scene, camera)),
-    traa: withBloom(traaChain.color),
+    traa: withBloom(traaChain),
   };
 
   const grade = (input: Node<'vec3'>) => {
@@ -288,6 +311,7 @@ export function createPostProcessing(renderer: WebGPURenderer, scene: Scene, cam
   const settings: Settings = { bloom: true, antialias: 'traa', occlusion: false, illumination: false, reflection: false, occlusionView: false };
   const dirty = { composite: true, history: false, output: true };
   let occlusionTerm: Node<'float'> | null = null;
+  let allocatedChain = settings.antialias;
 
   // Setters only mark what changed, so a preset switch rebuilds the graph and restarts TRAA once, on the next frame.
   const flush = () => {
@@ -296,6 +320,11 @@ export function createPostProcessing(renderer: WebGPURenderer, scene: Scene, cam
       dirty.history = dirty.output = true;
     }
     if (dirty.history) traaChain.traa.resetHistory();
+    // Render targets reallocate on their next use, so the chain being left frees its GPU memory until it is picked again.
+    if (allocatedChain !== settings.antialias) {
+      for (const target of renderTargetsOf(chains[allocatedChain].nodes)) target.dispose();
+      allocatedChain = settings.antialias;
+    }
     if (dirty.output) {
       if (settings.occlusionView && settings.antialias === 'traa') {
         pipeline.outputNode = vec4(vec3(occlusionTerm ?? float(1)), 1);

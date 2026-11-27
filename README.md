@@ -74,9 +74,10 @@ bloom, the anti-aliasing, the screen-space effects and the water reflections wit
 - **Média** uses temporal anti-aliasing (TRAA), which smooths thin geometry such as lamp posts and palm trunks,
   plus ground-truth ambient occlusion (GTAO).
 - **Alta** keeps TRAA, takes its occlusion from screen-space global illumination (SSGI), which also bounces
-  light between surfaces, and adds screen-space reflections (SSR) at half resolution.
+  light between surfaces, and adds screen-space reflections (SSR).
 
-The occlusion and bounced light touch only indirect light, so lamps, neon and lit windows keep their strength.
+The occlusion and bounced light leave emissive surfaces alone, so neon, lit windows and lamp heads keep their
+strength.
 SSR reflects what is on screen on glossy surfaces, weighted by fresnel and steeply by roughness: car paint, car
 glass and building glass get clear reflections, while the asphalt, only slightly glossier at night, shows faint
 blurred streaks of street lights and headlights. Off screen the material's own environment lighting remains.

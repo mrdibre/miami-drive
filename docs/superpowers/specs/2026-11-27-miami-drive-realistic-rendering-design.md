@@ -58,11 +58,13 @@ The stage fails if any of these happens:
 | Preset | Ambient occlusion | Global illumination | Reflections |
 |---|---|---|---|
 | Baixa | none | none | none |
-| Média | GTAO | none | SSR at half resolution |
-| Alta | from SSGI | SSGI | SSR at full resolution |
+| Média | GTAO | none | none |
+| Alta | from SSGI | SSGI | SSR at reduced resolution |
+
+The presets were lightened after the owner reported stutter on their hardware (2026-11-27).
 
 **Compositing:**
-- AO and GI apply to indirect light, so night emissives and lamps keep their punch.
+- AO and GI leave emissive surfaces alone (neon, lit windows, lamp heads), so they keep their punch.
 - SSR blends by surface roughness and fresnel, and falls back to the environment map off-screen.
 
 **Effects that escape TRAA:**

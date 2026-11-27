@@ -15,6 +15,7 @@ export interface RendererContext {
 }
 
 export async function createRenderer(host: HTMLElement, initialPixelRatioCap: number): Promise<RendererContext> {
+  // Alpha sets the clear alpha to 0, which the TRAA effects pass relies on: its alpha is the coverage that composites smoke and fire over the scene.
   const renderer = new WebGPURenderer({ alpha: true });
   await renderer.init();
   renderer.toneMapping = AgXToneMapping;
