@@ -41,8 +41,9 @@ function createInstances(geometry: BufferGeometry, material: MeshStandardNodeMat
   return mesh;
 }
 
-export function createProps(placements: { hydrants: Float32Array[]; benches: Float32Array[] }): Group {
+export function createProps(placements: { hydrants: Float32Array[]; benches: Float32Array[] }): { group: Group; setShadows(enabled: boolean): void } {
   const group = new Group();
+  const casters: InstancedMesh[] = [];
   const material = createPropMaterial();
   const kinds = [
     [createHydrantGeometry, placements.hydrants, propsConfig.hydrant.groundY],
@@ -51,7 +52,17 @@ export function createProps(placements: { hydrants: Float32Array[]; benches: Flo
   for (const [createGeometry, tiles, groundY] of kinds) {
     if (tiles.every((list) => list.length === 0)) continue;
     const geometry = createGeometry();
-    for (const list of tiles) if (list.length > 0) group.add(createInstances(geometry, material, list, groundY));
+    for (const list of tiles) {
+      if (list.length === 0) continue;
+      const mesh = createInstances(geometry, material, list, groundY);
+      group.add(mesh);
+      casters.push(mesh);
+    }
   }
-  return group;
+  return {
+    group,
+    setShadows(enabled) {
+      for (const mesh of casters) mesh.castShadow = enabled;
+    },
+  };
 }

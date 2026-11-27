@@ -76,8 +76,9 @@ function createInstances(
   return meshes;
 }
 
-export function createPalms(points: Float32Array[]): Group {
+export function createPalms(points: Float32Array[]): { group: Group; setShadows(enabled: boolean): void } {
   const group = new Group();
+  const casters: InstancedMesh[] = [];
   const materials = {
     coconut: { trunk: createTrunkMaterial('coconut'), frond: createFrondMaterial('coconut') },
     royal: { trunk: createTrunkMaterial('royal'), frond: createFrondMaterial('royal') },
@@ -99,7 +100,15 @@ export function createPalms(points: Float32Array[]): Group {
     }
   }
   for (const { variant, placements } of buckets.values()) {
-    for (const mesh of createInstances(placements, parts[variant]!)) group.add(mesh);
+    for (const mesh of createInstances(placements, parts[variant]!)) {
+      group.add(mesh);
+      casters.push(mesh);
+    }
   }
-  return group;
+  return {
+    group,
+    setShadows(enabled) {
+      for (const mesh of casters) mesh.castShadow = enabled;
+    },
+  };
 }

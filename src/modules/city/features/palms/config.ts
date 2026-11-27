@@ -28,7 +28,7 @@ export interface CrownShape {
   curl: number;
 }
 
-export interface TrunkLook {
+interface TrunkLook {
   light: string;
   dark: string;
   dirt: string;
@@ -41,7 +41,7 @@ export interface TrunkLook {
   crownshaftRoughness: number;
 }
 
-export interface FrondLook {
+interface FrondLook {
   top: string;
   under: string;
   old: string;

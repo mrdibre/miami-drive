@@ -92,7 +92,7 @@ In both, the right stick orbits the camera.
 
 The Render folder's `Qualidade` select switches between three presets, Baixa, Média (the default) and
 Alta; the presets live in `src/modules/rendering/quality.ts`. Each sets the pixel-ratio cap, the shadow map size,
-bloom, the anti-aliasing, the screen-space effects, the water reflections with their resolution, how finely the
+texture anisotropy, bloom, the anti-aliasing, the screen-space effects, the water reflections with their resolution, how finely the
 sea and seabed are meshed, and whether palms, building details and street props cast shadows.
 
 - **Baixa** is for weaker GPUs: hardware MSAA, no bloom, no water reflections, no screen-space effects, a coarser
@@ -119,8 +119,8 @@ post-processing. It reads `-` when the browser or adapter lacks the `timestamp-q
 physics run before the span opens, but CPU time spent encoding the passes inside it still counts, so it is
 an upper bound on GPU work rather than an exact figure.
 
-Add `?bench` to the URL for the benchmark drive. It fixes the clock at night (`?bench=12` fixes it at that hour instead), waits for shaders and
-environment bakes, then moves the car at a steady speed up Ocean Drive and on toward Collins Avenue,
+Add `?bench` to the URL for the benchmark drive. It fixes the clock at night (`?bench=12` fixes it at that hour instead), waits for
+shaders and environment bakes, then moves the car at a steady speed up Ocean Drive and on toward Collins Avenue,
 without stepping physics and ignoring player input; `src/modules/debug/features/benchmarkDrive/benchmark.ts` holds the hour, speed and
 duration. At the end an overlay and a
 `console.table` give the average, 95th-percentile and worst frame time in ms for the CPU (the interval

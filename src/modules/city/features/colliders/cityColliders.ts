@@ -4,7 +4,7 @@ import { SIDEWALK_TOP } from '../../config';
 import type { CityData, CityTile } from '../../model/cityData';
 
 const FRICTION = 1.0;
-const PALM = { radius: 0.2, halfHeight: 3.5, base: 0, stride: 2 };
+const PALM = { radius: 0.28, halfHeight: 3.5, base: 0, stride: 2 };
 const HYDRANT = { radius: 0.16, halfHeight: 0.4, base: SIDEWALK_TOP, stride: 3 };
 
 function addPosts(world: RAPIER.World, points: Float32Array, post: typeof PALM): void {

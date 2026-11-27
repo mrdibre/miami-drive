@@ -40,14 +40,14 @@ const MIN_ARM_SIN = 0.35;
 const WHEEL_TRACK_RAMP = 4;
 const MARKING_LIFT = 0.004;
 
-export interface Stripe {
+interface Stripe {
   points: Vec2[];
   width: number;
   y: number;
   color: Color;
 }
 
-export interface JunctionArm {
+interface JunctionArm {
   at: number;
   sign: 1 | -1;
   reach: number;
@@ -55,12 +55,12 @@ export interface JunctionArm {
   bend: boolean;
 }
 
-export interface JunctionLayout {
+interface JunctionLayout {
   arms: Map<Road, JunctionArm[]>;
   bends: Bend[];
 }
 
-export interface WheelTracks {
+interface WheelTracks {
   points: Vec2[];
   at: (p: Vec2) => [number, number, number];
 }

@@ -119,9 +119,9 @@ export function createCityScene(city: CityData, assets: SceneryAssets, cells: Wa
   }
 
   const palms = createPalms(tiles.map((tile) => tile.palms));
-  group.add(palms);
+  group.add(palms.group);
   const props = createProps({ hydrants: tiles.map((tile) => tile.hydrants), benches: tiles.map((tile) => tile.benches) });
-  group.add(props);
+  group.add(props.group);
   const details = createBuildingDetails(tiles.map((tile) => tile.details));
   group.add(details.group);
 
@@ -142,16 +142,10 @@ export function createCityScene(city: CityData, assets: SceneryAssets, cells: Wa
       current.water = waterCells;
       current.seabed = seabedCells;
     },
-    setPalmShadows(enabled) {
-      palms.traverse((object) => {
-        object.castShadow = enabled;
-      });
-    },
+    setPalmShadows: palms.setShadows,
     setDetailShadows(enabled) {
       details.setShadows(enabled);
-      props.traverse((object) => {
-        object.castShadow = enabled;
-      });
+      props.setShadows(enabled);
     },
     lampPool,
   };
