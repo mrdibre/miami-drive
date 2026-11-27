@@ -236,3 +236,29 @@
   - Screenshots at the four hours, close and far.
   - Benches within budget.
   - `npm run check`.
+
+### Task 7: Beach and ocean
+
+**Files:**
+- Modify `src/modules/city/features/surfaces/waterMaterial.ts`.
+- Create `src/modules/city/features/surfaces/seabed.ts`.
+- Modify `city.ts`.
+- The sand look itself is part of Task 1's ground material.
+
+**Steps:**
+- [ ] **Step 1: Seabed.** Add a sloped sand seabed under the water, falling from the shoreline using the shore distance field. It gives the shallows something to show through. The seabed carries animated caustics by day.
+- [ ] **Step 2: Water optics.**
+  - Colour comes from water depth over the seabed: clear turquoise in the shallows, then deep blue.
+  - Fresnel reflection, with the planar reflector kept.
+  - Sun glitter.
+  - Subsurface glow on crests.
+  - Water stays excluded from SSR.
+- [ ] **Step 3: Waves.**
+  - Gerstner displacement on a finer mesh near the shore and the camera.
+  - The visual amplitude stays small, and buoyancy and swimming keep `WATER_LEVEL`.
+  - Waves shoal and break near the shore, with rolling foam lines and a swash band that runs up the wet sand and drains.
+  - Velocity for TRAA is correct for the displaced surface, using the same previous-time technique as the palms.
+- [ ] **Step 4: Checks.**
+  - Screenshots of the beach at the four hours, from the sand and from the water.
+  - Benches.
+  - `npm run check`.

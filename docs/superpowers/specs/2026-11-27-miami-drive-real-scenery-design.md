@@ -24,6 +24,13 @@ Stage 13 made the light physical, but the surfaces it lands on are still flat ve
   - fire hydrants along sidewalks;
   - benches along the beach walk and in parks.
 - **Building details (owner-approved 2026-11-27):** code-modelled detail meshes on facades: awnings over shopfronts, balcony slabs with railings on residential mid-rises, Art Deco eyebrows and parapet fins. They are instanced or merged per tile, cheap enough for Média.
+- **Beach and ocean, photographic (owner, 2026-11-27):**
+  - **Sand:** scanned dry sand, smooth wet sand near the waterline, and a dark wet band that follows the swash. A wrack line of seaweed and debris along the high-tide mark, plus wind ripples and foot-trodden patches.
+  - **Ocean:**
+    - waves displaced in geometry near the shore (physics keeps the flat water level, and the visual amplitude stays small);
+    - waves that break and roll in, with foam lines and a swash that runs up the sand and drains;
+    - turquoise shallows over a visible sandy seabed with caustics, deepening to blue;
+    - sun glitter, and subsurface glow on wave crests.
 - **Asset record:** a single file in the repo lists every downloaded asset with its source URL, author and licence.
 
 ## Non-goals
