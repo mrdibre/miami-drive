@@ -2,13 +2,11 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import {
   BoxGeometry,
   CylinderGeometry,
-  Frustum,
   Group,
   InstancedMesh,
   Matrix4,
   MeshStandardNodeMaterial,
   Quaternion,
-  Sphere,
   Vector3,
   type BufferGeometry,
   type Camera,
@@ -16,6 +14,7 @@ import {
 } from 'three/webgpu';
 import { color } from 'three/tsl';
 import { GROUP_CAR, GROUP_WORLD, queryGroups, WORLD_COLLISION_GROUPS } from '../../../../shared/physics/collisionGroups';
+import { createViewFrustum } from '../../../../shared/render/viewFrustum';
 import { nightFactor } from '../../../../shared/time/timeUniforms';
 import { palette } from '../../../../shared/theme/palette';
 import type { CarBody } from '../../model/carBody';
@@ -294,13 +293,8 @@ export function createLampPosts(
     }
   };
 
-  const frustum = new Frustum();
-  const viewProjection = new Matrix4();
-  const sphere = new Sphere(new Vector3(), LAMP_HEIGHT);
-  const isVisible = (x: number, z: number) => {
-    sphere.center.set(x, HALF_HEIGHT, z);
-    return frustum.intersectsSphere(sphere);
-  };
+  const cameraView = createViewFrustum();
+  const isVisible = (x: number, z: number) => cameraView.sees(x, HALF_HEIGHT, z, LAMP_HEIGHT);
   const footprint = new RAPIER.Cylinder(HALF_HEIGHT, RADIUS);
   let occupied = false;
   const markOccupied = () => {
@@ -351,9 +345,7 @@ export function createLampPosts(
     },
     restoreHidden(focusX, focusZ, camera) {
       if (brokenCount === 0) return;
-      camera.updateMatrixWorld();
-      viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      frustum.setFromProjectionMatrix(viewProjection, camera.coordinateSystem);
+      cameraView.update(camera);
       for (let i = brokenCount - 1; i >= 0; i--) {
         const lamp = broken[i]!;
         const x = positions[lamp * 2]!;

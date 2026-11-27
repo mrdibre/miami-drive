@@ -1,11 +1,13 @@
-import type RAPIER from '@dimforge/rapier3d-compat';
-import { Frustum, Matrix4, Quaternion, Sphere, Vector3 } from 'three/webgpu';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { Quaternion, Vector3 } from 'three/webgpu';
 import { createChaseCamera } from '../modules/camera';
 import { createFixedStepper } from '../shared/time/fixedStepper';
 import { createGameClock } from '../shared/time/gameClock';
 import { createInputSource, NEUTRAL_INPUT, PARKED_INPUT } from '../shared/input/input';
 import { createBenchmarkDrive, createLaunchCar, showBenchmarkNeedsCity, type BenchmarkDrive } from '../modules/debug';
+import { GROUP_CAR, queryGroups } from '../shared/physics/collisionGroups';
 import { createPhysicsWorld } from '../shared/physics/physicsWorld';
+import { createViewFrustum } from '../shared/render/viewFrustum';
 import {
   besidePassengerDoor,
   createCarImpact,
@@ -83,6 +85,8 @@ const PHYSICS_STEP_SECONDS = 1 / 60;
 const TRACK_SPAWN = { position: { x: 0, y: 1, z: 10 }, yaw: 0 };
 const CAMERA_WATER_CLEARANCE = 0.4;
 const WRECK_VISIBILITY_RADIUS = 3;
+const KERB_CLEARANCE = 0.3;
+const CAR_QUERY_GROUPS = queryGroups(GROUP_CAR);
 const LOADING_TEXT = 'Carregando a cidade…';
 
 const asCityLoadError = (cause: unknown): never => {
@@ -301,19 +305,29 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const carReset = createCarReset(world, roadIndex, telemetry);
   const placeName = createPlaceName(roadIndex);
 
-  const frustum = new Frustum();
-  const viewProjection = new Matrix4();
-  const wreckProbe = new Sphere(new Vector3(), WRECK_VISIBILITY_RADIUS);
+  const cameraView = createViewFrustum();
+  const { halfExtents } = defaultCarConfig.chassis;
+  const kerbShape = new RAPIER.Cuboid(halfExtents.x + KERB_CLEARANCE, halfExtents.y, halfExtents.z + KERB_CLEARANCE);
+  const kerbRotation = { x: 0, y: Math.sin(spawn.yaw / 2), z: 0, w: Math.cos(spawn.yaw / 2) };
+  let kerbTaken = false;
+  const markKerbTaken = () => {
+    kerbTaken = true;
+    return false;
+  };
+  const isKerbClear = () => {
+    kerbTaken = false;
+    world.intersectionsWithShape(spawn.position, kerbRotation, kerbShape, markKerbTaken, undefined, CAR_QUERY_GROUPS, undefined, ownCar.vehicle.body);
+    return !kerbTaken;
+  };
   const replaceOwnWreck = (focus: Vector3) => {
     const { vehicle } = ownCar;
     if (vehicle.damage.phase !== 'wrecked' || (current === ownCar && mode !== 'foot')) return;
     const p = vehicle.body.translation();
     if (Math.hypot(p.x - focus.x, p.z - focus.z) <= defaultFireConfig.replaceWreckBeyond) return;
-    camera.updateMatrixWorld();
-    viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(viewProjection, camera.coordinateSystem);
-    wreckProbe.center.set(p.x, p.y, p.z);
-    if (frustum.intersectsSphere(wreckProbe)) return;
+    cameraView.update(camera);
+    if (cameraView.sees(p.x, p.y, p.z, WRECK_VISIBILITY_RADIUS)) return;
+    const kerb = spawn.position;
+    if (cameraView.sees(kerb.x, kerb.y, kerb.z, WRECK_VISIBILITY_RADIUS) || !isKerbClear()) return;
     vehicle.repair();
     vehicle.placeAt(spawn.position.x, spawn.position.z, spawn.yaw);
     captureSnapshot(ownCar);

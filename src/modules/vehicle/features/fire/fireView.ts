@@ -51,6 +51,7 @@ function createPool(
 ): Pool {
   const mesh = new InstancedMesh(new IcosahedronGeometry(1, 1), material, count);
   mesh.frustumCulled = false;
+  mesh.visible = false;
   group.add(mesh);
   const position = new Float32Array(count * 3);
   const previous = new Float32Array(count * 3);
@@ -66,7 +67,6 @@ function createPool(
   if (fade) for (let i = 0; i < count; i++) mesh.setColorAt(i, fade);
   let next = 0;
   let alive = 0;
-  let shown = false;
 
   return {
     emit(x, y, z, vx, vy, vz, emitSize) {
@@ -95,8 +95,8 @@ function createPool(
       }
     },
     sync(alpha) {
-      if (alive === 0 && !shown) return;
-      shown = alive > 0;
+      mesh.visible = alive > 0;
+      if (!mesh.visible) return;
       for (let i = 0; i < count; i++) {
         if (age[i]! >= life) {
           mesh.setMatrixAt(i, HIDDEN);

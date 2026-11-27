@@ -1,4 +1,5 @@
-import { Frustum, Matrix4, Sphere, Vector3, type Camera } from 'three/webgpu';
+import type { Camera } from 'three/webgpu';
+import { createViewFrustum } from '../../../../shared/render/viewFrustum';
 import { WATER_LEVEL } from '../../../city';
 import type { PedestrianConfig } from '../../config';
 import type { Pedestrian } from '../../model/pedestrian';
@@ -19,9 +20,7 @@ export function createSpawning(
   people: readonly Pedestrian[],
   place: (p: Pedestrian, edge: number, distance: number) => void,
 ): Spawning {
-  const frustum = new Frustum();
-  const viewProjection = new Matrix4();
-  const probe = new Sphere(new Vector3(), VISIBILITY_RADIUS);
+  const cameraView = createViewFrustum();
   const pose: WalkPose = { x: 0, y: 0, z: 0, yaw: 0 };
   const candidates = new Int32Array(graph.edges.length);
   const cumulativeLength = new Float64Array(graph.edges.length);
@@ -48,10 +47,7 @@ export function createSpawning(
     return low;
   };
 
-  const isVisible = (x: number, y: number, z: number) => {
-    probe.center.set(x, y + VISIBILITY_RADIUS, z);
-    return frustum.intersectsSphere(probe);
-  };
+  const isVisible = (x: number, y: number, z: number) => cameraView.sees(x, y + VISIBILITY_RADIUS, z, VISIBILITY_RADIUS);
 
   const deactivate = (p: Pedestrian) => {
     p.active = false;
@@ -119,9 +115,7 @@ export function createSpawning(
       return activeCount;
     },
     updateRing(focus, camera, target) {
-      camera.updateMatrixWorld();
-      viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      frustum.setFromProjectionMatrix(viewProjection, camera.coordinateSystem);
+      cameraView.update(camera);
       let surplus = activeCount - target;
       for (let i = 0; i < people.length; i++) {
         const p = people[i]!;

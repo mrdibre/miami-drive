@@ -1,5 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { Frustum, Matrix4, Sphere, Vector3, type Camera } from 'three/webgpu';
+import type { Camera } from 'three/webgpu';
+import { createViewFrustum } from '../../../../shared/render/viewFrustum';
 import { isOpenStreet } from '../../../city';
 import { captureSnapshot } from '../../../vehicle';
 import type { TrafficConfig } from '../../config';
@@ -28,9 +29,7 @@ export function createSpawning(
   const active: Slot[] = [];
   const cars: Car[] = [];
 
-  const frustum = new Frustum();
-  const viewProjection = new Matrix4();
-  const probe = new Sphere(new Vector3(), VISIBILITY_RADIUS);
+  const cameraView = createViewFrustum();
   const pose: LanePose = { x: 0, z: 0, yaw: 0 };
   const candidates = new Int32Array(graph.segments.length);
   let candidateCount = 0;
@@ -65,10 +64,7 @@ export function createSpawning(
     return count;
   };
 
-  const isVisible = (x: number, z: number) => {
-    probe.center.set(x, VISIBILITY_RADIUS, z);
-    return frustum.intersectsSphere(probe);
-  };
+  const isVisible = (x: number, z: number) => cameraView.sees(x, VISIBILITY_RADIUS, z, VISIBILITY_RADIUS);
 
   const hasClearance = (x: number, z: number) => {
     const { clearance } = cfg.ring;
@@ -123,9 +119,7 @@ export function createSpawning(
     activate,
     countTraffic,
     updateRing(focus, camera, target, locked) {
-      camera.updateMatrixWorld();
-      viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      frustum.setFromProjectionMatrix(viewProjection, camera.coordinateSystem);
+      cameraView.update(camera);
       const { hiddenBeyond, despawnHidden, despawnAlways } = cfg.ring;
       let surplus = countTraffic(false) - target;
       for (let i = active.length - 1; i >= 0; i--) {
@@ -135,11 +129,11 @@ export function createSpawning(
         if (slot === ownCar || car.role === 'player' || car === locked || phase === 'burning') continue;
         const p = car.vehicle.body.translation();
         const visible = isVisible(p.x, p.z);
+        const range = Math.hypot(p.x - focus.x, p.z - focus.z);
         if (phase === 'wrecked') {
-          if (!visible) deactivate(slot);
+          if (!visible || range > despawnAlways) deactivate(slot);
           continue;
         }
-        const range = Math.hypot(p.x - focus.x, p.z - focus.z);
         const hidden = !visible || range > hiddenBeyond;
         const extra = car.role === 'traffic' && surplus > 0 && hidden;
         if (range > despawnAlways || (range > despawnHidden && !visible) || (isRecyclable(slot) && hidden) || extra) {
