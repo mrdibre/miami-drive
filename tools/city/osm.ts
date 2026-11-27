@@ -7,6 +7,7 @@ import type {
   BuildingStyle,
   CityFeatures,
   Extraction,
+  LaneCounts,
   Ring,
   Road,
   RoadKind,
@@ -28,7 +29,7 @@ const TOWER_HEIGHT = 40;
 const DECO_MAX_HEIGHT = 25;
 const DECO_RADIUS = 150;
 const DECO_STREETS = new Set(['Ocean Drive', 'Collins Avenue']);
-export const LANE_WIDTH = 3.3;
+const LANE_WIDTH = 3.3;
 
 const HEIGHT_BY_BUILDING: Record<string, number> = {
   house: 6,
@@ -66,6 +67,25 @@ const ROAD_BY_HIGHWAY: Record<string, { kind: RoadKind; width: number }> = {
   steps: { kind: 'path', width: 2.5 },
   track: { kind: 'path', width: 2.5 },
 };
+
+function laneCount(value: string | undefined): number | null {
+  const count = Math.floor(Number(value));
+  return Number.isFinite(count) && count >= 1 ? count : null;
+}
+
+function taggedLanes(tags: Tags, oneway: boolean): { counts: LaneCounts; total: number } | null {
+  const total = laneCount(tags.lanes);
+  if (oneway) return total ? { counts: { forward: total, backward: 0, turn: 0 }, total } : null;
+  const forward = laneCount(tags['lanes:forward']);
+  const backward = laneCount(tags['lanes:backward']);
+  const split = (f: number, b: number, turn: number): { counts: LaneCounts; total: number } => ({ counts: { forward: f, backward: b, turn }, total: f + b + turn });
+  if (forward && backward) return split(forward, backward, total && total > forward + backward ? 1 : 0);
+  if (!total) return null;
+  if (forward && total > forward) return split(forward, total - forward, 0);
+  if (backward && total > backward) return split(total - backward, backward, 0);
+  if (total < 2) return { counts: { forward: 1, backward: 1, turn: 0 }, total };
+  return split(Math.floor(total / 2), Math.floor(total / 2), total % 2);
+}
 
 function areaKindOf(tags: Tags): AreaKind | null {
   if (tags.natural === 'beach' || tags.natural === 'sand') return 'beach';
@@ -235,11 +255,11 @@ export function extractFeatures(osm: { elements: unknown[] }): Extraction {
     if (!spec) continue;
     const points = toPoints(way.nodes);
     if (points.length < 2) continue;
-    const lanes = Number(tags.lanes);
-    const tagged = spec.kind !== 'path' && Number.isFinite(lanes) && lanes > 0;
-    const width = tagged ? lanes * LANE_WIDTH : spec.width;
     const drivable = spec.kind !== 'path';
     const oneway = tags.oneway === 'yes' || tags.junction === 'roundabout';
+    const tagged = drivable ? taggedLanes(tags, oneway) : null;
+    const lanes = tagged?.counts ?? { forward: 1, backward: oneway ? 0 : 1, turn: 0 };
+    const width = tagged ? tagged.total * LANE_WIDTH : spec.width;
     roads.push({
       id: way.id,
       name: tags.name ?? null,
@@ -248,7 +268,7 @@ export function extractFeatures(osm: { elements: unknown[] }): Extraction {
       drivable,
       sidewalks: drivable && spec.kind !== 'service' && tags.sidewalk !== 'no' && tags.sidewalk !== 'none',
       oneway,
-      lanes: tagged ? Math.floor(lanes) || 1 : oneway ? 1 : 2,
+      lanes,
       points,
     });
   }

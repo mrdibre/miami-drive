@@ -11,13 +11,15 @@ export const MAX_TURN_COS = Math.cos((30 * Math.PI) / 180);
 export const MAX_JOINT_TURN_COS = Math.cos((15 * Math.PI) / 180);
 
 export interface LaneLayout {
-  lanes: number;
+  forward: number;
+  backward: number;
+  turn: number;
   laneWidth: number;
 }
 
 export function laneLayout(road: Road): LaneLayout {
-  const lanes = road.oneway ? road.lanes : Math.max(1, Math.floor(road.lanes / 2));
-  return { lanes, laneWidth: (road.oneway ? road.width : road.width / 2) / lanes };
+  const { forward, backward, turn } = road.lanes;
+  return { forward, backward, turn, laneWidth: road.width / (forward + backward + turn) };
 }
 
 export const laneOffsetOf = (road: Road): number => road.width / 2 - laneLayout(road).laneWidth / 2;

@@ -14,6 +14,12 @@ export interface Building {
   style: BuildingStyle;
 }
 
+export interface LaneCounts {
+  forward: number;
+  backward: number;
+  turn: number;
+}
+
 export interface Road {
   id: number;
   name: string | null;
@@ -22,7 +28,7 @@ export interface Road {
   drivable: boolean;
   sidewalks: boolean;
   oneway: boolean;
-  lanes: number;
+  lanes: LaneCounts;
   points: Vec2[];
 }
 

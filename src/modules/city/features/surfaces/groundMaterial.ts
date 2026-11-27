@@ -120,7 +120,7 @@ const WHEEL_DARKEN = 0.06;
 const WHEEL_ROUGHNESS = 0.05;
 const OIL_HALF_WIDTH = 0.35;
 const OIL_DARKEN = 0.03;
-const MIN_LANE_PITCH = 0.1;
+const MIN_LANE_WIDTH = 0.1;
 
 const facingUp = step(0.5, normalWorldGeometry.y);
 const alongWall = positionWorld.x.mul(normalWorldGeometry.z.negate()).add(positionWorld.z.mul(normalWorldGeometry.x));
@@ -197,9 +197,8 @@ function panelSample(set: TextureSet, tileMeters: number, jointMeters: number): 
 function wheelTrackMask(): { tracks: Node<'float'>; oil: Node<'float'> } {
   const data = attribute('wheelTracks', 'vec3');
   const wander = mx_noise_float(positionWorld.xz.mul(WHEEL_WANDER_FREQUENCY)).mul(WHEEL_WANDER_METERS);
-  const laneWidth = max(abs(data.y), MIN_LANE_PITCH);
-  const centredOnAxis = step(data.y, 0).mul(0.5);
-  const fromLane = abs(fract(abs(data.x).add(wander).div(laneWidth).add(centredOnAxis)).sub(0.5)).mul(laneWidth);
+  const laneWidth = max(data.y, MIN_LANE_WIDTH);
+  const fromLane = abs(fract(data.x.add(wander).div(laneWidth)).sub(0.5)).mul(laneWidth);
   const presence = smoothstep(0, 1, data.z).mul(smoothstep(-0.6, 0.4, mx_noise_float(positionWorld.xz.mul(WHEEL_PATCH_FREQUENCY))));
   return {
     tracks: float(1).sub(smoothstep(WHEEL_TRACK_HALF_WIDTH * 0.25, WHEEL_TRACK_HALF_WIDTH, abs(fromLane.sub(WHEEL_HALF_GAUGE)))).mul(presence),

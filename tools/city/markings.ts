@@ -72,6 +72,13 @@ interface NodeArm {
   direction: Vec2;
 }
 
+interface LineSpec {
+  offset: number;
+  width: number;
+  color: Color;
+  dashed: boolean;
+}
+
 interface Bend {
   node: Vec2;
   arms: [NodeArm, NodeArm];
@@ -108,10 +115,16 @@ function project(points: Vec2[], at: number[], p: Vec2): { along: number; latera
   return best;
 }
 
+function lanesAlong(arm: NodeArm, entering: boolean): string {
+  const { forward, backward, turn } = arm.road.lanes;
+  return ((arm.sign < 0) === entering ? [forward, turn, backward] : [backward, turn, forward]).join(',');
+}
+
 function isBend([a, b]: NodeArm[]): boolean {
   const turn = -dot(a!.direction, b!.direction);
   if (a!.road === b!.road && a!.at === b!.at) return turn < MAX_TURN_COS;
-  return turn < MAX_JOINT_TURN_COS || Math.abs(laneOffsetOf(a!.road) - laneOffsetOf(b!.road)) > MAX_SHARED_OFFSET_STEP;
+  const offsetStep = Math.abs(laneOffsetOf(a!.road) - laneOffsetOf(b!.road)) > MAX_SHARED_OFFSET_STEP;
+  return turn < MAX_JOINT_TURN_COS || offsetStep || lanesAlong(a!, true) !== lanesAlong(b!, false);
 }
 
 export function junctionLayout(roads: Road[]): JunctionLayout {
@@ -159,8 +172,7 @@ export function wheelTracks(road: Road, layout: JunctionLayout): WheelTracks | n
   const own = layout.arms.get(road) ?? [];
   const points = withStations(road.points, own.flatMap((arm) => [arm.at + arm.sign * arm.reach, arm.at + arm.sign * (arm.reach + WHEEL_TRACK_RAMP)]));
   const at = cumulative(points);
-  const { lanes, laneWidth } = laneLayout(road);
-  const lanePitch = road.oneway && lanes % 2 === 1 ? -laneWidth : laneWidth;
+  const { laneWidth } = laneLayout(road);
   const presence = (along: number): number =>
     own.reduce((least, arm) => {
       const into = (along - arm.at) * arm.sign;
@@ -170,74 +182,84 @@ export function wheelTracks(road: Road, layout: JunctionLayout): WheelTracks | n
     points,
     at: (p) => {
       const { along, lateral } = project(points, at, p);
-      return [lateral, lanePitch, presence(along)];
+      return [lateral + road.width / 2, laneWidth, presence(along)];
     },
   };
 }
 
-function dividerOffsets(road: Road): number[] {
+function lineSpecs(road: Road): LineSpec[] {
   const half = road.width / 2;
-  const { lanes, laneWidth } = laneLayout(road);
-  const offsets: number[] = [];
-  for (let k = 1; k < lanes; k++) offsets.push(...(road.oneway ? [k * laneWidth - half] : [k * laneWidth, -k * laneWidth]));
-  return offsets;
-}
-
-function solidLines(road: Road, centre: Vec2[], y: number): Stripe[] {
-  const stripes: Stripe[] = [];
-  const edge = road.width / 2 - EDGE_INSET - EDGE_LINE_WIDTH / 2;
-  const solid = (offset: number, width: number, color: Color): void => {
-    stripes.push({ points: offsetPath(centre, offset), width, y, color });
+  const { forward, backward, turn, laneWidth } = laneLayout(road);
+  const lines: LineSpec[] = [];
+  const paint = (offset: number, width: number, color: Color, dashed: boolean): void => {
+    lines.push({ offset, width, color, dashed });
   };
-  if (!road.oneway) {
-    for (const side of [1, -1]) solid((side * (DOUBLE_LINE_GAP + LINE_WIDTH)) / 2, LINE_WIDTH, cityPalette.paintYellow);
+  const pair = (DOUBLE_LINE_GAP + LINE_WIDTH) / 2;
+  const forwardEdge = forward * laneWidth - half;
+  const backwardEdge = half - backward * laneWidth;
+  for (let k = 1; k < forward; k++) paint(k * laneWidth - half, LINE_WIDTH, cityPalette.paintWhite, true);
+  for (let k = 1; k < backward; k++) paint(half - k * laneWidth, LINE_WIDTH, cityPalette.paintWhite, true);
+  if (backward > 0 && turn > 0) {
+    paint(forwardEdge - pair, LINE_WIDTH, cityPalette.paintYellow, false);
+    paint(forwardEdge + pair, LINE_WIDTH, cityPalette.paintYellow, true);
+    paint(backwardEdge + pair, LINE_WIDTH, cityPalette.paintYellow, false);
+    paint(backwardEdge - pair, LINE_WIDTH, cityPalette.paintYellow, true);
+  } else if (backward > 0) {
+    for (const side of [1, -1]) paint(forwardEdge + side * pair, LINE_WIDTH, cityPalette.paintYellow, false);
   }
   if (EDGE_LINE_KINDS.includes(road.kind)) {
-    solid(edge, EDGE_LINE_WIDTH, road.oneway ? cityPalette.paintYellow : cityPalette.paintWhite);
-    solid(-edge, EDGE_LINE_WIDTH, cityPalette.paintWhite);
+    const edge = half - EDGE_INSET - EDGE_LINE_WIDTH / 2;
+    paint(edge, EDGE_LINE_WIDTH, road.oneway ? cityPalette.paintYellow : cityPalette.paintWhite, false);
+    paint(-edge, EDGE_LINE_WIDTH, cityPalette.paintWhite, false);
   }
-  return stripes;
+  return lines;
 }
+
+const stripeAlong = (centre: Vec2[], line: LineSpec, y: number): Stripe => ({ points: offsetPath(centre, line.offset), width: line.width, y, color: line.color });
 
 function roadLines(road: Road, spans: [number, number][], y: number): Stripe[] {
   const stripes: Stripe[] = [];
-  const dividers = dividerOffsets(road);
+  const lines = lineSpecs(road);
   for (const [from, to] of spans) {
-    stripes.push(...solidLines(road, slicePolyline(road.points, from, to), y));
+    const centre = slicePolyline(road.points, from, to);
+    for (const line of lines) if (!line.dashed) stripes.push(stripeAlong(centre, line, y));
     for (let start = from + (DASH_PERIOD - DASH_LENGTH) / 2; start + DASH_LENGTH <= to; start += DASH_PERIOD) {
       const dash = slicePolyline(road.points, start, start + DASH_LENGTH);
-      for (const offset of dividers) stripes.push({ points: offsetPath(dash, offset), width: LINE_WIDTH, y, color: cityPalette.paintWhite });
+      for (const line of lines) if (line.dashed) stripes.push(stripeAlong(dash, line, y));
     }
   }
   return stripes;
 }
 
-function bendCurve(bend: Bend): Vec2[] | null {
-  const [first, second] = bend.arms;
-  if (first.road.width !== second.road.width || first.road.oneway !== second.road.oneway) return null;
-  const [incoming, outgoing] = first.sign < 0 ? [first, second] : [second, first];
-  if (incoming.road.oneway && (incoming.sign > 0 || outgoing.sign < 0)) return null;
+function bendLines(bend: Bend, y: number): Stripe[] {
+  const [entering, leaving] = bend.arms;
+  if (entering.road.width !== leaving.road.width || lanesAlong(entering, true) !== lanesAlong(leaving, false)) return [];
   const endOf = (arm: NodeArm): Vec2 => {
     const length = polylineLength(arm.road.points);
     const at = Math.min(Math.max(arm.at + arm.sign * TRANSITION_SETBACK, 0), length);
     return slicePolyline(arm.road.points, at, at)[0]!;
   };
-  const p0 = endOf(incoming);
-  const p2 = endOf(outgoing);
-  return Array.from({ length: BEND_STEPS + 1 }, (_, i) => {
+  const p0 = endOf(entering);
+  const p2 = endOf(leaving);
+  const curve = Array.from({ length: BEND_STEPS + 1 }, (_, i) => {
     const t = i / BEND_STEPS;
     const [a, b, c] = [(1 - t) ** 2, 2 * (1 - t) * t, t * t];
     return { x: a * p0.x + b * bend.node.x + c * p2.x, z: a * p0.z + b * bend.node.z + c * p2.z };
   });
+  const mirror = entering.sign > 0 ? -1 : 1;
+  return lineSpecs(entering.road)
+    .filter((line) => !line.dashed)
+    .map((line) => stripeAlong(curve, { ...line, offset: line.offset * mirror }, y));
 }
 
-function stopBar(stop: StopLine, y: number): Stripe {
+function stopBar(stop: StopLine, forward: boolean, y: number): Stripe {
   const { road, end, direction } = stop;
+  const { forward: forwardLanes, backward: backwardLanes, laneWidth } = laneLayout(road);
   const right = { x: -direction.z, z: direction.x };
   const half = road.width / 2;
-  const ahead = STOP_BAR_CLEARANCE + STOP_BAR_WIDTH / 2;
-  const centre = { x: end.x - right.x * laneOffsetOf(road) + direction.x * ahead, z: end.z - right.z * laneOffsetOf(road) + direction.z * ahead };
-  const from = road.oneway ? EDGE_INSET - half : DOUBLE_LINE_GAP / 2 + LINE_WIDTH;
+  const shift = STOP_BAR_CLEARANCE + STOP_BAR_WIDTH / 2;
+  const centre = { x: end.x - right.x * laneOffsetOf(road) + direction.x * shift, z: end.z - right.z * laneOffsetOf(road) + direction.z * shift };
+  const from = road.oneway ? EDGE_INSET - half : half - (forward ? forwardLanes : backwardLanes) * laneWidth + DOUBLE_LINE_GAP / 2 + LINE_WIDTH;
   const to = half - EDGE_INSET;
   const across = (lateral: number): Vec2 => ({ x: centre.x + right.x * lateral, z: centre.z + right.z * lateral });
   return { points: [across(from), across(to)], width: STOP_BAR_WIDTH, y, color: cityPalette.paintWhite };
@@ -279,10 +301,10 @@ export function roadMarkings(roads: Road[], junctions: JunctionLayout, walkways:
     const { road, end, direction } = stop;
     const own = layout.get(road);
     if (!own) continue;
-    stripes.push(stopBar(stop, roadY(road) + MARKING_LIFT));
     const { along } = project(road.points, own.at, end);
     const tangent = slicePolyline(road.points, Math.max(0, along - 0.5), along + 0.5);
     const towardNode: 1 | -1 = dot(direction, unit(tangent[0]!, tangent.at(-1)!)) > 0 ? 1 : -1;
+    stripes.push(stopBar(stop, towardNode > 0, roadY(road) + MARKING_LIFT));
     const zone = [along - towardNode * STOPPED_CAR_LENGTH, along + towardNode * (STOP_BAR_CLEARANCE + STOP_BAR_WIDTH)];
     stopZones.set(road, [...(stopZones.get(road) ?? []), [Math.min(...zone), Math.max(...zone)]]);
     const barEdge = along + towardNode * (STOP_BAR_CLEARANCE - STOP_BAR_LINE_GAP);
@@ -314,9 +336,8 @@ export function roadMarkings(roads: Road[], junctions: JunctionLayout, walkways:
     for (const arm of bend.arms) layout.get(arm.road)!.cuts.push(armSpan(arm, TRANSITION_SETBACK));
   }
   for (const bend of clearBends) {
-    const curve = bendCurve(bend);
     const [first, second] = bend.arms;
-    if (curve) stripes.push(...solidLines(first.road, curve, Math.max(roadY(first.road), roadY(second.road)) + MARKING_LIFT));
+    stripes.push(...bendLines(bend, Math.max(roadY(first.road), roadY(second.road)) + MARKING_LIFT));
   }
   for (const road of marked) {
     const { cuts } = layout.get(road)!;
