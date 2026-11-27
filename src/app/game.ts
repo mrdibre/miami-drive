@@ -302,7 +302,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     },
   });
   carFire.onBlast((blast) => {
-    if (mode !== 'foot' && current.vehicle === blast.source) enterExitCar.eject();
+    if (mode === 'entering' || (mode === 'car' && current.vehicle === blast.source)) enterExitCar.eject();
     if (mode === 'foot') {
       playerHealth.caughtInBlast(blast);
       knockBackFromBlast(player, defaultPlayerConfig, blast);

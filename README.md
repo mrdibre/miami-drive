@@ -15,6 +15,8 @@ none). Beside it, `walkways.json` is a pedestrian graph of sidewalk centrelines,
 crossed road's signal group where a signalled junction is near) and footpaths, pruned to its largest connected part.
 Pedestrians walk it around the player, cross on red, run from danger, fall when a car hits them, and a driver
 pulled from a traffic car runs off; the quality preset sets how many.
+Cars take damage from crashes, then smoke, catch fire and explode, throwing people and cars nearby.
+You and the pedestrians have health: hard hits and blasts hurt, the player regenerates, and pedestrians do not.
 Add `?pista` to the URL for the test track.
 
 ## Controls
@@ -42,6 +44,8 @@ Keyboard and mouse, in the car:
 - R: reset the car upright (in the city, onto the nearest road)
 
 In both: mouse drag orbits the camera, and ` (backquote) opens the debug panel.
+
+Dying fades out and respawns you on foot on the nearest street, at full health.
 
 Gamepad, on foot:
 

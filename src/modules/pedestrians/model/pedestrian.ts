@@ -12,7 +12,7 @@ export interface PedestrianPose {
   obstructsTraffic: boolean;
 }
 
-export type PedestrianState = 'walking' | 'fleeing' | 'airborne' | 'lying' | 'returning' | 'bolting' | 'stranded';
+export type PedestrianState = 'walking' | 'fleeing' | 'airborne' | 'lying' | 'returning' | 'bolting' | 'stranded' | 'dead';
 
 export interface Pedestrian extends PedestrianPose {
   readonly body: RAPIER.RigidBody;
@@ -34,6 +34,7 @@ export interface Pedestrian extends PedestrianPose {
   headingX: number;
   headingZ: number;
   state: PedestrianState;
+  health: number;
   waitEdge: number;
   waitSeconds: number;
   blockedSeconds: number;
@@ -85,6 +86,7 @@ export function createPedestrian(world: RAPIER.World, cfg: PedestrianConfig, tin
     headingX: 0,
     headingZ: -1,
     state: 'walking',
+    health: cfg.health.max,
     waitEdge: -1,
     waitSeconds: 0,
     blockedSeconds: 0,
@@ -107,6 +109,7 @@ export function resetBehaviour(p: Pedestrian, cfg: PedestrianConfig): void {
   const [slowest, fastest] = cfg.walkSpeed;
   p.speed = slowest + Math.random() * (fastest - slowest);
   p.state = 'walking';
+  p.health = cfg.health.max;
   p.waitEdge = -1;
   p.waitSeconds = 0;
   p.blockedSeconds = 0;

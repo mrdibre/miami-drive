@@ -86,7 +86,7 @@ export function createSpawning(
   function isRecyclable(p: Pedestrian, isHidden: boolean, range: number, surplus: boolean): boolean {
     if (p.y < WATER_LEVEL) return true;
     if (!isHidden) return false;
-    if (p.state === 'stranded' || range > cfg.ring.despawnAlways) return true;
+    if (p.state === 'stranded' || p.state === 'dead' || range > cfg.ring.despawnAlways) return true;
     return p.state === 'walking' && (range > cfg.ring.despawnHidden || surplus);
   }
 

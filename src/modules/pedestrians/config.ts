@@ -1,3 +1,5 @@
+import type { ImpactCurve } from '../../shared/health/health';
+
 export const MAX_PEDESTRIANS = 40;
 
 export interface PedestrianConfig {
@@ -51,6 +53,12 @@ export interface PedestrianConfig {
   carjack: {
     returnRadius: number;
   };
+  health: {
+    max: number;
+    curve: ImpactCurve;
+    lethalRadius: number;
+    harmRadius: number;
+  };
 }
 
 export const defaultPedestrianConfig: PedestrianConfig = {
@@ -103,5 +111,11 @@ export const defaultPedestrianConfig: PedestrianConfig = {
   },
   carjack: {
     returnRadius: 15,
+  },
+  health: {
+    max: 100,
+    curve: { minSpeed: 2.5, lethalSpeed: 16.7, exponent: 0.8 },
+    lethalRadius: 3,
+    harmRadius: 7,
   },
 };

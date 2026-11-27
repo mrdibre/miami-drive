@@ -1,4 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import { blastDamage, impactDamage } from '../../../../shared/health/health';
 import { GROUP_WORLD, queryGroups } from '../../../../shared/physics/collisionGroups';
 import { WATER_LEVEL } from '../../../city';
 import type { Car } from '../../../traffic';
@@ -46,7 +47,8 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
     back.z = bz / backLength;
   }
 
-  function throwFrom(p: Pedestrian, vx: number, vz: number, fromX: number, fromZ: number, by: RAPIER.RigidBody | null): void {
+  function throwFrom(p: Pedestrian, vx: number, vz: number, fromX: number, fromZ: number, by: RAPIER.RigidBody | null, damage: number): void {
+    p.health = Math.max(0, p.health - damage);
     p.vx = vx;
     p.vy = cfg.knockdown.liftSpeed;
     p.vz = vz;
@@ -60,11 +62,11 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
     p.body.setEnabled(false);
   }
 
-  function launch(p: Pedestrian, body: RAPIER.RigidBody, v: RAPIER.Vector, car: RAPIER.Vector): void {
+  function launch(p: Pedestrian, body: RAPIER.RigidBody, v: RAPIER.Vector, car: RAPIER.Vector, speed: number): void {
     const k = cfg.knockdown;
     readAxes(body.rotation());
     const side = (p.x - car.x) * right.x + (p.z - car.z) * right.z >= 0 ? k.sideSpeed : -k.sideSpeed;
-    throwFrom(p, v.x * k.carVelocityScale + right.x * side, v.z * k.carVelocityScale + right.z * side, car.x, car.z, body);
+    throwFrom(p, v.x * k.carVelocityScale + right.x * side, v.z * k.carVelocityScale + right.z * side, car.x, car.z, body, impactDamage(speed, cfg.health.curve, cfg.health.max));
   }
 
   function pushOut(p: Pedestrian, body: RAPIER.RigidBody, sidewaysOnly: boolean): void {
@@ -104,14 +106,14 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
   }
 
   function land(p: Pedestrian): void {
-    p.state = 'lying';
+    p.state = p.health > 0 ? 'lying' : 'dead';
     p.stateSeconds = 0;
   }
 
   function fly(p: Pedestrian, dt: number): void {
     p.stateSeconds += dt;
     if (p.stateSeconds > MAX_AIR_SECONDS || p.y < WATER_LEVEL) {
-      p.state = 'stranded';
+      p.state = p.health > 0 ? 'stranded' : 'dead';
       return;
     }
     p.vy -= cfg.knockdown.gravity * dt;
@@ -178,8 +180,9 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
         }
         const car = body.translation();
         const v = body.velocityAtPoint(centre);
-        if (closingSpeed(p, v, car, dt) > cfg.knockdown.minRelativeSpeed) {
-          launch(p, body, v, car);
+        const closing = closingSpeed(p, v, car, dt);
+        if (closing > cfg.knockdown.minRelativeSpeed) {
+          launch(p, body, v, car, closing);
           return false;
         }
         touched ??= body;
@@ -195,7 +198,8 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
       const distance = Math.hypot(dx, dz);
       if (distance >= radius) return;
       const away = (speed * (1 - distance / radius)) / (distance || 1);
-      throwFrom(p, dx * away, dz * away, x, z, null);
+      const { max, lethalRadius, harmRadius } = cfg.health;
+      throwFrom(p, dx * away, dz * away, x, z, null, blastDamage(distance, lethalRadius, harmRadius, max));
     },
     fall(p, dt) {
       p.pitch = Math.min(p.pitch + FALL_RATE * dt, LYING_PITCH);

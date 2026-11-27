@@ -29,6 +29,7 @@ const CARJACK_THREAT_DISTANCE = 2;
 export interface Pedestrians {
   readonly people: readonly PedestrianPose[];
   readonly activeCount: number;
+  readonly deadCount: number;
   setTarget(count: number): void;
   step(dt: number, world: PedestrianWorld): void;
   syncViews(alpha: number): void;
@@ -53,12 +54,14 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
   const view = createPedestrianView(cfg, people);
   scene.add(view.mesh);
   const alarmed = new Uint8Array(MAX_PEDESTRIANS);
+  const corpses: Pedestrian[] = [];
   let target = 0;
   let current: PedestrianWorld;
 
   const anyEdge = () => true;
   const nearestSpot: WalkwaySpot = { edge: -1, distance: 0, x: 0, y: 0, z: 0 };
   const sidewalkEdge = (edge: number) => isSidewalk(graph.edges[edge]!);
+  const isBesideSidewalk = (p: Pedestrian) => graph.nearest(p.x, p.z, cfg.flee.sidewalkMargin, sidewalkEdge, nearestSpot);
 
   function enterOrWait(p: Pedestrian, edge: number): number {
     if (isSidewalk(graph.edges[edge]!)) return edge;
@@ -124,6 +127,7 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
         return;
       case 'airborne':
       case 'lying':
+      case 'dead':
         if (knockdown.fall(p, dt)) headAwayFromThreat(p);
         return;
       case 'returning':
@@ -195,6 +199,9 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
     get activeCount() {
       return spawning.activeCount;
     },
+    get deadCount() {
+      return corpses.length;
+    },
     setTarget(count) {
       target = Math.min(Math.max(Math.round(count), 0), MAX_PEDESTRIANS);
     },
@@ -202,6 +209,8 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
       current = world;
       surroundings.read(world);
       fleeing.scan(surroundings);
+      corpses.length = 0;
+      for (const p of people) if (p.active && p.state === 'dead') corpses.push(p);
       for (let i = 0; i < people.length; i++) {
         const p = people[i]!;
         alarmed[i] = 0;
@@ -212,9 +221,9 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
         if (threat >= 0) {
           startFleeing(p, surroundings.x[threat]!, surroundings.z[threat]!);
         } else {
-          const fire = fleeing.nearestThreat(p, world.threats);
-          if (!fire) continue;
-          startFleeing(p, fire.x, fire.z);
+          const danger = fleeing.nearestThreat(p, world.threats) ?? fleeing.nearestThreat(p, corpses);
+          if (!danger) continue;
+          startFleeing(p, danger.x, danger.z);
         }
         alarmed[i] = 1;
       }
@@ -223,7 +232,7 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
       for (const p of people) {
         if (!p.active) continue;
         collide(p, dt);
-        p.obstructsTraffic = p.state !== 'stranded';
+        p.obstructsTraffic = p.state === 'dead' ? !isBesideSidewalk(p) : p.state !== 'stranded';
       }
     },
     syncViews(alpha) {

@@ -2,6 +2,8 @@ import type { Health } from '../../../../shared/health/health';
 import { palette } from '../../../../shared/theme/palette';
 import type { PlayerConfig } from '../../config';
 
+const OVERLAY_Z_INDEX = 100;
+
 type Phase = 'idle' | 'fadingOut' | 'holding' | 'fadingIn';
 
 export function createDeath({
@@ -23,6 +25,7 @@ export function createDeath({
     inset: '0',
     background: palette.glass,
     opacity: '0',
+    zIndex: String(OVERLAY_Z_INDEX),
     pointerEvents: 'none',
   });
   overlay.hidden = true;
