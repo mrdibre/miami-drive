@@ -42,7 +42,7 @@ function createColliderWireframe(scene: Scene, world: RAPIER.World) {
   return { refresh, remove };
 }
 
-function addIndirectTunables(folder: GUI, { gtao, ssgi }: IndirectTunables) {
+function addIndirectTunables(folder: GUI, { gtao, ssgi, ssr }: IndirectTunables) {
   const gtaoFolder = folder.addFolder('GTAO (Média)').close();
   gtaoFolder.add(gtao.radius, 'value', 0.1, 4, 0.05).name('Raio');
   gtaoFolder.add(gtao.thickness, 'value', 0.1, 4, 0.05).name('Espessura');
@@ -52,6 +52,11 @@ function addIndirectTunables(folder: GUI, { gtao, ssgi }: IndirectTunables) {
   ssgiFolder.add(ssgi.thickness, 'value', 0.1, 4, 0.05).name('Espessura');
   ssgiFolder.add(ssgi.occlusion, 'value', 0, 4, 0.05).name('Intensidade da oclusão');
   ssgiFolder.add(ssgi.illumination, 'value', 0, 20, 0.5).name('Intensidade da luz');
+  const ssrFolder = folder.addFolder('Reflexos (Alta)').close();
+  ssrFolder.add(ssr.maxDistance, 'value', 1, 100, 1).name('Distância');
+  ssrFolder.add(ssr.thickness, 'value', 0.05, 4, 0.05).name('Espessura');
+  ssrFolder.add(ssr.quality, 'value', 0.1, 1, 0.05).name('Qualidade');
+  ssrFolder.add(ssr.intensity, 'value', 0, 4, 0.05).name('Intensidade');
 }
 
 const smooth = (current: number, sample: number) =>
@@ -95,6 +100,8 @@ export function addRenderControls(
     occlusion: false,
     illumination: false,
     occlusionView: false,
+    reflections: false,
+    reflectionScale: 1,
     waterReflections: true,
   };
   const syncPreset = (level: QualityLevel) => {
@@ -104,6 +111,8 @@ export function addRenderControls(
     options.antialias = preset.antialias;
     options.occlusion = preset.ao !== 'none';
     options.illumination = preset.ao === 'ssgi';
+    options.reflections = preset.ssr !== null;
+    if (preset.ssr !== null) options.reflectionScale = preset.ssr;
     options.waterReflections = preset.reflectionScale !== null;
   };
   syncPreset(quality);
@@ -121,6 +130,11 @@ export function addRenderControls(
   folder.add(options, 'occlusion').name('Oclusão de ambiente').onChange((on: boolean) => post.setOcclusion(on));
   folder.add(options, 'illumination').name('Iluminação global').onChange((on: boolean) => post.setIllumination(on));
   folder.add(options, 'occlusionView').name('Ver só a oclusão').onChange((on: boolean) => post.setOcclusionView(on));
+  folder.add(options, 'reflections').name('Reflexos').onChange((on: boolean) => post.setReflections(on));
+  folder
+    .add(options, 'reflectionScale', 0.25, 1, 0.05)
+    .name('Resolução dos reflexos')
+    .onChange((scale: number) => post.setReflectionScale(scale));
   addIndirectTunables(folder, post.indirect);
   folder
     .add(options, 'shadowMapSize', SHADOW_MAP_SIZES)

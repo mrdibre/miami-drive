@@ -67,13 +67,24 @@ In both, the right stick orbits the camera.
 ## Performance
 
 The Render folder's `Qualidade` select switches between three presets, Baixa, Média (the default) and
-Alta. Each sets the pixel-ratio cap, the shadow map size, bloom, the anti-aliasing and the water reflections with
-their resolution; the presets live in `src/modules/rendering/quality.ts`. Baixa turns bloom and reflections off for
-weaker GPUs and keeps hardware MSAA, while Média and Alta use temporal anti-aliasing (TRAA), which smooths thin
-geometry such as lamp posts and palm trunks. Under TRAA, smoke, fire and the explosion flash are drawn after the
-anti-aliasing so they never leave trails, and camera cuts (respawn, car reset) restart its history. The preset
-applies at once and is remembered in `localStorage` across reloads. The individual Shadows, Shadow map, Bloom,
-Antialiasing and Water reflections toggles still work on top of the active preset.
+Alta; the presets live in `src/modules/rendering/quality.ts`. Each sets the pixel-ratio cap, the shadow map size,
+bloom, the anti-aliasing, the screen-space effects and the water reflections with their resolution.
+
+- **Baixa** is for weaker GPUs: hardware MSAA, no bloom, no water reflections and no screen-space effects.
+- **Média** uses temporal anti-aliasing (TRAA), which smooths thin geometry such as lamp posts and palm trunks,
+  plus ground-truth ambient occlusion (GTAO).
+- **Alta** keeps TRAA, takes its occlusion from screen-space global illumination (SSGI), which also bounces
+  light between surfaces, and adds screen-space reflections (SSR) at half resolution.
+
+The occlusion and bounced light touch only indirect light, so lamps, neon and lit windows keep their strength.
+SSR reflects what is on screen on glossy surfaces, weighted by fresnel and steeply by roughness: car paint, car
+glass and building glass get clear reflections, while the asphalt, only slightly glossier at night, shows faint
+blurred streaks of street lights and headlights. Off screen the material's own environment lighting remains.
+The sea keeps its planar reflection and is left out of SSR. Under TRAA, smoke, fire and the explosion flash are
+drawn after the anti-aliasing so they never leave trails, and camera cuts (respawn, car reset) restart its
+history. The preset applies at once and is remembered in `localStorage` across reloads. The individual toggles
+(shadows, bloom, anti-aliasing, occlusion, global illumination, `Reflexos`, water reflections) and the effects'
+tunables still work on top of the active preset.
 
 The debug panel's Render folder shows `GPU time`: the GPU span of one frame, measured with WebGPU
 timestamp queries from just before the frame's first GPU work (sky and environment bakes) to the end of

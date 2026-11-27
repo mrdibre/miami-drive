@@ -35,6 +35,9 @@ const UPPER_WINDOW_STRENGTH = 0.6;
 const DAYTIME_GLOW = 0.25;
 const SEED_SPREAD = 7919;
 const WINDOW_ENVIRONMENT_GAIN = 8;
+const GLASS_ROUGHNESS = 0.05;
+const GLASS_DAY_METALNESS = 0.7;
+const GLASS_NIGHT_METALNESS = 0.3;
 
 const ROOFLINE_CLEARANCE = 0.6;
 const FRAME = 0.08;
@@ -265,8 +268,8 @@ export function createFacadeMaterial(): MeshStandardNodeMaterial {
 
   const material = new FacadeMaterial(mix(float(1), float(WINDOW_ENVIRONMENT_GAIN), glassMask));
   material.colorNode = mix(capped, glassColor, glassMask).mul(overhang);
-  material.roughnessNode = mix(float(0.8), float(0.12), glassMask);
-  material.metalnessNode = mix(float(0), float(0.7), glassMask);
+  material.roughnessNode = mix(float(0.8), float(GLASS_ROUGHNESS), glassMask);
+  material.metalnessNode = mix(float(0), mix(float(GLASS_DAY_METALNESS), float(GLASS_NIGHT_METALNESS), nightFactor), glassMask);
   material.emissiveNode = glow.mul(glassMask).mul(nightGain);
   return material;
 }

@@ -30,6 +30,7 @@ import {
   vec4,
 } from 'three/tsl';
 import type { Node, NodeBuilder, TextureNode } from 'three/webgpu';
+import { excludeFromScreenSpaceReflections } from '../../../../shared/render/screenSpaceReflections';
 import { palette } from '../../../../shared/theme/palette';
 import { shoreDistance, type Shore } from './shoreField';
 import { nightFactor } from '../../../../shared/time/timeUniforms';
@@ -128,6 +129,7 @@ export function createWater(shore: DataTexture, area: Shore, size: number): Wate
 
   const reflectorOff = uniform(0);
   const material = new WaterMaterial(mix(float(1), mix(float(SKY_DAY_GAIN), float(SKY_NIGHT_GAIN), nightFactor), reflectorOff));
+  excludeFromScreenSpaceReflections(material);
   const unreflectedColor = mix(body, color(palette.cream), foam);
   const reflectedColor = mix(body.mul(float(1).sub(fresnel)), color(palette.cream), foam);
   material.normalNode = cameraViewMatrix.mul(vec4(normal, 0)).xyz;
@@ -141,7 +143,10 @@ export function createWater(shore: DataTexture, area: Shore, size: number): Wate
   reflection.uvNode = reflection.uvNode!.add(normal.xz.mul(REFLECTION_DISTORTION));
   const reflectedEmissive = scatter.add(reflection.rgb.mul(fresnel).mul(float(1).sub(foam)));
 
+  let reflecting: boolean | null = null;
   const applyReflections = (enabled: boolean) => {
+    if (enabled === reflecting) return;
+    reflecting = enabled;
     material.colorNode = enabled ? reflectedColor : unreflectedColor;
     material.emissiveNode = enabled ? reflectedEmissive : scatter;
     reflectorOff.value = enabled ? 0 : 1;

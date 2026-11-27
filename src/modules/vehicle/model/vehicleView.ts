@@ -2,7 +2,9 @@ import {
   BoxGeometry,
   CylinderGeometry,
   Group,
+  type Material,
   Mesh,
+  MeshPhysicalNodeMaterial,
   MeshStandardMaterial,
   Quaternion,
   Vector3,
@@ -27,13 +29,13 @@ export function createVehicleView(cfg: CarConfig, bodyColor: string = palette.co
   const root = new Group();
   const { halfExtents } = cfg.chassis;
 
-  const bodyMaterial = new MeshStandardMaterial({ color: bodyColor, roughness: 0.4 });
-  const glassMaterial = new MeshStandardMaterial({ color: palette.glass, roughness: 0.15, metalness: 0.5 });
+  const bodyMaterial = new MeshPhysicalNodeMaterial({ color: bodyColor, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const glassMaterial = new MeshStandardMaterial({ color: palette.glass, roughness: 0.05, metalness: 0.5 });
   const tireMaterial = new MeshStandardMaterial({ color: palette.violet, roughness: 0.8 });
 
   const wreckMaterial = new MeshStandardMaterial({ color: palette.wreckBody, roughness: 0.9 });
 
-  const body = new Mesh(new BoxGeometry(halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2), bodyMaterial);
+  const body = new Mesh<BoxGeometry, Material>(new BoxGeometry(halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2), bodyMaterial);
   root.add(body);
   const cabin = new Mesh(new BoxGeometry(CABIN_SIZE.x, CABIN_SIZE.y, CABIN_SIZE.z), glassMaterial);
   cabin.position.set(0, halfExtents.y + CABIN_SIZE.y / 2, CABIN_OFFSET_Z);

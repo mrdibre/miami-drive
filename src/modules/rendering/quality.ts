@@ -11,6 +11,7 @@ export interface QualityPreset {
   bloom: boolean;
   antialias: Antialias;
   ao: AmbientOcclusion;
+  ssr: number | null;
   reflectionScale: number | null;
   trafficCars: number;
   pedestrians: number;
@@ -19,16 +20,16 @@ export interface QualityPreset {
 export interface QualityTargets {
   setPixelRatioCap(cap: number): void;
   sky: Pick<Sky, 'setShadowMapSize'>;
-  post: Pick<PostProcessing, 'setBloom' | 'setAntialias' | 'setOcclusion' | 'setIllumination'>;
+  post: Pick<PostProcessing, 'setBloom' | 'setAntialias' | 'setOcclusion' | 'setIllumination' | 'setReflections' | 'setReflectionScale'>;
   water: { setReflections(enabled: boolean): void; setReflectionScale(scale: number): void } | null;
   traffic: { setTarget(count: number): void } | null;
   pedestrians: { setTarget(count: number): void } | null;
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
-  low: { label: 'Baixa', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, antialias: 'msaa', ao: 'none', reflectionScale: null, trafficCars: 8, pedestrians: 12 },
-  medium: { label: 'Média', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, antialias: 'traa', ao: 'gtao', reflectionScale: 0.5, trafficCars: 16, pedestrians: 24 },
-  high: { label: 'Alta', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, antialias: 'traa', ao: 'ssgi', reflectionScale: 0.75, trafficCars: 24, pedestrians: 40 },
+  low: { label: 'Baixa', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, antialias: 'msaa', ao: 'none', ssr: null, reflectionScale: null, trafficCars: 8, pedestrians: 12 },
+  medium: { label: 'Média', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, antialias: 'traa', ao: 'gtao', ssr: null, reflectionScale: 0.5, trafficCars: 16, pedestrians: 24 },
+  high: { label: 'Alta', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, antialias: 'traa', ao: 'ssgi', ssr: 0.5, reflectionScale: 0.75, trafficCars: 24, pedestrians: 40 },
 };
 
 const DEFAULT_QUALITY: QualityLevel = 'medium';
@@ -62,6 +63,8 @@ export function applyQuality(level: QualityLevel, { setPixelRatioCap, sky, post,
   post.setAntialias(preset.antialias);
   post.setOcclusion(preset.ao !== 'none');
   post.setIllumination(preset.ao === 'ssgi');
+  if (preset.ssr !== null) post.setReflectionScale(preset.ssr);
+  post.setReflections(preset.ssr !== null);
   traffic?.setTarget(preset.trafficCars);
   pedestrians?.setTarget(preset.pedestrians);
   if (!water) return;

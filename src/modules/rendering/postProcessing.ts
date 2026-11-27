@@ -16,6 +16,7 @@ import {
 } from 'three/webgpu';
 import {
   Fn,
+  clearcoatRoughness,
   color,
   convertToTexture,
   diffuseColor,
@@ -30,6 +31,7 @@ import {
   output,
   packNormalToRGB,
   pass,
+  positionViewDirection,
   roughness,
   rtt,
   sample,
@@ -45,7 +47,9 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
+import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import TRAANode from 'three/addons/tsl/display/TRAANode.js';
+import { receivesScreenSpaceReflections } from '../../shared/render/screenSpaceReflections';
 import { palette } from '../../shared/theme/palette';
 import type { LightingState } from '../environment';
 
@@ -54,6 +58,7 @@ export type Antialias = 'msaa' | 'traa';
 export interface IndirectTunables {
   gtao: { radius: UniformNode<'float'>; thickness: UniformNode<'float'>; intensity: UniformNode<'float'> };
   ssgi: { radius: UniformNode<'float'>; thickness: UniformNode<'float'>; occlusion: UniformNode<'float'>; illumination: UniformNode<'float'> };
+  ssr: { maxDistance: UniformNode<'float'>; thickness: UniformNode<'float'>; quality: UniformNode<'float'>; intensity: UniformNode<'float'> };
 }
 
 export interface PostProcessing {
@@ -64,8 +69,22 @@ export interface PostProcessing {
   setOcclusion(enabled: boolean): void;
   setIllumination(enabled: boolean): void;
   setOcclusionView(enabled: boolean): void;
+  setReflections(enabled: boolean): void;
+  setReflectionScale(scale: number): void;
   resetHistory(): void;
   readonly indirect: IndirectTunables;
+}
+
+interface IndirectModes {
+  occlusion: boolean;
+  illumination: boolean;
+  reflection: boolean;
+}
+
+interface Settings extends IndirectModes {
+  bloom: boolean;
+  antialias: Antialias;
+  occlusionView: boolean;
 }
 
 const MSAA_SAMPLES = 4;
@@ -89,6 +108,13 @@ const SSGI_THICKNESS = 1;
 const SSGI_AO_INTENSITY = 1;
 const SSGI_GI_INTENSITY = 4;
 const MIN_LUMINANCE = 1e-4;
+const DIELECTRIC_F0 = 0.04;
+const GLOSSY_ROUGHNESS = 0.1;
+const MATTE_ROUGHNESS = 0.7;
+const SSR_MAX_DISTANCE = 30;
+const SSR_THICKNESS = 0.5;
+const SSR_QUALITY = 0.5;
+const SSR_INTENSITY = 1;
 
 class ResettableTRAANode extends TRAANode {
   resetHistory() {
@@ -119,7 +145,8 @@ class UnjitteredPassNode extends PassNode {
   }
 }
 
-const isUnlit = (material: Material) => (material as { isMeshBasicNodeMaterial?: boolean }).isMeshBasicNodeMaterial === true || !(material as { lights?: boolean }).lights;
+const isUnlit = (material: Material) => !(material as { lights?: boolean }).lights;
+const isCoated = (material: Material) => ((material as { clearcoat?: number }).clearcoat ?? 0) > 0;
 
 // rgb: albedo that receives bounced light; a: share of the pixel's light that AO must leave alone (emissive, or all of an unlit surface).
 const surface = Fn(({ material }) => {
@@ -128,13 +155,21 @@ const surface = Fn(({ material }) => {
   return vec4(diffuseColor.rgb.mul(metalness.oneMinus()), emissiveShare);
 });
 
+// r: share of the pixel that mirrors its surroundings (fresnel and gloss), zero where SSR must skip it; g: roughness, which picks the reflection blur.
+const reflectivity = Fn(({ material }) => {
+  if (isUnlit(material) || !receivesScreenSpaceReflections(material)) return vec2(0, 1);
+  const surfaceRoughness = isCoated(material) ? clearcoatRoughness : roughness;
+  const facing = dot(normalView, positionViewDirection).clamp();
+  const fresnel = facing.oneMinus().pow(5).mul(1 - DIELECTRIC_F0).add(DIELECTRIC_F0);
+  const gloss = smoothstep(GLOSSY_ROUGHNESS, MATTE_ROUGHNESS, surfaceRoughness).oneMinus();
+  return vec2(mix(fresnel, float(1), metalness).mul(gloss), surfaceRoughness);
+});
+
 function createMsaaChain(scene: Scene, camera: PerspectiveCamera): TextureNode {
   return pass(scene, camera, { samples: MSAA_SAMPLES }).getTextureNode();
 }
 
-function createIndirect(lit: TextureNode, depth: TextureNode, packedNormal: TextureNode, camera: PerspectiveCamera) {
-  const normal = sample((uv) => unpackRGBToNormal(packedNormal.sample(uv).rgb));
-
+function createIndirect(lit: TextureNode, depth: TextureNode, normal: Node<'vec3'>, reflectivityTexture: TextureNode, camera: PerspectiveCamera) {
   const gtao = ao(depth, normal, camera);
   gtao.resolutionScale = GTAO_RESOLUTION_SCALE;
   gtao.useTemporalFiltering = true;
@@ -156,37 +191,54 @@ function createIndirect(lit: TextureNode, depth: TextureNode, packedNormal: Text
   gi.aoIntensity.value = SSGI_AO_INTENSITY;
   gi.giIntensity.value = SSGI_GI_INTENSITY;
 
+  // SSR picks its blur from roughness squared, too sharp for night asphalt; the square root keeps its lamp streaks soft.
+  const reflections = ssr(lit, depth, normal, { metalnessNode: reflectivityTexture.r, roughnessNode: reflectivityTexture.g.sqrt(), camera });
+  reflections.maxDistance.value = SSR_MAX_DISTANCE;
+  reflections.thickness.value = SSR_THICKNESS;
+  reflections.quality.value = SSR_QUALITY;
+  reflections.intensity.value = SSR_INTENSITY;
+
   const tunables: IndirectTunables = {
     gtao: { radius: gtao.radius, thickness: gtao.thickness, intensity: gtao.scale },
     ssgi: { radius: gi.radius, thickness: gi.thickness, occlusion: gi.aoIntensity, illumination: gi.giIntensity },
+    ssr: { maxDistance: reflections.maxDistance, thickness: reflections.thickness, quality: reflections.quality, intensity: reflections.intensity },
   };
 
-  const terms = (occlusion: boolean, illumination: boolean) => ({
+  const terms = ({ occlusion, illumination, reflection }: IndirectModes) => ({
     occlusion: !occlusion ? null : illumination ? gi.getAONode().r : denoisedGtao.r,
     illumination: illumination ? gi.getGINode().rgb : null,
+    reflection: reflection ? reflections.getTextureNode().rgb : null,
   });
 
-  return { terms, tunables };
+  const setReflectionScale = (scale: number) => {
+    reflections.resolutionScale = scale;
+  };
+
+  return { terms, tunables, setReflectionScale };
 }
 
 function createTraaChain(scene: Scene, camera: PerspectiveCamera) {
   const scenePass = pass(scene, camera, { samples: 0 });
   scenePass.transparent = false;
-  scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity, metalrough: vec2(metalness, roughness), surface: surface() }));
+  scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity, reflectivity: reflectivity(), surface: surface() }));
   // Default WebGPU limits allow 32 bytes of colour attachments per sample, so the two-channel targets drop their unused channels.
   scenePass.getTexture('normal').type = UnsignedByteType;
   scenePass.getTexture('velocity').format = RGFormat;
-  Object.assign(scenePass.getTexture('metalrough'), { type: UnsignedByteType, format: RGFormat });
+  Object.assign(scenePass.getTexture('reflectivity'), { type: UnsignedByteType, format: RGFormat });
   scenePass.getTexture('surface').type = UnsignedByteType;
 
   const lit = scenePass.getTextureNode();
   const depth = scenePass.getTextureNode('depth');
   const surfaceTexture = scenePass.getTextureNode('surface');
-  const indirect = createIndirect(lit, depth, scenePass.getTextureNode('normal'), camera);
+  const packedNormal = scenePass.getTextureNode('normal');
+  const normal = sample((uv) => unpackRGBToNormal(packedNormal.sample(uv).rgb));
+  const indirect = createIndirect(lit, depth, normal, scenePass.getTextureNode('reflectivity'), camera);
 
-  const compose = ({ occlusion, illumination }: ReturnType<typeof indirect.terms>) => {
+  const compose = ({ occlusion, illumination, reflection }: ReturnType<typeof indirect.terms>) => {
     const occluded = occlusion ? lit.rgb.mul(occlusion.oneMinus().mul(surfaceTexture.a.oneMinus()).oneMinus()) : lit.rgb;
-    return vec4(illumination ? occluded.add(surfaceTexture.rgb.mul(illumination)) : occluded, lit.a);
+    const bounced = illumination ? occluded.add(surfaceTexture.rgb.mul(illumination)) : occluded;
+    // Off screen the reflection falls back to the environment lighting the material already carries.
+    return vec4(reflection ? bounced.add(reflection) : bounced, lit.a);
   };
   const composed: RTTNode = rtt(lit);
   const traa = new ResettableTRAANode(composed, depth, scenePass.getTextureNode('velocity'), camera);
@@ -198,13 +250,13 @@ function createTraaChain(scene: Scene, camera: PerspectiveCamera) {
 
   const resolved = traa.rgb.mul(effects.a.oneMinus()).add(effects.rgb);
 
-  const setIndirect = (occlusion: boolean, illumination: boolean) => {
-    const terms = indirect.terms(occlusion, illumination);
+  const setIndirect = (modes: IndirectModes) => {
+    const terms = indirect.terms(modes);
     composed.node = compose(terms);
     return terms.occlusion;
   };
 
-  return { color: convertToTexture(vec4(resolved, 1)), traa, setIndirect, tunables: indirect.tunables };
+  return { color: convertToTexture(vec4(resolved, 1)), traa, setIndirect, setReflectionScale: indirect.setReflectionScale, tunables: indirect.tunables };
 }
 
 export function createPostProcessing(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera): PostProcessing {
@@ -232,46 +284,56 @@ export function createPostProcessing(renderer: WebGPURenderer, scene: Scene, cam
   };
 
   const pipeline = new RenderPipeline(renderer);
-  let bloomEnabled = true;
-  let antialias: Antialias = 'traa';
-  let occlusion = false;
-  let illumination = false;
-  let occlusionView = false;
+  const settings: Settings = { bloom: true, antialias: 'traa', occlusion: false, illumination: false, reflection: false, occlusionView: false };
+  const dirty = { composite: true, history: false, output: true };
+  let occlusionTerm: Node<'float'> | null = null;
 
-  const rebuild = () => {
-    const occlusionTerm = traaChain.setIndirect(occlusion, illumination);
-    traaChain.traa.resetHistory();
-    if (occlusionView && antialias === 'traa') {
-      pipeline.outputNode = vec4(vec3(occlusionTerm ?? float(1)), 1);
-    } else {
-      const { sceneColor, bloomNode } = chains[antialias];
-      const output = bloomEnabled ? sceneColor.add(bloomNode) : sceneColor;
-      pipeline.outputNode = vec4(grade(output.rgb), output.a);
+  // Setters only mark what changed, so a preset switch rebuilds the graph and restarts TRAA once, on the next frame.
+  const flush = () => {
+    if (dirty.composite) {
+      occlusionTerm = traaChain.setIndirect(settings);
+      dirty.history = dirty.output = true;
     }
-    pipeline.needsUpdate = true;
+    if (dirty.history) traaChain.traa.resetHistory();
+    if (dirty.output) {
+      if (settings.occlusionView && settings.antialias === 'traa') {
+        pipeline.outputNode = vec4(vec3(occlusionTerm ?? float(1)), 1);
+      } else {
+        const { sceneColor, bloomNode } = chains[settings.antialias];
+        const output = settings.bloom ? sceneColor.add(bloomNode) : sceneColor;
+        pipeline.outputNode = vec4(grade(output.rgb), output.a);
+      }
+      pipeline.needsUpdate = true;
+    }
+    dirty.composite = dirty.history = dirty.output = false;
   };
-  rebuild();
 
-  const setAndRebuild =
-    <T>(apply: (value: T) => void) =>
-    (value: T) => {
-      apply(value);
-      rebuild();
+  const setting =
+    <K extends keyof Settings>(key: K, invalidates: keyof typeof dirty) =>
+    (value: Settings[K]) => {
+      if (settings[key] === value) return;
+      settings[key] = value;
+      dirty[invalidates] = dirty.output = true;
     };
 
   return {
-    render: () => pipeline.render(),
+    render: () => {
+      flush();
+      pipeline.render();
+    },
     update: (state) => {
-      for (const { bloomNode } of Object.values(chains)) bloomNode.strength.value = state.bloomStrength;
+      chains.msaa.bloomNode.strength.value = chains.traa.bloomNode.strength.value = state.bloomStrength;
       neutralWeight.value = state.grade.neutral;
       cinematicWeight.value = state.grade.cinematic;
       nightWeight.value = state.grade.night;
     },
-    setBloom: setAndRebuild((enabled: boolean) => (bloomEnabled = enabled)),
-    setAntialias: setAndRebuild((mode: Antialias) => (antialias = mode)),
-    setOcclusion: setAndRebuild((enabled: boolean) => (occlusion = enabled)),
-    setIllumination: setAndRebuild((enabled: boolean) => (illumination = enabled)),
-    setOcclusionView: setAndRebuild((enabled: boolean) => (occlusionView = enabled)),
+    setBloom: setting('bloom', 'output'),
+    setAntialias: setting('antialias', 'history'),
+    setOcclusion: setting('occlusion', 'composite'),
+    setIllumination: setting('illumination', 'composite'),
+    setReflections: setting('reflection', 'composite'),
+    setOcclusionView: setting('occlusionView', 'output'),
+    setReflectionScale: traaChain.setReflectionScale,
     resetHistory: () => traaChain.traa.resetHistory(),
     indirect: traaChain.tunables,
   };

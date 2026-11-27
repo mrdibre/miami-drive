@@ -8,8 +8,10 @@ import { nightFactor } from '../../../../shared/time/timeUniforms';
 
 const POOL_STRENGTH = 0.15;
 const DRY_ROUGHNESS = 0.9;
-const WET_DAY_ROUGHNESS = 0.85;
-const WET_NIGHT_ROUGHNESS = 0.35;
+const ASPHALT_DAY_ROUGHNESS = 0.875;
+const ASPHALT_NIGHT_ROUGHNESS = 0.625;
+const WEAR_SCALE = 0.08;
+const WEAR_ROUGHNESS = 0.025;
 const WET_SAND_WIDTH = 10;
 const WET_SAND_DARKEN = 0.35;
 const WET_SAND_ROUGHNESS = 0.35;
@@ -32,7 +34,8 @@ export function createGroundMaterial(
   let albedo = vertexColor().rgb.mul(float(1).sub(wetSand.mul(WET_SAND_DARKEN)));
   if (options.grain) albedo = albedo.mul(mx_noise_float(positionWorld.xz.mul(GRAIN_SCALE)).mul(GRAIN_STRENGTH).add(1));
   material.colorNode = albedo;
-  const baseRoughness = options.wet ? mix(float(WET_DAY_ROUGHNESS), float(WET_NIGHT_ROUGHNESS), nightFactor) : float(DRY_ROUGHNESS);
+  const wear = mx_noise_float(positionWorld.xz.mul(WEAR_SCALE)).mul(WEAR_ROUGHNESS);
+  const baseRoughness = options.wet ? mix(float(ASPHALT_DAY_ROUGHNESS), float(ASPHALT_NIGHT_ROUGHNESS), nightFactor).add(wear) : float(DRY_ROUGHNESS);
   material.roughnessNode = mix(baseRoughness, float(WET_SAND_ROUGHNESS), wetSand);
   const { width, height } = poolTextureSize(bounds);
   const extent = vec2(width * POOL_TEXEL_METERS, height * POOL_TEXEL_METERS);
