@@ -99,9 +99,9 @@ export const TRUNK_LOOKS: Record<PalmSpecies, TrunkLook> = {
 
 export const FROND_LOOKS: Record<PalmSpecies, FrondLook> = {
   coconut: {
-    top: '#6f8a2c',
-    under: '#93a05a',
-    old: '#a3913f',
+    top: '#5f7d27',
+    under: '#7f9050',
+    old: '#9a8a3e',
     dry: '#7d6440',
     rachis: '#b3a05a',
     leafletSpacing: 0.075,
@@ -115,7 +115,7 @@ export const FROND_LOOKS: Record<PalmSpecies, FrondLook> = {
   },
   royal: {
     top: '#4a6a28',
-    under: '#6d8148',
+    under: '#617a40',
     old: '#8a8a3c',
     dry: '#6f5d3c',
     rachis: '#6f8240',

@@ -49,11 +49,11 @@ interface SurfaceLook {
 }
 
 const SURFACES: Record<GroundSurface, SurfaceLook> = {
-  asphalt: { set: null, tileMeters: 1.2, tint: [1, 1, 1], roughnessScale: 1, patchContrast: 0.04 },
+  asphalt: { set: null, tileMeters: 1.2, tint: [1, 1, 1], roughnessScale: 1, patchContrast: 0.1 },
   concrete: { set: 'concrete', tileMeters: 2.5, tint: [1.08, 1.12, 1.18], roughnessScale: 1.3, patchContrast: 0.08, jointMeters: 1.5 },
   land: { set: 'concrete', tileMeters: 2.5, tint: [1.02, 1.04, 1.08], roughnessScale: 1.3, patchContrast: 0.14 },
   grass: { set: 'grass', tileMeters: 2, tint: [1.08, 1.1, 1], roughnessScale: 1.55, patchContrast: 0.22 },
-  sand: { set: 'sand', tileMeters: 24, tint: [1.95, 1.8, 1.5], roughnessScale: 1.5, patchContrast: 0.05 },
+  sand: { set: 'sand', tileMeters: 24, tint: [2.3, 2.1, 1.7], roughnessScale: 1.5, patchContrast: 0.05 },
 };
 
 const SURFACE_COLORS: [GroundSurface, Color][] = (
@@ -68,10 +68,11 @@ const SURFACE_COLORS: [GroundSurface, Color][] = (
 
 const POOL_STRENGTH = 0.15;
 const MIN_ROUGHNESS = 0.5;
-const ASPHALT_ALBEDO: Rgb = [0.045, 0.048, 0.053];
+const ASPHALT_ALBEDO: Rgb = [0.062, 0.062, 0.064];
 const ASPHALT_ROUGHNESS = 0.88;
 export const ASPHALT_NIGHT_ROUGHNESS_SCALE = 0.7;
 const ASPHALT_NORMAL_STRENGTH = 0.6;
+const ASPHALT_HIGH_PASS_BIAS = 4;
 const SECOND_SAMPLE_SCALE = 1.37;
 const SECOND_SAMPLE_ROTATION = 0.61;
 const SECOND_SAMPLE_OFFSET = 0.37;
@@ -90,8 +91,9 @@ const WET_SAND_WIDTH = 10;
 const WET_SAND_DARKEN = 0.35;
 const WET_SAND_ROUGHNESS = 0.35;
 const WET_SAND_EDGE_FADE = 30;
+const MAX_SAND_ALBEDO = 0.8;
 const TRODDEN_SAND_METERS = 2.5;
-const TRODDEN_SAND_TINT: Rgb = [1.28, 1.32, 1.48];
+const TRODDEN_SAND_TINT: Rgb = [1.5, 1.5, 1.5];
 const WET_BEACH_METERS = 20;
 const WET_BEACH_TINT: Rgb = [1.47, 1.54, 1.28];
 const WET_BEACH_FULL = 4;
@@ -206,10 +208,17 @@ function wheelTrackMask(): { tracks: Node<'float'>; oil: Node<'float'> } {
   };
 }
 
+// The map's faint tile-scale tilt reads as metre-sized dunes under grazing headlights; keep only the grain.
+function highPassed(map: Texture, uv: Node<'vec2'>): Node<'vec3'> {
+  const sharp = texture(map, uv).rgb;
+  const blurred = texture(map, uv).bias(float(ASPHALT_HIGH_PASS_BIAS)).rgb;
+  return vec3(sharp.xy.sub(blurred.xy).add(0.5), sharp.z);
+}
+
 export function asphaltNormal(assets: SceneryAssets): Node<'vec3'> {
   const uv = planar.div(SURFACES.asphalt.tileMeters);
-  const near = upNormal(texture(assets.asphalt.normal, uv).rgb, 0);
-  const far = upNormal(texture(assets.asphalt.normal, secondSampleUv(uv)).rgb, SECOND_SAMPLE_ROTATION);
+  const near = upNormal(highPassed(assets.asphalt.normal, uv), 0);
+  const far = upNormal(highPassed(assets.asphalt.normal, secondSampleUv(uv)), SECOND_SAMPLE_ROTATION);
   return mix(vec3(0, 1, 0), normalize(mix(near, far, secondSampleWeight())), ASPHALT_NORMAL_STRENGTH);
 }
 
@@ -242,6 +251,7 @@ function beachSample(
   const trodden = smoothstep(0.05, 0.4, patches).mul(float(1).sub(wet));
 
   const dry = tinted(sampleSet(assets.sand, planar.div(look.tileMeters)), look.tint);
+  dry.albedo = min(dry.albedo, float(MAX_SAND_ALBEDO));
   const foot = tinted(sampleSet(assets.sandTrodden, planar.div(TRODDEN_SAND_METERS)), TRODDEN_SAND_TINT);
   const damp = tinted(sampleSet(assets.sandWet, planar.div(WET_BEACH_METERS)), WET_BEACH_TINT);
   const sample = blendSamples(blendSamples(dry, foot, trodden), damp, wet);

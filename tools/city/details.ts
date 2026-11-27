@@ -87,7 +87,7 @@ function wallPieces(building: Building, height: number, length: number, seed: nu
     const grid = FACADE_GRID.residential;
     if (!share(seed, 5.31, BALCONY_SHARE) || Math.floor(height / grid.floorHeight) < BALCONY_MIN_FLOORS) return pieces;
     const columns = columnCentres(grid, length);
-    for (let floor = 1; floor * grid.floorHeight <= clearance; floor++) {
+    for (let floor = 1; (floor + 0.5 + grid.upperHeight / 2) * grid.floorHeight <= clearance; floor++) {
       for (const u of columns) pieces.push({ kind: 'balcony', u, y: floor * grid.floorHeight - BALCONY_SLAB, width: BALCONY_WIDTH });
     }
   }

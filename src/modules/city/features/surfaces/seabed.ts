@@ -44,6 +44,7 @@ const CAUSTIC_FADE_END = 7;
 const CAUSTIC_GAIN = 1.4;
 const SUBMERGED_ROUGHNESS = 0.85;
 const EXPOSED_ROUGHNESS = 0.4;
+const SUBMERGED_LIFT = 0.6;
 
 export function shoreExposure(shore: DataTexture, area: Shore, xz: Node<'vec2'>): Node<'float'> {
   const probe = vec2(OPEN_SEA_DIRECTION[0] * EXPOSURE_PROBE, OPEN_SEA_DIRECTION[1] * EXPOSURE_PROBE);
@@ -125,7 +126,7 @@ export function createSeabed(shore: DataTexture, area: Shore, waterLevel: number
   material.positionNode = vec3(xz.x, height, xz.y).sub(modelPosition);
   const depth = float(waterLevel).sub(positionWorld.y);
   const submerged = smoothstep(0, CAUSTIC_ONSET, depth);
-  material.colorNode = wetSandAlbedo(assets, positionWorld.xz).mul(caustics(positionWorld.xz, depth).add(1));
+  material.colorNode = wetSandAlbedo(assets, positionWorld.xz).mul(submerged.mul(SUBMERGED_LIFT).add(1)).mul(caustics(positionWorld.xz, depth).add(1));
   material.roughnessNode = mix(float(EXPOSED_ROUGHNESS), float(SUBMERGED_ROUGHNESS), submerged);
 
   const mesh = new Mesh(createGeometry(cells), material);
