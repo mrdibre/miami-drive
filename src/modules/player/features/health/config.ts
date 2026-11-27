@@ -18,7 +18,7 @@ export const defaultPlayerHealthConfig: PlayerHealthConfig = {
   },
   carHit: {
     minSpeed: 2.5,
-    lethalSpeed: 16.7,
+    lethalSpeed: 15.5,
     exponent: 0.8,
   },
   blast: {

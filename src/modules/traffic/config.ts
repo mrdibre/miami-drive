@@ -52,6 +52,7 @@ export interface TrafficConfig {
     hiddenBeyond: number;
     despawnHidden: number;
     despawnAlways: number;
+    wreckHiddenBeyond: number;
     clearance: number;
   };
   recovery: {
@@ -112,6 +113,7 @@ export const defaultTrafficConfig: TrafficConfig = {
     hiddenBeyond: 150,
     despawnHidden: 260,
     despawnAlways: 350,
+    wreckHiddenBeyond: 60,
     clearance: 12,
   },
   recovery: {

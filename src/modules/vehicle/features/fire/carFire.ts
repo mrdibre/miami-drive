@@ -20,7 +20,6 @@ const BURST_SPEED = 5;
 
 export interface Blast {
   x: number;
-  y: number;
   z: number;
   radius: number;
   speed: number;
@@ -164,7 +163,7 @@ export function createCarFire(scene: Scene, damage: DamageHits, cfg: FireConfig)
     for (let i = 0; i < BURST_FLAMES; i++) {
       view.flame(centre.x, centre.y, centre.z, spread(BURST_SPEED), spread(BURST_SPEED) + BURST_SPEED / 2, spread(BURST_SPEED));
     }
-    const blast: Blast = { x: centre.x, y: centre.y, z: centre.z, radius: cfg.blastRadius, speed: cfg.peopleBlastSpeed, source };
+    const blast: Blast = { x: centre.x, z: centre.z, radius: cfg.blastRadius, speed: cfg.peopleBlastSpeed, source };
     for (const listener of listeners) listener(blast);
   }
 

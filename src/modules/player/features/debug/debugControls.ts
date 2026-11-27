@@ -1,14 +1,21 @@
 import type GUI from 'lil-gui';
 import { addConfigFields, addSourceOnlyNote } from '../../../../shared/debug/configFields';
-import type { Health } from '../../../../shared/health/health';
+import type { Health, HealthConfig, ImpactCurve } from '../../../../shared/health/health';
 import { defaultPlayerConfig } from '../../config';
 
 const SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set(['capsule']);
 const DEBUG_HURT = 25;
 
+interface PlayerHealthDebugConfig {
+  health: HealthConfig;
+  carHit: ImpactCurve;
+  blast: { lethalRadius: number; harmRadius: number };
+  crash: ImpactCurve;
+}
+
 export function addDebugControls(
   gui: GUI,
-  { launchCarAtPlayer, playerHealth }: { launchCarAtPlayer(): void; playerHealth: { health: Health; cfg: object; hurt(amount: number): void } },
+  { launchCarAtPlayer, playerHealth }: { launchCarAtPlayer(): void; playerHealth: { health: Health; cfg: PlayerHealthDebugConfig; hurt(amount: number): void } },
 ): void {
   const folder = gui.addFolder('Player').close();
   addConfigFields(folder, defaultPlayerConfig, structuredClone(defaultPlayerConfig), '', SOURCE_ONLY_PATHS);

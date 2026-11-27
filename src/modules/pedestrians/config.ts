@@ -114,7 +114,7 @@ export const defaultPedestrianConfig: PedestrianConfig = {
   },
   health: {
     max: 100,
-    curve: { minSpeed: 2.5, lethalSpeed: 16.7, exponent: 0.8 },
+    curve: { minSpeed: 2.5, lethalSpeed: 15.5, exponent: 0.8 },
     lethalRadius: 3,
     harmRadius: 7,
   },

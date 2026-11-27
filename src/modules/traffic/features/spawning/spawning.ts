@@ -120,7 +120,7 @@ export function createSpawning(
     countTraffic,
     updateRing(focus, camera, target, locked) {
       cameraView.update(camera);
-      const { hiddenBeyond, despawnHidden, despawnAlways } = cfg.ring;
+      const { hiddenBeyond, despawnHidden, despawnAlways, wreckHiddenBeyond } = cfg.ring;
       let surplus = countTraffic(false) - target;
       for (let i = active.length - 1; i >= 0; i--) {
         const slot = active[i]!;
@@ -131,7 +131,7 @@ export function createSpawning(
         const visible = isVisible(p.x, p.z);
         const range = Math.hypot(p.x - focus.x, p.z - focus.z);
         if (phase === 'wrecked') {
-          if (!visible || range > despawnAlways) deactivate(slot);
+          if ((!visible && range > wreckHiddenBeyond) || range > despawnAlways) deactivate(slot);
           continue;
         }
         const hidden = !visible || range > hiddenBeyond;

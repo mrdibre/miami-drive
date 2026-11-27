@@ -16,7 +16,7 @@ crossed road's signal group where a signalled junction is near) and footpaths, p
 Pedestrians walk it around the player, cross on red, run from danger, fall when a car hits them, and a driver
 pulled from a traffic car runs off; the quality preset sets how many.
 Cars take damage from crashes, then smoke, catch fire and explode, throwing people and cars nearby.
-You and the pedestrians have health: hard hits and blasts hurt, the player regenerates, and pedestrians do not.
+You and the pedestrians have health: hard hits and blasts hurt, the player regenerates, and pedestrians do not and can die. Dying fades the player out and respawns them on foot on the nearest street, at full health.
 Add `?pista` to the URL for the test track.
 
 ## Controls
@@ -24,7 +24,7 @@ Add `?pista` to the URL for the test track.
 The game starts on foot next to your car, parked at the kerb of Ocean Drive (`?bench` starts in the car). F gets into any car that
 is stopped or nearly stopped, yours or a traffic car, from either door or the back; in the car, F gets out once the car is
 nearly stopped, on the driver's side, the passenger's side or behind, whichever is free.
-A traffic car you take loses its AI driver and, once you leave it, stays parked until you are far away; your own car is never recycled.
+A traffic car you take loses its AI driver and, once you leave it, stays parked until you are far away. Your own car is never recycled, except that a wrecked one is replaced at the kerb once it is out of view.
 
 Keyboard and mouse, on foot:
 
@@ -44,8 +44,6 @@ Keyboard and mouse, in the car:
 - R: reset the car upright (in the city, onto the nearest road)
 
 In both: mouse drag orbits the camera, and ` (backquote) opens the debug panel.
-
-Dying fades out and respawns you on foot on the nearest street, at full health.
 
 Gamepad, on foot:
 
