@@ -1,6 +1,6 @@
 import { ClampToEdgeWrapping, DataTexture, LinearFilter, RedFormat, UnsignedByteType } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import { positionWorld, texture, vec2 } from 'three/tsl';
+import { texture, vec2 } from 'three/tsl';
 import type { CityData } from '../../model/cityData';
 
 export type Shore = CityData['shore'];
@@ -15,8 +15,7 @@ export function createShoreTexture(shore: Shore): DataTexture {
   return shoreTexture;
 }
 
-export function shoreDistance(shore: DataTexture, area: Shore): Node<'float'> {
+export function shoreDistanceAt(shore: DataTexture, area: Shore, xz: Node<'vec2'>): Node<'float'> {
   const extent = vec2(area.width * area.texelMeters, area.height * area.texelMeters);
-  const shoreUv = positionWorld.xz.sub(vec2(area.minX, area.minZ)).div(extent);
-  return texture(shore, shoreUv).r.mul(255).sub(128).mul(2);
+  return texture(shore, xz.sub(vec2(area.minX, area.minZ)).div(extent)).r.mul(255).sub(128).mul(2);
 }

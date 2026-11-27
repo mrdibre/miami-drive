@@ -142,7 +142,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
     try {
       [[city, trafficData, walkwayData], assets] = await Promise.all([loadCityAndGraphs(), loadSceneryAssets(showProgress).catch(asCityLoadError)]);
       addCityColliders(world, city);
-      cityScene = createCityScene(city, assets);
+      const { waterCells, seabedCells } = QUALITY_PRESETS[quality];
+      cityScene = createCityScene(city, assets, { water: waterCells, seabed: seabedCells });
       lampPool = cityScene.lampPool;
       scene.add(cityScene.group);
     } catch (error) {
@@ -253,7 +254,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   };
   const setQuality = (level: QualityLevel) => {
     quality = level;
-    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene, scenery, traffic, pedestrians });
+    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene, palms: cityScene, scenery, traffic, pedestrians });
   };
   setQuality(quality);
   const cameraCut = {
@@ -523,16 +524,19 @@ export async function startGame(host: HTMLElement): Promise<void> {
     requestAnimationFrame(frame);
   };
   // One unculled frame behind the loading overlay compiles every pipeline and uploads every texture, so nothing stalls the first time it comes into view.
+  // Palm shadows are on for it too, so a later preset that turns them on does not compile their shadow pipelines mid-play.
   const culled: Object3D[] = [];
   scene.traverse((object) => {
     if (!object.frustumCulled) return;
     object.frustumCulled = false;
     culled.push(object);
   });
+  cityScene?.setPalmShadows(true);
   try {
     advanceFrame(performance.now());
   } finally {
     for (const object of culled) object.frustumCulled = true;
+    cityScene?.setPalmShadows(QUALITY_PRESETS[quality].palmShadows);
     loading?.remove();
   }
   requestAnimationFrame(frame);

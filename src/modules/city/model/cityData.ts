@@ -24,6 +24,19 @@ export interface RoadMesh extends MeshArrays {
   wheelTracks: Float32Array;
 }
 
+const DETAIL_KINDS = ['awning', 'balcony', 'eyebrow', 'fin'] as const;
+
+export type DetailKind = (typeof DETAIL_KINDS)[number];
+
+export interface DetailPlacement {
+  kind: DetailKind;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  width: number;
+}
+
 export interface CityTile {
   buildings: BuildingMesh;
   roads: RoadMesh;
@@ -34,6 +47,9 @@ export interface CityTile {
   neon: MeshArrays;
   lamps: Float32Array;
   palms: Float32Array;
+  hydrants: Float32Array;
+  benches: Float32Array;
+  details: DetailPlacement[];
 }
 
 export interface CityData {
@@ -59,6 +75,9 @@ interface RawTile {
   neon: RawMesh;
   lamps: [number, number][];
   palms: [number, number][];
+  hydrants: [number, number, number][];
+  benches: [number, number, number][];
+  details: Record<DetailKind, [number, number, number, number, number][]>;
 }
 
 const CITY_URL = `${import.meta.env.BASE_URL}city/`;
@@ -115,6 +134,9 @@ function toTile(raw: RawTile): CityTile {
     neon: toMeshArrays(raw.neon),
     lamps: Float32Array.from(raw.lamps.flat()),
     palms: Float32Array.from(raw.palms.flat()),
+    hydrants: Float32Array.from(raw.hydrants.flat()),
+    benches: Float32Array.from(raw.benches.flat()),
+    details: DETAIL_KINDS.flatMap((kind) => raw.details[kind].map(([x, y, z, yaw, width]) => ({ kind, x, y, z, yaw, width }))),
   };
 }
 

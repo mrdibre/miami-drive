@@ -3,13 +3,14 @@ import { clipPolygonToRect, clipPolylineToRect } from './clip.ts';
 import { buildLandPolygons } from './coastline.ts';
 import { appendMesh, curbedStrip, emptyMesh, extrudeBuilding, flatPolygon, pushWall, ribbon } from './geometry.ts';
 import type { Color, MeshData } from './geometry.ts';
+import { MESH_DETAILS_FLAG, facadeSeed, placeDetails } from './details.ts';
 import { createLandMask } from './landMask.ts';
 import type { LandMask } from './landMask.ts';
 import { junctionLayout, roadMarkings, wheelTracks } from './markings.ts';
 import { neonStrips } from './neon.ts';
 import { extractFeatures } from './osm.ts';
 import { cityPalette } from './palette.ts';
-import { createFootprintIndex, createRoadClearance, placeLamps, placePalms } from './placements.ts';
+import { createFootprintIndex, createRoadClearance, placeBenches, placeHydrants, placeLamps, placePalms } from './placements.ts';
 import type { FootprintIndex } from './placements.ts';
 import { polylineLength, samplePolyline } from './polyline.ts';
 import { bakeShoreField } from './shoreField.ts';
@@ -18,7 +19,7 @@ import { buildTrafficGraph } from './traffic.ts';
 import { buildWalkwayGraph } from './walkways.ts';
 import { centroid, pointInRing, segmentsCross, signedArea } from './projection.ts';
 import { CURB_HEIGHT, SIDEWALK_WIDTH, junctionCuts, sidewalkPieces } from './sidewalks.ts';
-import type { Area, Building, BuildingStyle, Rect, Ring, Road, RoadKind, Vec2 } from './types.ts';
+import type { Area, Building, BuildingStyle, DetailKind, DetailPlacement, PropPlacement, Rect, Ring, Road, RoadKind, Vec2 } from './types.ts';
 
 const SNAPSHOT = 'data/osm/south-beach.json';
 const OVERRIDES = 'data/city/overrides.json';
@@ -63,6 +64,9 @@ interface Tile {
   skirt: MeshData;
   lamps: Vec2[];
   palms: Vec2[];
+  hydrants: PropPlacement[];
+  benches: PropPlacement[];
+  details: DetailPlacement[];
 }
 
 interface Override {
@@ -88,7 +92,7 @@ function withinOneTile(ring: Ring): boolean {
 function tileAt(key: string): Tile {
   let tile = tiles.get(key);
   if (!tile) {
-    tile = { buildings: emptyMesh(), facade: [], facadeTop: [], neon: emptyMesh(), roads: emptyMesh(), wheelTracks: [], markings: emptyMesh(), sidewalks: emptyMesh(), ground: emptyMesh(), skirt: emptyMesh(), lamps: [], palms: [] };
+    tile = { buildings: emptyMesh(), facade: [], facadeTop: [], neon: emptyMesh(), roads: emptyMesh(), wheelTracks: [], markings: emptyMesh(), sidewalks: emptyMesh(), ground: emptyMesh(), skirt: emptyMesh(), lamps: [], palms: [], hydrants: [], benches: [], details: [] };
     tiles.set(key, tile);
   }
   return tile;
@@ -213,6 +217,10 @@ function northFacing(yaw: number): number {
   return yaw > 0 ? yaw - Math.PI : yaw + Math.PI;
 }
 
+function playerBeside(car: { x: number; z: number; yaw: number }): Vec2 {
+  return { x: car.x + Math.cos(car.yaw) * PLAYER_SPAWN_KERB_OFFSET, z: car.z - Math.sin(car.yaw) * PLAYER_SPAWN_KERB_OFFSET };
+}
+
 function kerbSpawn(roads: Road[], mask: LandMask, footprints: FootprintIndex, junctions: Vec2[]): { x: number; z: number; yaw: number } {
   let best: { x: number; z: number; yaw: number } | null = null;
   for (const road of roads) {
@@ -225,7 +233,7 @@ function kerbSpawn(roads: Road[], mask: LandMask, footprints: FootprintIndex, ju
       const z = point.z - Math.sin(yaw) * kerb;
       if (best && Math.hypot(x, z) >= Math.hypot(best.x, best.z)) continue;
       if (!mask.contains({ x, z }) || footprints.near({ x, z }, ROAD_POINT_FOOTPRINT_CLEARANCE)) continue;
-      const player = { x: x + Math.cos(yaw) * PLAYER_SPAWN_KERB_OFFSET, z: z - Math.sin(yaw) * PLAYER_SPAWN_KERB_OFFSET };
+      const player = playerBeside({ x, z, yaw });
       if (!mask.contains(player) || footprints.near(player, PLAYER_SPAWN_FOOTPRINT_CLEARANCE)) continue;
       if (junctions.some((j) => Math.hypot(j.x - x, j.z - z) < SPAWN_JUNCTION_CLEARANCE)) continue;
       best = { x: round(x, 2), z: round(z, 2), yaw: round(yaw, 3) };
@@ -247,19 +255,6 @@ function main(): void {
     throw new Error('Origin is not on land — coastline data may be reversed');
   }
 
-  const styleCounts: Record<BuildingStyle, number> = { deco: 0, residential: 0, tower: 0 };
-  for (const building of buildings) {
-    styleCounts[building.style]++;
-    const tile = tileAt(tileKey(centroid(building.outer)));
-    const { mesh, wallU, wallLength } = extrudeBuilding(building, buildingColor(building), roofColor(building), PARAPET_HEIGHT[building.style]);
-    appendMesh(tile.buildings, mesh);
-    const seed = round(((building.id * 2654435761) >>> 0) / 2 ** 32, 4);
-    for (let v = 0; v < mesh.positions.length / 3; v++) {
-      tile.facade.push(seed, STYLE_CODES[building.style], round(wallU[v]!, 2), round(wallLength[v]!, 2));
-      tile.facadeTop.push(building.height);
-    }
-  }
-
   const water = features.areas.filter((a) => a.kind === 'water');
   const landHoles = land.map((ring) => water.filter((area) => ringInsideRing(area.outer, ring)).map((area) => area.outer));
   const maskHoles = landHoles.flat().filter(withinOneTile);
@@ -272,6 +267,26 @@ function main(): void {
   );
   const drivableLength = (list: Road[]): number => list.filter((r) => r.drivable).reduce((sum, r) => sum + polylineLength(r.points), 0);
   const droppedDrivable = drivableLength(features.roads) - drivableLength(roads);
+
+  const footprints = createFootprintIndex(buildings);
+  const frontage = createRoadClearance(roads.filter((road) => road.drivable && road.kind !== 'service'));
+  const styleCounts: Record<BuildingStyle, number> = { deco: 0, residential: 0, tower: 0 };
+  const detailCounts: Record<DetailKind, number> = { awning: 0, balcony: 0, eyebrow: 0, fin: 0 };
+  for (const building of buildings) {
+    styleCounts[building.style]++;
+    const tile = tileAt(tileKey(centroid(building.outer)));
+    const { mesh, wallU, wallLength, outerEdge } = extrudeBuilding(building, buildingColor(building), roofColor(building), PARAPET_HEIGHT[building.style]);
+    appendMesh(tile.buildings, mesh);
+    const details = placeDetails(building, frontage, footprints);
+    for (const detail of details.placements) detailCounts[detail.kind]++;
+    tile.details.push(...details.placements);
+    const seed = facadeSeed(building);
+    for (let v = 0; v < mesh.positions.length / 3; v++) {
+      const style = STYLE_CODES[building.style] + (details.walls.has(outerEdge[v]!) ? MESH_DETAILS_FLAG : 0);
+      tile.facade.push(seed, style, round(wallU[v]!, 2), round(wallLength[v]!, 2));
+      tile.facadeTop.push(building.height);
+    }
+  }
 
   let neonCount = 0;
   for (const strip of neonStrips(buildings, roads)) {
@@ -320,8 +335,7 @@ function main(): void {
 
   const skirtWalls = addSkirts([...land, ...maskHoles], mask, features.bounds);
 
-  const footprints = createFootprintIndex(buildings);
-  const clearance = createRoadClearance(roads);
+  const clearance = createRoadClearance(roads.filter((road) => road.drivable));
   const { lamps, procedural } = placeLamps(roads, features.lamps, footprints, clearance);
   for (const lamp of lamps) tileAt(tileKey(lamp)).lamps.push(lamp);
   const palms = placePalms(roads, features.trees, footprints, clearance);
@@ -345,6 +359,26 @@ function main(): void {
   const traffic = buildTrafficGraph(roads, features.signals, mask, footprints);
   const spawn = kerbSpawn(roads, mask, footprints, traffic.graph.junctions);
   const walkways = buildWalkwayGraph(roads, cutsFor, traffic.graph);
+  const hydrants = placeHydrants(roads, {
+    footprints,
+    clearance,
+    driveways: createRoadClearance(roads.filter((road) => road.kind === 'service')),
+    mask,
+    cutsFor,
+    crossings: walkways.graph.edges.filter((edge) => edge.crossing).map((edge) => [edge.points[0]!, edge.points.at(-1)!].map(([x, z]) => ({ x, z })) as [Vec2, Vec2]),
+    posts: [...lamps, ...palms],
+    spawns: [spawn, playerBeside(spawn)],
+  });
+  for (const hydrant of hydrants) tileAt(tileKey(hydrant)).hydrants.push(hydrant);
+  const benches = placeBenches(roads, {
+    footprints,
+    clearance,
+    paths: createRoadClearance(roads.filter((road) => road.kind === 'path')),
+    mask,
+    areas: groundAreas,
+    posts: [...lamps, ...palms, ...hydrants],
+  });
+  for (const bench of benches) tileAt(tileKey(bench)).benches.push(bench);
   const stripes = roadMarkings(roads, junctions, walkways.graph, traffic, (road) => ROAD_Y[road.kind]);
   for (const stripe of stripes) {
     for (const run of tileRuns(stripe.points)) appendMesh(tileAt(run.key).markings, ribbon(run.points, stripe.width, stripe.y, stripe.color));
@@ -360,6 +394,12 @@ function main(): void {
   };
   const keys = [...tiles.keys()].sort();
   const toPairs = (points: Vec2[]): [number, number][] => points.map((p) => [round(p.x, 2), round(p.z, 2)]);
+  const toTriples = (props: PropPlacement[]): [number, number, number][] => props.map((p) => [round(p.x, 2), round(p.z, 2), round(p.yaw, 3)]);
+  const byKind = (details: DetailPlacement[]): Record<DetailKind, number[][]> => {
+    const grouped: Record<DetailKind, number[][]> = { awning: [], balcony: [], eyebrow: [], fin: [] };
+    for (const { kind, x, y, z, yaw, width } of details) grouped[kind].push([x, y, z, yaw, width]);
+    return grouped;
+  };
   for (const key of keys) {
     const tile = tiles.get(key)!;
     const [buildingMesh, roadMesh, markingMesh, sidewalkMesh, groundMesh, neonMesh, skirtMesh] = [tile.buildings, tile.roads, tile.markings, tile.sidewalks, tile.ground, tile.neon, tile.skirt].map(roundedMesh);
@@ -373,6 +413,9 @@ function main(): void {
       skirt: skirtMesh,
       lamps: toPairs(tile.lamps),
       palms: toPairs(tile.palms),
+      hydrants: toTriples(tile.hydrants),
+      benches: toTriples(tile.benches),
+      details: byKind(tile.details),
     });
   }
   const shoreArea = {
@@ -410,6 +453,8 @@ function main(): void {
   console.log(`road points: ${roadPoints.length}`);
   console.log(`lamps: ${lamps.length} (${lamps.length - procedural} OSM + ${procedural} procedural)`);
   console.log(`palms: ${palms.length}`);
+  console.log(`hydrants: ${hydrants.length}, benches: ${benches.length}`);
+  console.log(`details: ${Object.entries(detailCounts).map(([kind, count]) => `${kind} ${count}`).join(' / ')}`);
   console.log(`shore field: ${shore.width}×${shore.height}, ${skirtWalls} skirt walls`);
   console.log(`land fraction: ${landFraction.toFixed(3)}`);
   const signalled = traffic.graph.junctions.filter((j) => j.signal).length;

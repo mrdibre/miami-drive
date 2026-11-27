@@ -1,37 +1,24 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  ConeGeometry,
-  CylinderGeometry,
-  Group,
-  InstancedMesh,
-  Matrix4,
-  Mesh,
-  MeshBasicNodeMaterial,
-  MeshStandardNodeMaterial,
-  type Material,
-} from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicNodeMaterial, type Material } from 'three/webgpu';
 import { vertexColor } from 'three/tsl';
+import { createBuildingDetails } from './features/details/detailView';
+import { createPalms } from './features/palms/palmView';
+import { createProps } from './features/props/propsView';
 import { createFacadeMaterial } from './features/surfaces/facadeMaterial';
 import { createGroundMaterial, GROUND_SURFACES, groundSurfaceOf } from './features/surfaces/groundMaterial';
 import { createMarkingMaterial } from './features/surfaces/markingMaterial';
 import type { SceneryAssets } from './features/surfaces/sceneryAssets';
+import { createSeabed } from './features/surfaces/seabed';
 import { createShoreTexture } from './features/surfaces/shoreField';
 import { createWater } from './features/surfaces/waterMaterial';
 import { nightFactor } from '../../shared/time/timeUniforms';
-import { palette } from '../../shared/theme/palette';
 import type { BuildingMesh, CityData, MeshArrays, RoadMesh } from './model/cityData';
 import { createLampPool, type LampPool } from './model/lampPool';
 
 export const WATER_LEVEL = -0.3;
 export const FALL_LIMIT_Y = -3.5;
 const OCEAN_MARGIN = 2000;
-const PALM_TRUNK_HEIGHT = 7;
-const PALM_CROWN_HEIGHT = 2.5;
 const NEON_DAY_GLOW = 0.6;
 const NEON_NIGHT_GLOW = 1;
-
-const matte = (hex: string) => new MeshStandardNodeMaterial({ color: hex, roughness: 0.8 });
 
 function createNeonMaterial(): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial();
@@ -80,38 +67,24 @@ function toBuildingGeometry(mesh: BuildingMesh): BufferGeometry {
   return geometry;
 }
 
-function createInstances(
-  geometry: BufferGeometry,
-  material: Material,
-  points: Float32Array[],
-  height: number,
-): InstancedMesh | null {
-  const count = points.reduce((sum, list) => sum + list.length / 2, 0);
-  if (count === 0) return null;
-  const mesh = new InstancedMesh(geometry, material, count);
-  const matrix = new Matrix4();
-  let index = 0;
-  for (const list of points) {
-    for (let i = 0; i < list.length; i += 2) {
-      matrix.makeTranslation(list[i]!, height, list[i + 1]!);
-      mesh.setMatrixAt(index++, matrix);
-    }
-  }
-  return mesh;
-}
-
 export interface CityScene {
   group: Group;
   setReflections(enabled: boolean): void;
   setReflectionScale(scale: number): void;
+  setWaterCells(water: number, seabed: number): void;
+  setPalmShadows(enabled: boolean): void;
   lampPool: LampPool;
 }
 
-export function createCityScene(city: CityData, assets: SceneryAssets): CityScene {
+interface WaterCells {
+  water: number;
+  seabed: number;
+}
+
+export function createCityScene(city: CityData, assets: SceneryAssets, cells: WaterCells): CityScene {
   const group = new Group();
   const tiles = [...city.tiles.values()];
   const lamps = tiles.map((tile) => tile.lamps);
-  const palms = tiles.map((tile) => tile.palms);
   const { bounds } = city.manifest;
   const lampPool = createLampPool(bounds, lamps);
   const pool = lampPool.texture;
@@ -144,19 +117,33 @@ export function createCityScene(city: CityData, assets: SceneryAssets): CityScen
     group.add(buildings);
   }
 
-  const instanced = [
-    createInstances(new CylinderGeometry(0.15, 0.25, PALM_TRUNK_HEIGHT, 8), matte(palette.land), palms, PALM_TRUNK_HEIGHT / 2),
-    createInstances(new ConeGeometry(1.8, PALM_CROWN_HEIGHT, 8), matte(palette.grass), palms, PALM_TRUNK_HEIGHT + PALM_CROWN_HEIGHT / 2),
-  ];
-  for (const mesh of instanced) {
-    if (!mesh) continue;
-    mesh.castShadow = true;
-    group.add(mesh);
-  }
+  const palms = createPalms(tiles.map((tile) => tile.palms));
+  group.add(palms);
+  group.add(createProps({ hydrants: tiles.map((tile) => tile.hydrants), benches: tiles.map((tile) => tile.benches) }));
+  group.add(createBuildingDetails(tiles.map((tile) => tile.details)));
 
   const size = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) + OCEAN_MARGIN * 2;
-  const water = createWater(shore.texture, shore.area, size);
-  water.mesh.position.set((bounds.minX + bounds.maxX) / 2, WATER_LEVEL, (bounds.minZ + bounds.maxZ) / 2);
-  group.add(water.mesh);
-  return { group, setReflections: water.setReflections, setReflectionScale: water.setReflectionScale, lampPool };
+  const water = createWater(shore.texture, shore.area, size, assets, cells.water);
+  water.group.position.set((bounds.minX + bounds.maxX) / 2, WATER_LEVEL, (bounds.minZ + bounds.maxZ) / 2);
+  group.add(water.group);
+  const seabed = createSeabed(shore.texture, shore.area, WATER_LEVEL, assets, cells.seabed);
+  group.add(seabed.mesh);
+  const current = { ...cells };
+  return {
+    group,
+    setReflections: water.setReflections,
+    setReflectionScale: water.setReflectionScale,
+    setWaterCells(waterCells, seabedCells) {
+      if (waterCells !== current.water) water.setCells(waterCells);
+      if (seabedCells !== current.seabed) seabed.setCells(seabedCells);
+      current.water = waterCells;
+      current.seabed = seabedCells;
+    },
+    setPalmShadows(enabled) {
+      palms.traverse((object) => {
+        object.castShadow = enabled;
+      });
+    },
+    lampPool,
+  };
 }

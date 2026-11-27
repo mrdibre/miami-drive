@@ -90,6 +90,7 @@ const SLAT_PERIOD = 0.1;
 const MULLION = 0.06;
 const PARAPET_CAP = 0.15;
 const GRIME_HEIGHT = 1.2;
+const MESH_DETAILS_FLAG = 4;
 
 class FacadeMaterial extends MeshStandardNodeMaterial {
   constructor(private readonly environmentGain: FloatNode) {
@@ -149,8 +150,11 @@ export function createFacadeMaterial(assets: SceneryAssets): MeshStandardNodeMat
   const wallU = facade.z;
   const wallLength = facade.w;
   const facadeTop = attribute('facadeTop', 'float');
-  const isDeco = facade.y.lessThan(0.5);
-  const isTower = facade.y.greaterThan(1.5);
+  const meshDetails = step(MESH_DETAILS_FLAG - 0.5, facade.y);
+  const painted = float(1).sub(meshDetails);
+  const styleCode = facade.y.sub(meshDetails.mul(MESH_DETAILS_FLAG));
+  const isDeco = styleCode.lessThan(0.5);
+  const isTower = styleCode.greaterThan(1.5);
   const isResidential = isDeco.or(isTower).not();
   const decoF = select(isDeco, float(1), float(0));
   const towerF = select(isTower, float(1), float(0));
@@ -195,7 +199,7 @@ export function createFacadeMaterial(assets: SceneryAssets): MeshStandardNodeMat
   const shopfrontTop = floorHeight.mul(0.85);
   const shopfrontFits = step(shopfrontTop, clearance);
 
-  const finActive = decoF.mul(step(FIN_MIN_WALL, wallLength)).mul(step(fract(seed.mul(11)), 0.5)).mul(wallF);
+  const finActive = decoF.mul(step(FIN_MIN_WALL, wallLength)).mul(step(fract(seed.mul(11)), 0.5)).mul(wallF).mul(painted);
   const finCenter = wallLength.mul(0.5);
   const cellCenter = gridStart.add(columnIndex.add(0.5).mul(columnWidth));
   const underFin = finActive.mul(step(1, floorIndex)).mul(step(abs(cellCenter.sub(finCenter)), columnWidth.mul(0.5).add(FIN_HALF_WIDTH)));
@@ -222,7 +226,7 @@ export function createFacadeMaterial(assets: SceneryAssets): MeshStandardNodeMat
   const paneCoverage = mix(pane, width.mul(height), distant).mul(windowCell);
   const shutter = paneCoverage.mul(shuttered);
 
-  const upperDeco = decoF.mul(step(1, floorIndex)).mul(windowCell).mul(near);
+  const upperDeco = decoF.mul(step(1, floorIndex)).mul(windowCell).mul(near).mul(painted);
   const eyebrowSpan = positive(halfWidth.add(LEDGE_OVERHANG).sub(abs(localU)), aaU);
   const ledgeBase = halfHeight.add(FRAME);
   const ledge = upperDeco.mul(eyebrowSpan).mul(between(localV, ledgeBase, ledgeBase.add(LEDGE), aaV));
@@ -247,6 +251,7 @@ export function createFacadeMaterial(assets: SceneryAssets): MeshStandardNodeMat
   const aboveFloorLine = v.sub(floorLine.mul(floorHeight));
   const balconyFloor = residentialF
     .mul(wallF)
+    .mul(painted)
     .mul(step(fract(seed.mul(5.31)), 0.4))
     .mul(step(1, floorLine))
     .mul(step(floorLine.mul(floorHeight), clearance));

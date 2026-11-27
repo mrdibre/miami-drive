@@ -83,6 +83,23 @@ export interface WalkwayGraphData {
   edges: WalkwayEdge[];
 }
 
+export interface PropPlacement {
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+export type DetailKind = 'awning' | 'balcony' | 'eyebrow' | 'fin';
+
+export interface DetailPlacement {
+  kind: DetailKind;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  width: number;
+}
+
 export interface Extraction {
   features: CityFeatures;
   warnings: string[];

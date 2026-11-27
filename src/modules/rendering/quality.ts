@@ -13,6 +13,9 @@ export interface QualityPreset {
   ao: AmbientOcclusion;
   ssr: number | null;
   reflectionScale: number | null;
+  waterCells: number;
+  seabedCells: number;
+  palmShadows: boolean;
   anisotropy: number;
   trafficCars: number;
   pedestrians: number;
@@ -22,16 +25,17 @@ export interface QualityTargets {
   setPixelRatioCap(cap: number): void;
   sky: Pick<Sky, 'setShadowMapSize'>;
   post: Pick<PostProcessing, 'setBloom' | 'setAntialias' | 'setOcclusion' | 'setIllumination' | 'setReflections' | 'setReflectionScale'>;
-  water: { setReflections(enabled: boolean): void; setReflectionScale(scale: number): void } | null;
+  water: { setReflections(enabled: boolean): void; setReflectionScale(scale: number): void; setWaterCells(water: number, seabed: number): void } | null;
+  palms: { setPalmShadows(enabled: boolean): void } | null;
   scenery: { setAnisotropy(anisotropy: number): void } | null;
   traffic: { setTarget(count: number): void } | null;
   pedestrians: { setTarget(count: number): void } | null;
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
-  low: { label: 'Baixa', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, antialias: 'msaa', ao: 'none', ssr: null, reflectionScale: null, anisotropy: 4, trafficCars: 8, pedestrians: 12 },
-  medium: { label: 'Média', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, antialias: 'traa', ao: 'gtao', ssr: null, reflectionScale: 0.5, anisotropy: 16, trafficCars: 16, pedestrians: 24 },
-  high: { label: 'Alta', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, antialias: 'traa', ao: 'ssgi', ssr: 0.5, reflectionScale: 0.75, anisotropy: 16, trafficCars: 24, pedestrians: 40 },
+  low: { label: 'Baixa', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, antialias: 'msaa', ao: 'none', ssr: null, reflectionScale: null, waterCells: 96, seabedCells: 56, palmShadows: false, anisotropy: 4, trafficCars: 8, pedestrians: 12 },
+  medium: { label: 'Média', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, antialias: 'traa', ao: 'gtao', ssr: null, reflectionScale: 0.5, waterCells: 160, seabedCells: 96, palmShadows: true, anisotropy: 16, trafficCars: 16, pedestrians: 24 },
+  high: { label: 'Alta', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, antialias: 'traa', ao: 'ssgi', ssr: 0.5, reflectionScale: 0.75, waterCells: 160, seabedCells: 96, palmShadows: true, anisotropy: 16, trafficCars: 24, pedestrians: 40 },
 };
 
 const DEFAULT_QUALITY: QualityLevel = 'medium';
@@ -57,7 +61,7 @@ export function saveQuality(level: QualityLevel): void {
   }
 }
 
-export function applyQuality(level: QualityLevel, { setPixelRatioCap, sky, post, water, scenery, traffic, pedestrians }: QualityTargets): void {
+export function applyQuality(level: QualityLevel, { setPixelRatioCap, sky, post, water, palms, scenery, traffic, pedestrians }: QualityTargets): void {
   const preset = QUALITY_PRESETS[level];
   setPixelRatioCap(preset.pixelRatioCap);
   sky.setShadowMapSize(preset.shadowMapSize);
@@ -70,7 +74,9 @@ export function applyQuality(level: QualityLevel, { setPixelRatioCap, sky, post,
   traffic?.setTarget(preset.trafficCars);
   pedestrians?.setTarget(preset.pedestrians);
   scenery?.setAnisotropy(preset.anisotropy);
+  palms?.setPalmShadows(preset.palmShadows);
   if (!water) return;
+  water.setWaterCells(preset.waterCells, preset.seabedCells);
   if (preset.reflectionScale !== null) water.setReflectionScale(preset.reflectionScale);
   water.setReflections(preset.reflectionScale !== null);
 }

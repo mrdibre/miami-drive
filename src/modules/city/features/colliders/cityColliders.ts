@@ -1,16 +1,17 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { WORLD_COLLISION_GROUPS } from '../../../../shared/physics/collisionGroups';
+import { SIDEWALK_TOP } from '../../config';
 import type { CityData, CityTile } from '../../model/cityData';
 
 const FRICTION = 1.0;
-const PALM_RADIUS = 0.2;
-const PALM_HALF_HEIGHT = 3.5;
+const PALM = { radius: 0.2, halfHeight: 3.5, base: 0, stride: 2 };
+const HYDRANT = { radius: 0.16, halfHeight: 0.4, base: SIDEWALK_TOP, stride: 3 };
 
-function addPosts(world: RAPIER.World, points: Float32Array, radius: number, halfHeight: number): void {
-  for (let i = 0; i < points.length; i += 2) {
+function addPosts(world: RAPIER.World, points: Float32Array, post: typeof PALM): void {
+  for (let i = 0; i < points.length; i += post.stride) {
     world.createCollider(
-      RAPIER.ColliderDesc.cylinder(halfHeight, radius)
-        .setTranslation(points[i]!, halfHeight, points[i + 1]!)
+      RAPIER.ColliderDesc.cylinder(post.halfHeight, post.radius)
+        .setTranslation(points[i]!, post.base + post.halfHeight, points[i + 1]!)
         .setFriction(FRICTION)
         .setCollisionGroups(WORLD_COLLISION_GROUPS),
     );
@@ -43,6 +44,7 @@ export function addCityColliders(world: RAPIER.World, city: CityData): void {
           .setCollisionGroups(WORLD_COLLISION_GROUPS),
       );
     }
-    addPosts(world, tile.palms, PALM_RADIUS, PALM_HALF_HEIGHT);
+    addPosts(world, tile.palms, PALM);
+    addPosts(world, tile.hydrants, HYDRANT);
   }
 }

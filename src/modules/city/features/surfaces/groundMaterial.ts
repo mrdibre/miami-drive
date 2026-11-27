@@ -29,7 +29,7 @@ import {
 import { palette } from '../../../../shared/theme/palette';
 import type { CityManifest } from '../../model/cityData';
 import { POOL_TEXEL_METERS, poolTextureSize } from '../../model/lampPool';
-import { shoreDistance, type Shore } from './shoreField';
+import { shoreDistanceAt, type Shore } from './shoreField';
 import { nightFactor } from '../../../../shared/time/timeUniforms';
 import type { SceneryAssets, TextureSet } from './sceneryAssets';
 
@@ -40,17 +40,16 @@ export type GroundSurface = (typeof GROUND_SURFACES)[number];
 type Rgb = readonly [number, number, number];
 
 interface SurfaceLook {
-  set: 'asphalt' | 'concrete' | 'grass' | 'sand';
+  set: 'concrete' | 'grass' | 'sand' | null;
   tileMeters: number;
   tint: Rgb;
   roughnessScale: number;
   patchContrast: number;
   jointMeters?: number;
-  repairs?: boolean;
 }
 
 const SURFACES: Record<GroundSurface, SurfaceLook> = {
-  asphalt: { set: 'asphalt', tileMeters: 3, tint: [0.9, 0.92, 0.96], roughnessScale: 1.13, patchContrast: 0.16, repairs: true },
+  asphalt: { set: null, tileMeters: 1.2, tint: [1, 1, 1], roughnessScale: 1, patchContrast: 0.04 },
   concrete: { set: 'concrete', tileMeters: 2.5, tint: [1.08, 1.12, 1.18], roughnessScale: 1.3, patchContrast: 0.08, jointMeters: 1.5 },
   land: { set: 'concrete', tileMeters: 2.5, tint: [1.02, 1.04, 1.08], roughnessScale: 1.3, patchContrast: 0.14 },
   grass: { set: 'grass', tileMeters: 2, tint: [1.08, 1.1, 1], roughnessScale: 1.55, patchContrast: 0.22 },
@@ -69,7 +68,10 @@ const SURFACE_COLORS: [GroundSurface, Color][] = (
 
 const POOL_STRENGTH = 0.15;
 const MIN_ROUGHNESS = 0.5;
-const ASPHALT_NIGHT_ROUGHNESS_SCALE = 0.714;
+const ASPHALT_ALBEDO: Rgb = [0.045, 0.048, 0.053];
+const ASPHALT_ROUGHNESS = 0.88;
+const ASPHALT_NIGHT_ROUGHNESS_SCALE = 0.7;
+const ASPHALT_NORMAL_STRENGTH = 0.6;
 const SECOND_SAMPLE_SCALE = 1.37;
 const SECOND_SAMPLE_ROTATION = 0.61;
 const SECOND_SAMPLE_OFFSET = 0.37;
@@ -82,15 +84,6 @@ const PANEL_TONE = 0.05;
 const JOINT_WIDTH = 0.012;
 const JOINT_DARKEN = 0.45;
 const JOINT_ROUGHNESS = 0.1;
-const REPAIR_TILE_METERS = 2;
-const REPAIR_TINT: Rgb = [0.96, 1, 1.08];
-const REPAIR_ROUGHNESS_SCALE = 1.05;
-const REPAIR_CELL_METERS = 23;
-const REPAIR_CHANCE = 0.4;
-const REPAIR_MIN_HALF = vec2(1.2, 0.9);
-const REPAIR_MAX_HALF = vec2(6, 2.6);
-const REPAIR_SEAM_WIDTH = 0.05;
-const REPAIR_SEAM_DARKEN = 0.35;
 const FLAT_NORMAL_START = 0.7;
 const FLAT_NORMAL_END = 0.95;
 const WET_SAND_WIDTH = 10;
@@ -123,10 +116,10 @@ const WHEEL_TRACK_HALF_WIDTH = 0.4;
 const WHEEL_WANDER_FREQUENCY = 1 / 9;
 const WHEEL_WANDER_METERS = 0.12;
 const WHEEL_PATCH_FREQUENCY = 1 / 7;
-const WHEEL_DARKEN = 0.12;
-const WHEEL_ROUGHNESS = 0.07;
+const WHEEL_DARKEN = 0.06;
+const WHEEL_ROUGHNESS = 0.05;
 const OIL_HALF_WIDTH = 0.35;
-const OIL_DARKEN = 0.07;
+const OIL_DARKEN = 0.03;
 const MIN_LANE_PITCH = 0.1;
 
 const facingUp = step(0.5, normalWorldGeometry.y);
@@ -162,25 +155,31 @@ function rotate(p: Node<'vec2'>, rotation: number): Node<'vec2'> {
   return vec2(p.x.mul(cos).sub(p.y.mul(sin)), p.x.mul(sin).add(p.y.mul(cos)));
 }
 
+function upNormal(encoded: Node<'vec3'>, rotation: number): Node<'vec3'> {
+  const tangent = encoded.mul(2).sub(1);
+  const xy = rotation === 0 ? tangent.xy : rotate(tangent.xy, -rotation);
+  return vec3(xy.x, tangent.z, xy.y);
+}
+
 function sampleSet(set: TextureSet, uv: Node<'vec2'>, gradient?: Node<'vec2'>, rotation = 0): SetSample {
   const read = (map: Texture) => {
     const node = texture(map, uv);
     return (gradient ? node.grad(dFdx(gradient), dFdy(gradient)) : node).rgb;
   };
-  const tangent = read(set.normal).mul(2).sub(1);
-  const xy = rotation === 0 ? tangent.xy : rotate(tangent.xy, -rotation);
-  return { albedo: read(set.albedo), normal: vec3(xy.x, tangent.z, xy.y), orm: read(set.orm) };
+  return { albedo: read(set.albedo), normal: upNormal(read(set.normal), rotation), orm: read(set.orm) };
 }
+
+const secondSampleUv = (uv: Node<'vec2'>): Node<'vec2'> => rotate(uv.div(SECOND_SAMPLE_SCALE), SECOND_SAMPLE_ROTATION).add(SECOND_SAMPLE_OFFSET);
+const secondSampleWeight = (): Node<'float'> => smoothstep(-0.35, 0.35, mx_noise_float(positionWorld.xz.mul(SAMPLE_BLEND_FREQUENCY)));
 
 function blendSamples(a: SetSample, b: SetSample, weight: Node<'float'>): SetSample {
   return { albedo: mix(a.albedo, b.albedo, weight), normal: mix(a.normal, b.normal, weight), orm: mix(a.orm, b.orm, weight) };
 }
 
 function antiTiledSample(set: TextureSet, tileMeters: number): SetSample {
-  const near = sampleSet(set, planar.div(tileMeters));
-  const farUv = rotate(planar.div(tileMeters * SECOND_SAMPLE_SCALE), SECOND_SAMPLE_ROTATION).add(SECOND_SAMPLE_OFFSET);
-  const far = sampleSet(set, farUv, undefined, SECOND_SAMPLE_ROTATION);
-  return blendSamples(near, far, smoothstep(-0.35, 0.35, mx_noise_float(positionWorld.xz.mul(SAMPLE_BLEND_FREQUENCY))));
+  const uv = planar.div(tileMeters);
+  const far = sampleSet(set, secondSampleUv(uv), undefined, SECOND_SAMPLE_ROTATION);
+  return blendSamples(sampleSet(set, uv), far, secondSampleWeight());
 }
 
 function panelSample(set: TextureSet, tileMeters: number, jointMeters: number): { sample: SetSample; tone: Node<'float'>; joint: Node<'float'> } {
@@ -193,22 +192,6 @@ function panelSample(set: TextureSet, tileMeters: number, jointMeters: number): 
   const line = vec2(1).sub(smoothstep(vec2(JOINT_WIDTH), width.add(JOINT_WIDTH), distance));
   const fade = float(1).sub(smoothstep(0.01, 0.06, max(width.x, width.y)));
   return { sample: sampleSet(set, uv.add(offset), uv), tone, joint: max(line.x, line.y).mul(fade).mul(facingUp) };
-}
-
-function repairMask(): { patch: Node<'float'>; seam: Node<'float'> } {
-  const cell = floor(positionWorld.xz.div(REPAIR_CELL_METERS));
-  const local = positionWorld.xz.sub(cell.mul(REPAIR_CELL_METERS));
-  const present = step(cellHash(cell, 4), REPAIR_CHANCE);
-  const size = mix(REPAIR_MIN_HALF, REPAIR_MAX_HALF, vec2(cellHash(cell, 5), cellHash(cell, 6)));
-  const half = mix(size, size.yx, step(0.5, cellHash(cell, 7)));
-  const center = half.add(vec2(REPAIR_CELL_METERS).sub(half.mul(2)).mul(vec2(cellHash(cell, 8), cellHash(cell, 9))));
-  const offset = abs(local.sub(center)).sub(half);
-  const edge = max(offset.x, offset.y);
-  const aa = max(fwidth(positionWorld.x), fwidth(positionWorld.z));
-  return {
-    patch: float(1).sub(smoothstep(aa.negate(), aa, edge)).mul(present),
-    seam: float(1).sub(smoothstep(REPAIR_SEAM_WIDTH, aa.add(REPAIR_SEAM_WIDTH), abs(edge))).mul(present),
-  };
 }
 
 function wheelTrackMask(): { tracks: Node<'float'>; oil: Node<'float'> } {
@@ -224,9 +207,16 @@ function wheelTrackMask(): { tracks: Node<'float'>; oil: Node<'float'> } {
   };
 }
 
-export function asphaltRelief(assets: SceneryAssets): { normal: Node<'vec3'>; occlusion: Node<'float'> } {
-  const sample = sampleSet(assets.asphalt, planar.div(SURFACES.asphalt.tileMeters));
-  return { normal: sample.normal, occlusion: sample.orm.r };
+export function asphaltNormal(assets: SceneryAssets): Node<'vec3'> {
+  const uv = planar.div(SURFACES.asphalt.tileMeters);
+  const near = upNormal(texture(assets.asphalt.normal, uv).rgb, 0);
+  const far = upNormal(texture(assets.asphalt.normal, secondSampleUv(uv)).rgb, SECOND_SAMPLE_ROTATION);
+  return mix(vec3(0, 1, 0), normalize(mix(near, far, secondSampleWeight())), ASPHALT_NORMAL_STRENGTH);
+}
+
+export function wetSandAlbedo(assets: SceneryAssets, xz: Node<'vec2'>): Node<'vec3'> {
+  const uv = xz.div(WET_BEACH_METERS);
+  return texture(assets.sandWet.albedo, uv).rgb.mul(vec3(...WET_BEACH_TINT)).mul(texture(assets.sandWet.orm, uv).r);
 }
 
 export function lampPoolLight(pool: DataTexture, bounds: CityManifest['bounds']): Node<'vec3'> {
@@ -281,7 +271,6 @@ export function createGroundMaterial(
   wheelTracks = false,
 ): MeshStandardNodeMaterial {
   const look = SURFACES[surface];
-  const set = assets[look.set];
   const material = new MeshStandardNodeMaterial();
 
   const patches = mx_noise_float(positionWorld.xz.mul(PATCH_FREQUENCY));
@@ -291,7 +280,7 @@ export function createGroundMaterial(
     min(positionWorld.z.sub(bounds.minZ), float(bounds.maxZ).sub(positionWorld.z)),
   );
   const fade = smoothstep(0, WET_SAND_EDGE_FADE, edgeDistance);
-  const shoreMeters = shoreDistance(shore.texture, shore.area);
+  const shoreMeters = shoreDistanceAt(shore.texture, shore.area, positionWorld.xz);
   const roughnessScale = surface === 'asphalt' ? mix(float(look.roughnessScale), float(look.roughnessScale * ASPHALT_NIGHT_ROUGHNESS_SCALE), nightFactor) : float(look.roughnessScale);
 
   let sample: SetSample;
@@ -304,24 +293,19 @@ export function createGroundMaterial(
     sample = beach.sample;
     finish = (roughness) => mix(mix(mix(roughness, float(WET_BEACH_ROUGHNESS), beach.wet), float(WRACK_ROUGHNESS), beach.wrack), float(WETTEST_ROUGHNESS), beach.wettest);
   } else {
-    if (look.jointMeters) {
-      const panel = panelSample(set, look.tileMeters, look.jointMeters);
+    if (look.set === null) {
+      sample = { albedo: vec3(...ASPHALT_ALBEDO), normal: asphaltNormal(assets), orm: vec3(1, ASPHALT_ROUGHNESS, 0) };
+    } else if (look.jointMeters) {
+      const panel = panelSample(assets[look.set], look.tileMeters, look.jointMeters);
       sample = panel.sample;
       panelTone = panel.tone;
       joint = panel.joint;
     } else {
-      sample = antiTiledSample(set, look.tileMeters);
+      sample = antiTiledSample(assets[look.set], look.tileMeters);
     }
     sample = tinted(sample, look.tint);
-    if (look.repairs) {
-      const repair = repairMask();
-      const fresh = sampleSet(assets.asphaltPatch, planar.div(REPAIR_TILE_METERS));
-      const freshOrm = vec3(fresh.orm.r, fresh.orm.g.mul(REPAIR_ROUGHNESS_SCALE / look.roughnessScale), fresh.orm.b);
-      sample = blendSamples(sample, { albedo: fresh.albedo.mul(vec3(...REPAIR_TINT)), normal: fresh.normal, orm: freshOrm }, repair.patch);
-      darken = float(1).sub(repair.seam.mul(REPAIR_SEAM_DARKEN));
-    }
     const wetSand = smoothstep(-WET_SAND_WIDTH, 0, shoreMeters).mul(fade);
-    darken = darken.mul(float(1).sub(wetSand.mul(WET_SAND_DARKEN)));
+    darken = float(1).sub(wetSand.mul(WET_SAND_DARKEN));
     finish = (roughness) => mix(roughness, float(WET_SAND_ROUGHNESS), wetSand);
   }
   if (wheelTracks) {

@@ -20,12 +20,22 @@ one lane per direction), so AI cars, which keep to the kerb lane, run between th
 two-way roads, dashed white lane dividers, white edge lines on major roads (yellow on the left of one-way ones), and
 at signalled junctions a white stop bar just ahead of where the AI cars stop, with a ladder crosswalk beyond it. Lines
 stop short of junctions, curve through sharp bends where the lane graph curves (breaking where the width changes), and wear through to the asphalt in the
-material. The road ribbons also carry wheel-track data, so the asphalt darkens and smooths along every painted lane.
-Ground surfaces use scanned CC0 textures from `public/assets/`, projected in world space since the city geometry has
-no UVs; `public/assets/ASSETS.md` records the source, author and licence of every file there. The beach blends dry,
-foot-trodden and wet scanned sand along the shore field, with a seaweed wrack line drawn in the material. They load behind the
-loading overlay, and one frame rendered there with culling off compiles every shader and uploads every texture before
-play starts.
+material. The road ribbons also carry wheel-track data, so the asphalt darkens and smooths faintly along every painted lane.
+Roads are smooth near-black asphalt, with only a scanned fine-aggregate normal map; the other ground surfaces use
+scanned CC0 textures from `public/assets/`, projected in world space since the city geometry has no UVs;
+`public/assets/ASSETS.md` records the source, author and licence of every file there. The beach blends dry,
+foot-trodden and wet scanned sand along the shore field, with a seaweed wrack line drawn in the material. Under the sea
+a sand seabed falls away from the shoreline along the same field, in the beach's wet-sand look with caustics by day; the
+water above it takes its colour from the depth, reflects with fresnel and breaks into foam and swash near the shore,
+while buoyancy and swimming keep the flat water level.
+Palms, street props and building details are modelled in code. Palms (coconut and royal shapes, swaying in the wind)
+stand where OSM maps trees and along Ocean Drive. The city build places fire hydrants along the sidewalks of drivable
+roads, clear of crossings, corners and driveways, and benches along the beach walk facing the sea and beside park
+paths. Hydrants block the car and the player like posts; benches are only seen. The build also places awnings over
+deco shopfronts, eyebrows over deco windows and parapet fins on long deco walls, and balconies on residential
+mid-rises, on walls that face a street and in step with the facade shader's window grid; on those walls the shader
+stops painting its own eyebrows, balconies and fins. Textures load behind the loading overlay, and one frame rendered
+there with culling off compiles every shader and uploads every texture before play starts.
 Cars take damage from crashes, then smoke, catch fire and explode, throwing people and cars nearby.
 You and the pedestrians have health: hard hits and blasts hurt, the player regenerates, and pedestrians do not and can die. Dying fades the player out and respawns them on foot on the nearest street, at full health.
 Add `?pista` to the URL for the test track.
@@ -79,9 +89,11 @@ In both, the right stick orbits the camera.
 
 The Render folder's `Qualidade` select switches between three presets, Baixa, Média (the default) and
 Alta; the presets live in `src/modules/rendering/quality.ts`. Each sets the pixel-ratio cap, the shadow map size,
-bloom, the anti-aliasing, the screen-space effects and the water reflections with their resolution.
+bloom, the anti-aliasing, the screen-space effects, the water reflections with their resolution, how finely the
+sea and seabed are meshed, and whether palms cast shadows.
 
-- **Baixa** is for weaker GPUs: hardware MSAA, no bloom, no water reflections and no screen-space effects.
+- **Baixa** is for weaker GPUs: hardware MSAA, no bloom, no water reflections, no screen-space effects, a coarser
+  sea mesh and no palm shadows.
 - **Média** uses temporal anti-aliasing (TRAA), which smooths thin geometry such as lamp posts and palm trunks,
   plus ground-truth ambient occlusion (GTAO).
 - **Alta** keeps TRAA, takes its occlusion from screen-space global illumination (SSGI), which also bounces

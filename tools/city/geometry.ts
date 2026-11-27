@@ -85,20 +85,24 @@ export interface BuildingGeometry {
   mesh: MeshData;
   wallU: number[];
   wallLength: number[];
+  outerEdge: number[];
 }
 
 export function extrudeBuilding(b: Building, wallColor: Color, roofColor: Color, parapet: number): BuildingGeometry {
   const mesh = emptyMesh();
   const wallU: number[] = [];
   const wallLength: number[] = [];
+  const outerEdge: number[] = [];
   const vertexCount = (): number => mesh.positions.length / 3;
   const padPlain = (from: number): void => {
     const added = vertexCount() - from;
     wallU.push(...new Array<number>(added).fill(0));
     wallLength.push(...new Array<number>(added).fill(0));
+    outerEdge.push(...new Array<number>(added).fill(-1));
   };
   const top = b.height + parapet;
   for (const ring of [b.outer, ...b.holes]) {
+    const outer = ring === b.outer;
     for (let i = 0; i < ring.length; i++) {
       const from = ring[i]!;
       const to = ring[(i + 1) % ring.length]!;
@@ -107,6 +111,7 @@ export function extrudeBuilding(b: Building, wallColor: Color, roofColor: Color,
       pushWall(mesh, from, to, 0, top, wallColor);
       wallU.push(0, length, length, 0);
       wallLength.push(length, length, length, length);
+      outerEdge.push(...new Array<number>(4).fill(outer ? i : -1));
       const inwardX = ((to.z - from.z) / length) * PARAPET_THICKNESS;
       const inwardZ = (-(to.x - from.x) / length) * PARAPET_THICKNESS;
       const innerFrom = { x: from.x + inwardX, z: from.z + inwardZ };
@@ -120,7 +125,7 @@ export function extrudeBuilding(b: Building, wallColor: Color, roofColor: Color,
   const roofStart = vertexCount();
   appendMesh(mesh, flatPolygon(b.outer, b.holes, b.height, roofColor));
   padPlain(roofStart);
-  return { mesh, wallU, wallLength };
+  return { mesh, wallU, wallLength, outerEdge };
 }
 
 function dedupe(points: Vec2[]): Vec2[] {
