@@ -145,7 +145,8 @@ class UnjitteredPassNode extends PassNode {
   }
 }
 
-const isUnlit = (material: Material) => !(material as { lights?: boolean }).lights;
+// MeshBasicNodeMaterial sets lights = true even though it ignores them, so it is checked by type.
+const isUnlit = (material: Material) => (material as { isMeshBasicNodeMaterial?: boolean }).isMeshBasicNodeMaterial === true || !(material as { lights?: boolean }).lights;
 const isCoated = (material: Material) => ((material as { clearcoat?: number }).clearcoat ?? 0) > 0;
 
 // rgb: albedo that receives bounced light; a: share of the pixel's light that AO must leave alone (emissive, or all of an unlit surface).
