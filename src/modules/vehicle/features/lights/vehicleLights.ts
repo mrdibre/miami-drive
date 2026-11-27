@@ -3,6 +3,7 @@ import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardNodeMaterial, Object3D
 import { nightFactor } from '../../../../shared/time/timeUniforms';
 import { palette } from '../../../../shared/theme/palette';
 import type { CarConfig } from '../../config';
+import type { DamageState, LampId } from '../../model/damage';
 
 const BEAM_INTENSITY = 250;
 const BEAM_ANGLE = 0.5;
@@ -28,7 +29,7 @@ function createLampMaterial(hex: string, strength: Node<'float'>): MeshStandardN
 }
 
 export interface VehicleLights {
-  update(brake: number): void;
+  update(brake: number, damage: DamageState): void;
 }
 
 export function createVehicleLights(cfg: CarConfig, root: Group, { beams: withBeams }: { beams: boolean }): VehicleLights {
@@ -36,35 +37,42 @@ export function createVehicleLights(cfg: CarConfig, root: Group, { beams: withBe
   const cornerX = halfExtents.x - CORNER_INSET;
   const lampGeometry = new BoxGeometry(LAMP_SIZE.x, LAMP_SIZE.y, LAMP_SIZE.z);
 
-  const headGlow = uniform(HEAD_OFF_GLOW);
-  const tailGlow = uniform(TAIL_OFF_GLOW);
-  const headMaterial = createLampMaterial(palette.headlight, headGlow);
-  const tailMaterial = createLampMaterial(palette.tailLight, tailGlow);
+  const lamp = (id: LampId, hex: string, x: number, z: number) => {
+    const glow = uniform(0);
+    const mesh = new Mesh(lampGeometry, createLampMaterial(hex, glow));
+    mesh.position.set(x, 0, z);
+    root.add(mesh);
+    return { id, glow, mesh };
+  };
+  const heads = [
+    lamp('headLeft', palette.headlight, -cornerX, -halfExtents.z),
+    lamp('headRight', palette.headlight, cornerX, -halfExtents.z),
+  ];
+  const tails = [
+    lamp('tailLeft', palette.tailLight, -cornerX, halfExtents.z),
+    lamp('tailRight', palette.tailLight, cornerX, halfExtents.z),
+  ];
 
-  const beams: SpotLight[] = [];
-  for (const side of [-1, 1]) {
-    const head = new Mesh(lampGeometry, headMaterial);
-    head.position.set(side * cornerX, 0, -halfExtents.z);
-    const tail = new Mesh(lampGeometry, tailMaterial);
-    tail.position.set(side * cornerX, 0, halfExtents.z);
-    root.add(head, tail);
-    if (!withBeams) continue;
-    const beam = new SpotLight(palette.headlight, 0, BEAM_DISTANCE, BEAM_ANGLE, BEAM_PENUMBRA, BEAM_DECAY);
-    beam.position.copy(head.position);
-    const target = new Object3D();
-    target.position.set(side * cornerX, BEAM_TARGET.y, BEAM_TARGET.z);
-    beam.target = target;
-    root.add(beam, target);
-    beams.push(beam);
-  }
+  const beams = withBeams
+    ? heads.map(({ id, mesh }) => {
+        const beam = new SpotLight(palette.headlight, 0, BEAM_DISTANCE, BEAM_ANGLE, BEAM_PENUMBRA, BEAM_DECAY);
+        beam.position.copy(mesh.position);
+        const target = new Object3D();
+        target.position.set(mesh.position.x, BEAM_TARGET.y, BEAM_TARGET.z);
+        beam.target = target;
+        root.add(beam, target);
+        return { id, beam };
+      })
+    : [];
 
   return {
-    update(brake) {
+    update(brake, { broken }) {
       const headlights = MathUtils.smoothstep(nightFactor.value, HEADLIGHT_FADE_START, HEADLIGHT_FADE_END);
-      for (const beam of beams) beam.intensity = BEAM_INTENSITY * headlights;
-      headGlow.value = HEAD_OFF_GLOW + (HEAD_ON_GLOW - HEAD_OFF_GLOW) * headlights;
-      const tailOn = TAIL_OFF_GLOW + (TAIL_ON_GLOW - TAIL_OFF_GLOW) * headlights;
-      tailGlow.value = brake > BRAKE_THRESHOLD ? BRAKE_GLOW : tailOn;
+      for (const { id, beam } of beams) beam.intensity = broken[id] ? 0 : BEAM_INTENSITY * headlights;
+      const headOn = HEAD_OFF_GLOW + (HEAD_ON_GLOW - HEAD_OFF_GLOW) * headlights;
+      for (const { id, glow } of heads) glow.value = broken[id] ? 0 : headOn;
+      const tailOn = brake > BRAKE_THRESHOLD ? BRAKE_GLOW : TAIL_OFF_GLOW + (TAIL_ON_GLOW - TAIL_OFF_GLOW) * headlights;
+      for (const { id, glow } of tails) glow.value = broken[id] ? 0 : tailOn;
     },
   };
 }

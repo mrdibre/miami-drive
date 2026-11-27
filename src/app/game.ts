@@ -1,3 +1,4 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
 import { Quaternion, Vector3 } from 'three/webgpu';
 import { createChaseCamera } from '../modules/camera';
 import { createFixedStepper } from '../shared/time/fixedStepper';
@@ -43,12 +44,14 @@ import {
 import { showFatalError, createAttribution, createHud, createLoadingOverlay, createPlaceName } from '../modules/hud';
 import {
   captureSnapshot,
+  createCarDamage,
   createCarReset,
   createTelemetry,
   createVehicle,
   createVehicleLights,
   createVehicleView,
   defaultCarConfig,
+  defaultDamageConfig,
 } from '../modules/vehicle';
 import {
   addCityColliders,
@@ -99,6 +102,11 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let bench: BenchmarkDrive | null = null;
   let trafficGraph: TrafficGraph | null = null;
   let walkwayGraph: WalkwayGraph | null = null;
+  const hitByLampPost = (body: RAPIER.RigidBody) => {
+    for (const { vehicle } of cars) {
+      if (vehicle.body === body) carDamage.hit(vehicle, defaultDamageConfig.lampPostHit, 0, vehicle.cfg.chassis.halfExtents.z);
+    }
+  };
   if (params.has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
@@ -118,7 +126,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       loading.remove();
     }
     const lamps = [...city.tiles.values()].map((tile) => tile.lamps);
-    lampPosts = createLampPosts(world, lamps, defaultCarConfig.chassis.halfExtents, defaultBreakablesConfig.lamps, lampPool.setLit);
+    lampPosts = createLampPosts(world, lamps, defaultCarConfig.chassis.halfExtents, defaultBreakablesConfig.lamps, lampPool.setLit, hitByLampPost);
     scene.add(lampPosts.group);
     streetLights = createStreetLights(lamps, LAMP_HEIGHT, lampPosts.standing);
     scene.add(streetLights.group);
@@ -133,6 +141,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     spawn = { position: { x, y: 1, z }, yaw };
   }
   if (params.has('bench') && !bench) showBenchmarkNeedsCity();
+  const carDamage = createCarDamage(world, defaultDamageConfig, !bench);
 
   const ownView = createVehicleView(defaultCarConfig);
   scene.add(ownView.root);
@@ -219,6 +228,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const launchCar = createLaunchCar({ player, cars, traffic, control });
   const debugPanel = createDebugControls({
     vehicle: ownCar.vehicle,
+    carDamage,
     drivenVehicle: () => current.vehicle,
     launchCarAtPlayer: launchCar.launchCarAtPlayer,
     clock,
@@ -325,7 +335,9 @@ export async function startGame(host: HTMLElement): Promise<void> {
           }
         }
         lampPosts?.breakOnImpact(cars, PHYSICS_STEP_SECONDS);
-        world.step();
+        carDamage.beforeStep(cars);
+        world.step(carDamage.events);
+        carDamage.afterStep(cars, PHYSICS_STEP_SECONDS);
         if (driven) {
           telemetry.update({
             speedMs: vehicle.speedMs(),
@@ -350,7 +362,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     const inCar = mode === 'car';
     if (driven) {
       current.view.sync(vehicle, current.snapshot, alpha);
-      current.lights.update(vehicleInput.brake);
+      current.lights.update(vehicleInput.brake, vehicle.damage);
     }
     if (!inCar) playerView.sync(player, playerSnapshot.snapshot, alpha);
     const followed = inCar ? current.view.root : playerView.root;

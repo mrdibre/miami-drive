@@ -86,6 +86,12 @@ export interface CarConfig {
     linearDrag: number;
     angularDrag: number;
   };
+  damage: {
+    minPower: number;
+    misfireBelow: number;
+    misfireSeconds: number;
+    misfireGap: { min: number; max: number };
+  };
 }
 
 const mass = 1400;
@@ -190,6 +196,12 @@ export const defaultCarConfig: CarConfig = {
     floodedBuoyancy: 0.25,
     linearDrag: 8000,
     angularDrag: 4000,
+  },
+  damage: {
+    minPower: 0.4,
+    misfireBelow: 0.3,
+    misfireSeconds: 0.15,
+    misfireGap: { min: 1, max: 3 },
   },
 };
 

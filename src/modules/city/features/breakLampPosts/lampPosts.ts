@@ -108,6 +108,7 @@ export function createLampPosts(
   carHalfExtents: { x: number; y: number; z: number },
   cfg: BreakablesConfig['lamps'],
   onChange: LampChange,
+  onBreak: (body: RAPIER.RigidBody) => void,
 ): LampPosts {
   const positions = Float32Array.from(lamps.flatMap((list) => [...list]));
   const count = positions.length / 2;
@@ -287,6 +288,7 @@ export function createLampPosts(
           const closing = gap > 1e-6 ? (pointVx * gapX + pointVz * gapZ) / gap : pointSpeed;
           if (closing < breakSpeed || gap - RADIUS > closing * dt * LOOKAHEAD_STEPS) continue;
           knockDown(lamp, pointVx, pointVz, dx, dz, closing);
+          onBreak(body);
         }
       }
     }

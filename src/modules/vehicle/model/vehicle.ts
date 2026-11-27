@@ -3,6 +3,7 @@ import type { DriverInput } from '../../../shared/input/input';
 import { CAR_COLLISION_GROUPS, GROUP_CAR, GROUP_WORLD, queryGroups } from '../../../shared/physics/collisionGroups';
 import { absBrakeTorque, stabilityBrake, tractionControlFactor } from './assists';
 import { createBuoyancy } from './buoyancy';
+import { createDamageState, powerScale, repairDamage, type DamageState } from './damage';
 import { wheelGeometry, type CarConfig, type WheelGeometry, type WheelId } from '../config';
 import {
   autoShift,
@@ -35,8 +36,10 @@ export interface Vehicle {
   wheels: WheelState[];
   drivetrain: DrivetrainState;
   cfg: CarConfig;
+  damage: DamageState;
   step(input: DriverInput, dt: number): void;
   reset(): void;
+  repair(): void;
   placeAt(x: number, z: number, yaw: number): void;
   setEnabled(on: boolean): void;
   heading(): number;
@@ -123,6 +126,8 @@ export function createVehicle(
     load: 0,
   }));
   const drivetrain: DrivetrainState = { gear: 1, rpm: cfg.engine.idleRpm };
+  const damage = createDamageState();
+  let misfireCountdown = 0;
   let smoothedSteer = 0;
   let directionChangeSeconds = 0;
   let velocityBeforeStep: Vec3 = { x: 0, y: 0, z: 0 };
@@ -141,6 +146,27 @@ export function createVehicle(
     const dv = { x: v.x - velocityBeforeStep.x, y: v.y - velocityBeforeStep.y, z: v.z - velocityBeforeStep.z };
     return dot(scale(dv, 1 / lastDt), axis({ x: 1, y: 0, z: 0 }));
   };
+
+  function toeOf(id: WheelId): number {
+    if (id === 'FL') return damage.toe.left;
+    if (id === 'FR') return damage.toe.right;
+    return 0;
+  }
+
+  function drivePower(dt: number): number {
+    const { minPower, misfireBelow, misfireSeconds, misfireGap } = cfg.damage;
+    const power = powerScale(damage, minPower);
+    if (damage.misfireSeconds > 0) {
+      damage.misfireSeconds = Math.max(0, damage.misfireSeconds - dt);
+    } else if (power > 0 && damage.condition < misfireBelow) {
+      misfireCountdown -= dt;
+      if (misfireCountdown <= 0) {
+        damage.misfireSeconds = misfireSeconds;
+        misfireCountdown = misfireGap.min + Math.random() * (misfireGap.max - misfireGap.min);
+      }
+    }
+    return damage.misfireSeconds > 0 ? 0 : power;
+  }
 
   function step(input: DriverInput, dt: number): void {
     // Rapier keeps user forces and torques across steps; addForceAtPoint feeds both, so both must be cleared.
@@ -163,7 +189,7 @@ export function createVehicle(
     const down = axis({ x: 0, y: -1, z: 0 });
     const contacts = geometry.map((g, i) => {
       const wheel = wheels[i];
-      wheel.steerAngle = g.steered ? steerAngle : 0;
+      wheel.steerAngle = g.steered ? steerAngle + toeOf(g.id) : 0;
       const origin = add(position, rotate(rotation, { x: g.x, y: cfg.wheels.mountHeight, z: g.z }));
       const reach = cfg.suspension.restLength + cfg.wheels.radius;
       const hit = world.castRayAndGetNormal(
@@ -237,7 +263,8 @@ export function createVehicle(
     const engineNm =
       clutchTorque(drivenOmega, drivetrain.gear, drivetrain.rpm, pedals.throttle, cfg) *
       tractionControlFactor(drivenSlip, cfg.assists);
-    const totalDrive = holding ? 0 : driveTorqueAtWheels(engineNm, drivetrain.gear, cfg.gearbox);
+    const power = drivePower(dt);
+    const totalDrive = holding ? 0 : driveTorqueAtWheels(engineNm * power, drivetrain.gear, cfg.gearbox);
     const drivenAxles = [axles.front, axles.rear].filter((pair) => geometry[pair.left].driven && geometry[pair.right].driven);
     const driveTorques = geometry.map(() => 0);
     for (const pair of drivenAxles) {
@@ -373,8 +400,10 @@ export function createVehicle(
     wheels,
     drivetrain,
     cfg,
+    damage,
     step,
     reset,
+    repair: () => repairDamage(damage),
     placeAt,
     setEnabled: (on) => body.setEnabled(on),
     heading,

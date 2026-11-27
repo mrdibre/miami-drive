@@ -134,7 +134,7 @@ export function createTraffic(
         const { car } = slot;
         if (car.role === 'player') continue;
         car.view.sync(car.vehicle, car.snapshot, alpha);
-        car.lights.update(car.inputs.brake);
+        car.lights.update(car.inputs.brake, car.vehicle.damage);
       }
       signalView.update();
     },

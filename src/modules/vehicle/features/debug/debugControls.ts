@@ -15,10 +15,10 @@ const SOURCE_ONLY_PATHS: ReadonlySet<string> = new Set([
 export function addDebugControls(
   gui: GUI,
   { vehicle, fleet }: { vehicle: Vehicle; fleet: { applyMassProperties(): void } | null },
-): void {
+): GUI {
   const car = gui.addFolder('Car');
-  const { assists, ...tuning } = vehicle.cfg;
-  const { assists: assistDefaults, ...tuningDefaults } = structuredClone(defaultCarConfig);
+  const { assists, damage: _damage, ...tuning } = vehicle.cfg;
+  const { assists: assistDefaults, damage: _damageDefaults, ...tuningDefaults } = structuredClone(defaultCarConfig);
   addConfigFields(car, tuning, tuningDefaults, '', SOURCE_ONLY_PATHS);
   addSourceOnlyNote(car, vehicle.cfg, SOURCE_ONLY_PATHS, 'vehicle/config.ts');
   const { chassis } = vehicle.cfg;
@@ -30,4 +30,5 @@ export function addDebugControls(
 
   const assistsFolder = gui.addFolder('Assists');
   addConfigFields(assistsFolder, assists, assistDefaults, 'assists', SOURCE_ONLY_PATHS);
+  return car;
 }

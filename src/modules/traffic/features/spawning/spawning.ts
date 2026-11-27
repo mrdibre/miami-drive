@@ -101,6 +101,7 @@ export function createSpawning(
       if (!hasClearance(pose.x, pose.z) || !isOpenStreet(world, pose.x, pose.z)) continue;
       const { car } = slot;
       car.vehicle.setEnabled(true);
+      car.vehicle.repair();
       car.view.root.visible = true;
       car.role = 'traffic';
       car.driver = slot.ownDriver;

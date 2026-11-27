@@ -10,3 +10,6 @@ export { addTelemetryDebugControls } from './features/telemetry/telemetryDebug';
 export { createCarReset } from './features/reset/carReset';
 export { createPersonContact } from './features/personContact/personContact';
 export { addDebugControls } from './features/debug/debugControls';
+export { createCarDamage, type CarDamage } from './features/damage/carDamage';
+export { defaultDamageConfig } from './features/damage/config';
+export { addDamageDebugControls } from './features/damage/damageDebug';

@@ -8,10 +8,19 @@ import { addDebugControls as addPedestrianDebugControls, type Pedestrians } from
 import { addDebugControls as addPlayerDebugControls } from '../modules/player';
 import { QUALITY_PRESETS, type PostProcessing, type QualityLevel } from '../modules/rendering';
 import { addDebugControls as addTrafficDebugControls, type Traffic, type TrafficGraph } from '../modules/traffic';
-import { addDebugControls as addCarDebugControls, addTelemetryDebugControls, type Telemetry, type Vehicle } from '../modules/vehicle';
+import {
+  addDamageDebugControls,
+  addDebugControls as addCarDebugControls,
+  addTelemetryDebugControls,
+  defaultDamageConfig,
+  type CarDamage,
+  type Telemetry,
+  type Vehicle,
+} from '../modules/vehicle';
 
 export function createDebugControls(deps: {
   vehicle: Vehicle;
+  carDamage: CarDamage;
   drivenVehicle(): Vehicle;
   launchCarAtPlayer(): void;
   clock: GameClock;
@@ -28,10 +37,11 @@ export function createDebugControls(deps: {
   quality: QualityLevel;
   setQuality(level: QualityLevel): void;
 }): { update(frameMs: number, gpuMs: number | null): void } {
-  const { vehicle, drivenVehicle, telemetry, scene, traffic, pedestrians, quality, setQuality } = deps;
+  const { vehicle, carDamage, drivenVehicle, telemetry, scene, traffic, pedestrians, quality, setQuality } = deps;
   const panel = createDebugPanel(deps);
   const { gui } = panel;
-  addCarDebugControls(gui, { vehicle, fleet: traffic });
+  const carFolder = addCarDebugControls(gui, { vehicle, fleet: traffic });
+  const damageControls = addDamageDebugControls(carFolder, { carDamage, cfg: defaultDamageConfig, vehicle, drivenVehicle });
   addPlayerDebugControls(gui, deps);
   addBreakablesDebugControls(gui);
   const telemetryControls = addTelemetryDebugControls(gui, { telemetry, vehicle, drivenVehicle });
@@ -55,6 +65,7 @@ export function createDebugControls(deps: {
       renderControls.update(frameMs, gpuMs);
       panel.update();
       telemetryControls.update();
+      damageControls.update();
       trafficControls?.update();
       pedestrianControls?.update();
     },
