@@ -15,7 +15,7 @@ export interface RendererContext {
 }
 
 export async function createRenderer(host: HTMLElement, initialPixelRatioCap: number): Promise<RendererContext> {
-  const renderer = new WebGPURenderer();
+  const renderer = new WebGPURenderer({ alpha: true });
   await renderer.init();
   renderer.toneMapping = AgXToneMapping;
   let pixelRatioCap = initialPixelRatioCap;

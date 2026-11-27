@@ -2,7 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type GUI from 'lil-gui';
 import { BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, type Scene, type WebGPURenderer } from 'three/webgpu';
 import { palette } from '../../../../shared/theme/palette';
-import { QUALITY_PRESETS, type Antialias, type PostProcessing, type QualityLevel } from '../../../rendering';
+import { QUALITY_PRESETS, type Antialias, type IndirectTunables, type PostProcessing, type QualityLevel } from '../../../rendering';
 import type { Sky } from '../../../environment';
 
 const FRAME_SMOOTHING = 0.05;
@@ -42,6 +42,18 @@ function createColliderWireframe(scene: Scene, world: RAPIER.World) {
   return { refresh, remove };
 }
 
+function addIndirectTunables(folder: GUI, { gtao, ssgi }: IndirectTunables) {
+  const gtaoFolder = folder.addFolder('GTAO (Média)').close();
+  gtaoFolder.add(gtao.radius, 'value', 0.1, 4, 0.05).name('Raio');
+  gtaoFolder.add(gtao.thickness, 'value', 0.1, 4, 0.05).name('Espessura');
+  gtaoFolder.add(gtao.intensity, 'value', 0, 3, 0.05).name('Intensidade');
+  const ssgiFolder = folder.addFolder('SSGI (Alta)').close();
+  ssgiFolder.add(ssgi.radius, 'value', 1, 25, 0.5).name('Raio');
+  ssgiFolder.add(ssgi.thickness, 'value', 0.1, 4, 0.05).name('Espessura');
+  ssgiFolder.add(ssgi.occlusion, 'value', 0, 4, 0.05).name('Intensidade da oclusão');
+  ssgiFolder.add(ssgi.illumination, 'value', 0, 20, 0.5).name('Intensidade da luz');
+}
+
 const smooth = (current: number, sample: number) =>
   current === 0 ? sample : current + (sample - current) * FRAME_SMOOTHING;
 
@@ -73,12 +85,25 @@ export function addRenderControls(
   folder.add(stats, 'frameMs').name('Frame time').disable().listen();
   folder.add(stats, 'gpuMs').name('GPU time').disable().listen();
   folder.add(stats, 'drawCalls').name('Draw calls').disable().listen();
-  const options = { quality, colliders: false, shadows: true, shadowMapSize: 2048, bloom: true, antialias: QUALITY_PRESETS[quality].antialias, waterReflections: true };
+  const options = {
+    quality,
+    colliders: false,
+    shadows: true,
+    shadowMapSize: 2048,
+    bloom: true,
+    antialias: QUALITY_PRESETS[quality].antialias,
+    occlusion: false,
+    illumination: false,
+    occlusionView: false,
+    waterReflections: true,
+  };
   const syncPreset = (level: QualityLevel) => {
     const preset = QUALITY_PRESETS[level];
     options.shadowMapSize = preset.shadowMapSize;
     options.bloom = preset.bloom;
     options.antialias = preset.antialias;
+    options.occlusion = preset.ao !== 'none';
+    options.illumination = preset.ao === 'ssgi';
     options.waterReflections = preset.reflectionScale !== null;
   };
   syncPreset(quality);
@@ -93,6 +118,10 @@ export function addRenderControls(
   folder.add(options, 'shadows').name('Shadows').onChange((on: boolean) => sky.setShadows(on));
   folder.add(options, 'bloom').name('Bloom').onChange((on: boolean) => post.setBloom(on));
   folder.add(options, 'antialias', ANTIALIAS_OPTIONS).name('Antialiasing').onChange((mode: Antialias) => post.setAntialias(mode));
+  folder.add(options, 'occlusion').name('Oclusão de ambiente').onChange((on: boolean) => post.setOcclusion(on));
+  folder.add(options, 'illumination').name('Iluminação global').onChange((on: boolean) => post.setIllumination(on));
+  folder.add(options, 'occlusionView').name('Ver só a oclusão').onChange((on: boolean) => post.setOcclusionView(on));
+  addIndirectTunables(folder, post.indirect);
   folder
     .add(options, 'shadowMapSize', SHADOW_MAP_SIZES)
     .name('Shadow map')
