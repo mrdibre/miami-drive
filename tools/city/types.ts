@@ -22,6 +22,7 @@ export interface Road {
   drivable: boolean;
   sidewalks: boolean;
   oneway: boolean;
+  lanes: number;
   points: Vec2[];
 }
 

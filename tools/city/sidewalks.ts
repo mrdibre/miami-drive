@@ -1,9 +1,9 @@
-import { pointKey, polylineLength, slicePolyline } from './polyline.ts';
+import { openSpans, pointKey, polylineLength, slicePolyline } from './polyline.ts';
 import type { Road, Vec2 } from './types.ts';
 
 export const SIDEWALK_WIDTH = 2;
 export const CURB_HEIGHT = 0.12;
-const JUNCTION_CLEARANCE = 2.5;
+export const JUNCTION_CLEARANCE = 2.5;
 const MIN_SIDEWALK_LENGTH = 1;
 
 export function junctionCuts(roads: Road[]): (road: Road) => [number, number][] {
@@ -34,15 +34,7 @@ export function junctionCuts(roads: Road[]): (road: Road) => [number, number][] 
 }
 
 export function sidewalkSpans(road: Road, cuts: [number, number][]): [number, number][] {
-  const length = polylineLength(road.points);
-  const spans: [number, number][] = [];
-  let from = 0;
-  for (const [start, end] of [...cuts].sort((a, b) => a[0] - b[0])) {
-    if (start - from >= MIN_SIDEWALK_LENGTH) spans.push([from, start]);
-    from = Math.max(from, end);
-  }
-  if (length - from >= MIN_SIDEWALK_LENGTH) spans.push([from, length]);
-  return spans;
+  return openSpans(polylineLength(road.points), cuts, MIN_SIDEWALK_LENGTH);
 }
 
 export function sidewalkPieces(road: Road, cuts: [number, number][]): Vec2[][] {

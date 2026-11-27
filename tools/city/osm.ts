@@ -28,7 +28,7 @@ const TOWER_HEIGHT = 40;
 const DECO_MAX_HEIGHT = 25;
 const DECO_RADIUS = 150;
 const DECO_STREETS = new Set(['Ocean Drive', 'Collins Avenue']);
-const LANE_WIDTH = 3.3;
+export const LANE_WIDTH = 3.3;
 
 const HEIGHT_BY_BUILDING: Record<string, number> = {
   house: 6,
@@ -236,8 +236,10 @@ export function extractFeatures(osm: { elements: unknown[] }): Extraction {
     const points = toPoints(way.nodes);
     if (points.length < 2) continue;
     const lanes = Number(tags.lanes);
-    const width = spec.kind !== 'path' && Number.isFinite(lanes) && lanes > 0 ? lanes * LANE_WIDTH : spec.width;
+    const tagged = spec.kind !== 'path' && Number.isFinite(lanes) && lanes > 0;
+    const width = tagged ? lanes * LANE_WIDTH : spec.width;
     const drivable = spec.kind !== 'path';
+    const oneway = tags.oneway === 'yes' || tags.junction === 'roundabout';
     roads.push({
       id: way.id,
       name: tags.name ?? null,
@@ -245,7 +247,8 @@ export function extractFeatures(osm: { elements: unknown[] }): Extraction {
       width,
       drivable,
       sidewalks: drivable && spec.kind !== 'service' && tags.sidewalk !== 'no' && tags.sidewalk !== 'none',
-      oneway: tags.oneway === 'yes' || tags.junction === 'roundabout',
+      oneway,
+      lanes: tagged ? Math.floor(lanes) || 1 : oneway ? 1 : 2,
       points,
     });
   }

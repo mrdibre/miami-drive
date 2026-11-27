@@ -21,4 +21,6 @@ export const cityPalette = {
   residential: rgb('#e7dcc8'),
   roofLight: rgb('#d9d2c5'),
   roofDark: rgb('#6b6a66'),
+  paintWhite: rgb('#dedcd3'),
+  paintYellow: rgb('#dca22a'),
 };

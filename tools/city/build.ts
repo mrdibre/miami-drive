@@ -5,6 +5,7 @@ import { appendMesh, curbedStrip, emptyMesh, extrudeBuilding, flatPolygon, pushW
 import type { Color, MeshData } from './geometry.ts';
 import { createLandMask } from './landMask.ts';
 import type { LandMask } from './landMask.ts';
+import { junctionLayout, roadMarkings, wheelTracks } from './markings.ts';
 import { neonStrips } from './neon.ts';
 import { extractFeatures } from './osm.ts';
 import { cityPalette } from './palette.ts';
@@ -12,7 +13,8 @@ import { createFootprintIndex, createRoadClearance, placeLamps, placePalms } fro
 import type { FootprintIndex } from './placements.ts';
 import { polylineLength, samplePolyline } from './polyline.ts';
 import { bakeShoreField } from './shoreField.ts';
-import { buildTrafficGraph, laneOffsetOf } from './traffic.ts';
+import { laneOffsetOf } from './streetLayout.ts';
+import { buildTrafficGraph } from './traffic.ts';
 import { buildWalkwayGraph } from './walkways.ts';
 import { centroid, pointInRing, segmentsCross, signedArea } from './projection.ts';
 import { CURB_HEIGHT, SIDEWALK_WIDTH, junctionCuts, sidewalkPieces } from './sidewalks.ts';
@@ -54,6 +56,8 @@ interface Tile {
   facadeTop: number[];
   neon: MeshData;
   roads: MeshData;
+  wheelTracks: number[];
+  markings: MeshData;
   sidewalks: MeshData;
   ground: MeshData;
   skirt: MeshData;
@@ -84,7 +88,7 @@ function withinOneTile(ring: Ring): boolean {
 function tileAt(key: string): Tile {
   let tile = tiles.get(key);
   if (!tile) {
-    tile = { buildings: emptyMesh(), facade: [], facadeTop: [], neon: emptyMesh(), roads: emptyMesh(), sidewalks: emptyMesh(), ground: emptyMesh(), skirt: emptyMesh(), lamps: [], palms: [] };
+    tile = { buildings: emptyMesh(), facade: [], facadeTop: [], neon: emptyMesh(), roads: emptyMesh(), wheelTracks: [], markings: emptyMesh(), sidewalks: emptyMesh(), ground: emptyMesh(), skirt: emptyMesh(), lamps: [], palms: [] };
     tiles.set(key, tile);
   }
   return tile;
@@ -277,10 +281,18 @@ function main(): void {
 
   let roadRuns = 0;
   const cutsFor = junctionCuts(roads);
+  const junctions = junctionLayout(roads);
   for (const road of roads) {
     const color = road.drivable ? cityPalette.asphalt : cityPalette.sidewalk;
-    for (const run of tileRuns(road.points)) {
-      appendMesh(tileAt(run.key).roads, ribbon(run.points, road.width, ROAD_Y[road.kind], color));
+    const tracks = wheelTracks(road, junctions);
+    for (const run of tileRuns(tracks?.points ?? road.points)) {
+      const tile = tileAt(run.key);
+      const mesh = ribbon(run.points, road.width, ROAD_Y[road.kind], color);
+      for (let v = 0; v < mesh.positions.length; v += 3) {
+        const values = tracks ? tracks.at({ x: mesh.positions[v]!, z: mesh.positions[v + 2]! }) : [0, 0, 0];
+        tile.wheelTracks.push(...values.map((value) => round(value, 2)));
+      }
+      appendMesh(tile.roads, mesh);
       roadRuns++;
     }
     if (!road.sidewalks) continue;
@@ -333,6 +345,10 @@ function main(): void {
   const traffic = buildTrafficGraph(roads, features.signals, mask, footprints);
   const spawn = kerbSpawn(roads, mask, footprints, traffic.graph.junctions);
   const walkways = buildWalkwayGraph(roads, cutsFor, traffic.graph);
+  const stripes = roadMarkings(roads, junctions, walkways.graph, traffic, (road) => ROAD_Y[road.kind]);
+  for (const stripe of stripes) {
+    for (const run of tileRuns(stripe.points)) appendMesh(tileAt(run.key).markings, ribbon(run.points, stripe.width, stripe.y, stripe.color));
+  }
 
   rmSync(OUTPUT, { recursive: true, force: true });
   mkdirSync(`${OUTPUT}/tiles`, { recursive: true });
@@ -346,11 +362,12 @@ function main(): void {
   const toPairs = (points: Vec2[]): [number, number][] => points.map((p) => [round(p.x, 2), round(p.z, 2)]);
   for (const key of keys) {
     const tile = tiles.get(key)!;
-    const [buildingMesh, roadMesh, sidewalkMesh, groundMesh, neonMesh, skirtMesh] = [tile.buildings, tile.roads, tile.sidewalks, tile.ground, tile.neon, tile.skirt].map(roundedMesh);
+    const [buildingMesh, roadMesh, markingMesh, sidewalkMesh, groundMesh, neonMesh, skirtMesh] = [tile.buildings, tile.roads, tile.markings, tile.sidewalks, tile.ground, tile.neon, tile.skirt].map(roundedMesh);
     write(`${OUTPUT}/tiles/${key}.json`, {
       buildings: { ...buildingMesh, facade: tile.facade, facadeTop: tile.facadeTop },
       neon: neonMesh,
-      roads: roadMesh,
+      roads: { ...roadMesh, wheelTracks: tile.wheelTracks },
+      markings: markingMesh,
       sidewalks: sidewalkMesh,
       ground: groundMesh,
       skirt: skirtMesh,
@@ -398,6 +415,7 @@ function main(): void {
   const signalled = traffic.graph.junctions.filter((j) => j.signal).length;
   console.log(`traffic: ${traffic.lanes} lanes, ${traffic.connectors} connectors, ${traffic.graph.junctions.length} junctions (${traffic.clusteredNodes} OSM junction nodes merged into clusters; ${signalled} signalled from ${features.signals.length} OSM signals), ${traffic.tooTight} connectors under the minimum turn radius dropped, ${(traffic.keptLaneShare * 100).toFixed(1)}% of lane length kept after pruning`);
   console.log(`walkways: ${walkways.stats.edges} edges, ${walkways.stats.crossings} crossings, ${(walkways.stats.keptShare * 100).toFixed(1)}% of walkway length kept after pruning`);
+  console.log(`markings: ${stripes.length} stripes`);
   console.log(`spawn: (${spawn.x}, ${spawn.z}) yaw ${spawn.yaw} on ${SPAWN_STREET}`);
   console.log(`output: ${(bytes / 1024 / 1024).toFixed(1)} MB`);
   console.log(`build: ${((performance.now() - startedAt) / 1000).toFixed(1)} s`);

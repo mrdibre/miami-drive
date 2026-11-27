@@ -47,8 +47,9 @@ function pushFlatTriangle(mesh: MeshData, a: Vec2, b: Vec2, c: Vec2, y: number, 
 }
 
 function pushFlatQuad(mesh: MeshData, a: Vec2, b: Vec2, c: Vec2, d: Vec2, y: number, color: Color): void {
-  pushFlatTriangle(mesh, a, b, c, y, color);
-  pushFlatTriangle(mesh, a, c, d, y, color);
+  const up: [number, number, number] = [0, 1, 0];
+  const [ia, ib, ic, id] = [a, b, c, d].map((p) => pushVertex(mesh, p.x, y, p.z, up, color)) as [number, number, number, number];
+  mesh.indices.push(...(crossUp(a, b, c) >= 0 ? [ia, ib, ic] : [ia, ic, ib]), ...(crossUp(a, c, d) >= 0 ? [ia, ic, id] : [ia, id, ic]));
 }
 
 export function pushWall(mesh: MeshData, a: Vec2, b: Vec2, bottom: number, top: number, color: Color): void {

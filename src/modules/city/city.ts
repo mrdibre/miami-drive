@@ -14,12 +14,13 @@ import {
 import { vertexColor } from 'three/tsl';
 import { createFacadeMaterial } from './features/surfaces/facadeMaterial';
 import { createGroundMaterial, GROUND_SURFACES, groundSurfaceOf } from './features/surfaces/groundMaterial';
+import { createMarkingMaterial } from './features/surfaces/markingMaterial';
 import type { SceneryAssets } from './features/surfaces/sceneryAssets';
 import { createShoreTexture } from './features/surfaces/shoreField';
 import { createWater } from './features/surfaces/waterMaterial';
 import { nightFactor } from '../../shared/time/timeUniforms';
 import { palette } from '../../shared/theme/palette';
-import type { BuildingMesh, CityData, MeshArrays } from './model/cityData';
+import type { BuildingMesh, CityData, MeshArrays, RoadMesh } from './model/cityData';
 import { createLampPool, type LampPool } from './model/lampPool';
 
 export const WATER_LEVEL = -0.3;
@@ -63,6 +64,12 @@ function toGroundGeometry(mesh: MeshArrays): BufferGeometry {
     if (list.length > 0) geometry.addGroup(start, list.length, surface);
     start += list.length;
   });
+  return geometry;
+}
+
+function toRoadGeometry(mesh: RoadMesh): BufferGeometry {
+  const geometry = toGroundGeometry(mesh);
+  geometry.setAttribute('wheelTracks', new BufferAttribute(mesh.wheelTracks, 3));
   return geometry;
 }
 
@@ -110,15 +117,20 @@ export function createCityScene(city: CityData, assets: SceneryAssets): CityScen
   const pool = lampPool.texture;
   const shore = { texture: createShoreTexture(city.shore), area: city.shore };
   const surfaceMaterials = GROUND_SURFACES.map((surface) => createGroundMaterial(pool, bounds, shore, assets, surface));
+  const roadMaterials = GROUND_SURFACES.map((surface, i) => (surface === 'asphalt' ? createGroundMaterial(pool, bounds, shore, assets, surface, true) : surfaceMaterials[i]!));
+  const markings = createMarkingMaterial(pool, bounds, assets);
   const facade = createFacadeMaterial(assets);
   const neon = createNeonMaterial();
+  const addSurface = (geometry: BufferGeometry, material: Material | Material[]): void => {
+    const mesh = new Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
   for (const tile of tiles) {
-    for (const key of ['ground', 'roads', 'sidewalks'] as const) {
-      if (tile[key].indices.length === 0) continue;
-      const mesh = new Mesh(toGroundGeometry(tile[key]), surfaceMaterials);
-      mesh.receiveShadow = true;
-      group.add(mesh);
-    }
+    if (tile.ground.indices.length > 0) addSurface(toGroundGeometry(tile.ground), surfaceMaterials);
+    if (tile.roads.indices.length > 0) addSurface(toRoadGeometry(tile.roads), roadMaterials);
+    if (tile.sidewalks.indices.length > 0) addSurface(toGroundGeometry(tile.sidewalks), surfaceMaterials);
+    if (tile.markings.indices.length > 0) addSurface(toGeometry(tile.markings), markings);
     if (tile.skirt.indices.length > 0) {
       const skirt = new Mesh(toGeometry(tile.skirt), surfaceMaterials[GROUND_SURFACES.indexOf('sand')]);
       skirt.receiveShadow = true;

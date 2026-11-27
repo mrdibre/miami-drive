@@ -8,13 +8,19 @@ The code is a modular monolith with vertical slices; [docs/architecture.md](docs
 The game drives through South Beach, Miami, built from an OpenStreetMap snapshot (© OpenStreetMap contributors).
 `npm run city:build` turns the committed snapshot into `public/city/` (it runs before `dev` and `build`), and
 `npm run city:fetch` refreshes the snapshot from Overpass. The build also writes `traffic.json`, a lane graph
-(right-hand lanes, curved junction connectors and signalled stop lines, pruned to its largest strongly connected part)
+(one right-hand lane per direction, curved junction connectors and signalled stop lines, pruned to its largest strongly connected part)
 that the debug panel's `Traffic lanes` toggle draws. AI cars drive that graph around the player, stopping at the
 signals, taking turns at unsignalled junctions and braking for the player; the quality preset sets how many (`?bench` has
 none). Beside it, `walkways.json` is a pedestrian graph of sidewalk centrelines, corner joins, crosswalks (tied to the
 crossed road's signal group where a signalled junction is near) and footpaths, pruned to its largest connected part.
 Pedestrians walk it around the player, cross on red, run from danger, fall when a car hits them, and a driver
 pulled from a traffic car runs off; the quality preset sets how many.
+Road markings follow the same lane layout as the lane graph (`tools/city/streetLayout.ts`: the OSM `lanes=` count, else
+one lane per direction), so AI cars, which keep to the kerb lane, run between the lines: double yellow centre lines on
+two-way roads, dashed white lane dividers, white edge lines on major roads (yellow on the left of one-way ones), and
+at signalled junctions a white stop bar just ahead of where the AI cars stop, with a ladder crosswalk beyond it. Lines
+stop short of junctions, curve through sharp bends where the lane graph curves (breaking where the width changes), and wear through to the asphalt in the
+material. The road ribbons also carry wheel-track data, so the asphalt darkens and smooths along every painted lane.
 Ground surfaces use scanned CC0 textures from `public/assets/`, projected in world space since the city geometry has
 no UVs; `public/assets/ASSETS.md` records the source, author and licence of every file there. The beach blends dry,
 foot-trodden and wet scanned sand along the shore field, with a seaweed wrack line drawn in the material. They load behind the

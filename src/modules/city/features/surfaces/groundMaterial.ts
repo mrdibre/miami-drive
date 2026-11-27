@@ -1,6 +1,7 @@
 import { Color, MeshStandardNodeMaterial, type DataTexture, type Node, type Texture } from 'three/webgpu';
 import {
   abs,
+  attribute,
   cameraViewMatrix,
   color,
   dFdx,
@@ -117,6 +118,16 @@ const WRACK_COVER = 0.8;
 const WRACK_DETAIL_FREQUENCY = 9;
 const WRACK_COLOR: Rgb = [0.11, 0.085, 0.045];
 const WRACK_ROUGHNESS = 0.8;
+const WHEEL_HALF_GAUGE = 0.8;
+const WHEEL_TRACK_HALF_WIDTH = 0.4;
+const WHEEL_WANDER_FREQUENCY = 1 / 9;
+const WHEEL_WANDER_METERS = 0.12;
+const WHEEL_PATCH_FREQUENCY = 1 / 7;
+const WHEEL_DARKEN = 0.12;
+const WHEEL_ROUGHNESS = 0.07;
+const OIL_HALF_WIDTH = 0.35;
+const OIL_DARKEN = 0.07;
+const MIN_LANE_PITCH = 0.1;
 
 const facingUp = step(0.5, normalWorldGeometry.y);
 const alongWall = positionWorld.x.mul(normalWorldGeometry.z.negate()).add(positionWorld.z.mul(normalWorldGeometry.x));
@@ -200,6 +211,31 @@ function repairMask(): { patch: Node<'float'>; seam: Node<'float'> } {
   };
 }
 
+function wheelTrackMask(): { tracks: Node<'float'>; oil: Node<'float'> } {
+  const data = attribute('wheelTracks', 'vec3');
+  const wander = mx_noise_float(positionWorld.xz.mul(WHEEL_WANDER_FREQUENCY)).mul(WHEEL_WANDER_METERS);
+  const laneWidth = max(abs(data.y), MIN_LANE_PITCH);
+  const centredOnAxis = step(data.y, 0).mul(0.5);
+  const fromLane = abs(fract(abs(data.x).add(wander).div(laneWidth).add(centredOnAxis)).sub(0.5)).mul(laneWidth);
+  const presence = smoothstep(0, 1, data.z).mul(smoothstep(-0.6, 0.4, mx_noise_float(positionWorld.xz.mul(WHEEL_PATCH_FREQUENCY))));
+  return {
+    tracks: float(1).sub(smoothstep(WHEEL_TRACK_HALF_WIDTH * 0.25, WHEEL_TRACK_HALF_WIDTH, abs(fromLane.sub(WHEEL_HALF_GAUGE)))).mul(presence),
+    oil: float(1).sub(smoothstep(OIL_HALF_WIDTH * 0.3, OIL_HALF_WIDTH, fromLane)).mul(presence),
+  };
+}
+
+export function asphaltRelief(assets: SceneryAssets): { normal: Node<'vec3'>; occlusion: Node<'float'> } {
+  const sample = sampleSet(assets.asphalt, planar.div(SURFACES.asphalt.tileMeters));
+  return { normal: sample.normal, occlusion: sample.orm.r };
+}
+
+export function lampPoolLight(pool: DataTexture, bounds: CityManifest['bounds']): Node<'vec3'> {
+  const { width, height } = poolTextureSize(bounds);
+  const extent = vec2(width * POOL_TEXEL_METERS, height * POOL_TEXEL_METERS);
+  const poolUv = positionWorld.xz.sub(vec2(bounds.minX, bounds.minZ)).div(extent);
+  return color(palette.lampLight).mul(texture(pool, poolUv).r).mul(nightFactor.mul(POOL_STRENGTH));
+}
+
 function tinted(sample: SetSample, tint: Rgb): SetSample {
   return { ...sample, albedo: sample.albedo.mul(vec3(...tint)) };
 }
@@ -242,6 +278,7 @@ export function createGroundMaterial(
   shore: { texture: DataTexture; area: Shore },
   assets: SceneryAssets,
   surface: GroundSurface,
+  wheelTracks = false,
 ): MeshStandardNodeMaterial {
   const look = SURFACES[surface];
   const set = assets[look.set];
@@ -287,6 +324,12 @@ export function createGroundMaterial(
     darken = darken.mul(float(1).sub(wetSand.mul(WET_SAND_DARKEN)));
     finish = (roughness) => mix(roughness, float(WET_SAND_ROUGHNESS), wetSand);
   }
+  if (wheelTracks) {
+    const wear = wheelTrackMask();
+    const unworn = finish;
+    darken = darken.mul(float(1).sub(wear.tracks.mul(WHEEL_DARKEN)).sub(wear.oil.mul(OIL_DARKEN)));
+    finish = (roughness) => unworn(roughness.sub(wear.tracks.mul(WHEEL_ROUGHNESS)).max(MIN_ROUGHNESS));
+  }
 
   const tone = patches.mul(look.patchContrast).add(detail.mul(DETAIL_CONTRAST)).add(1).mul(panelTone);
   material.colorNode = sample.albedo
@@ -301,10 +344,6 @@ export function createGroundMaterial(
   const flat = smoothstep(FLAT_NORMAL_START, FLAT_NORMAL_END, normalWorldGeometry.y);
   const world = normalize(mix(normalWorldGeometry, normalize(sample.normal), flat));
   material.normalNode = cameraViewMatrix.mul(vec4(world, 0)).xyz;
-
-  const { width, height } = poolTextureSize(bounds);
-  const extent = vec2(width * POOL_TEXEL_METERS, height * POOL_TEXEL_METERS);
-  const poolUv = positionWorld.xz.sub(vec2(bounds.minX, bounds.minZ)).div(extent);
-  material.emissiveNode = color(palette.lampLight).mul(texture(pool, poolUv).r).mul(nightFactor.mul(POOL_STRENGTH));
+  material.emissiveNode = lampPoolLight(pool, bounds);
   return material;
 }

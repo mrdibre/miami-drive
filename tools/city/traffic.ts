@@ -1,6 +1,7 @@
 import type { LandMask } from './landMask.ts';
 import type { FootprintIndex } from './placements.ts';
 import { pointKey, polylineLength, slicePolyline } from './polyline.ts';
+import { laneOffsetOf, MAX_JOINT_TURN_COS, MAX_SHARED_OFFSET_STEP, MAX_TURN_COS, stopLineSetback, TRANSITION_SETBACK } from './streetLayout.ts';
 import type { Road, TrafficGraphData, TrafficKind, Vec2 } from './types.ts';
 
 const KINDS_SLOWEST_FIRST: readonly TrafficKind[] = ['local', 'secondary', 'major'];
@@ -10,10 +11,6 @@ const RIGHT_TURN_RADIUS = 5;
 const MIN_JUNCTION_LINK = 6;
 const CLUSTER_CHORD_LINK = 2 * MIN_JUNCTION_LINK;
 const SIGNAL_SNAP = 20;
-const TRANSITION_SETBACK = 8;
-const MAX_SHARED_OFFSET_STEP = 0.05;
-const MAX_TURN_COS = Math.cos((30 * Math.PI) / 180);
-const MAX_JOINT_TURN_COS = Math.cos((15 * Math.PI) / 180);
 const MIN_LANE_LENGTH = 2;
 const MIN_PIECE_LENGTH = 0.5;
 const DUPLICATE_POINT = 0.01;
@@ -67,6 +64,7 @@ interface Cluster {
 }
 
 interface Lane {
+  road: Road;
   points: Vec2[];
   kind: TrafficKind;
   startArm: string;
@@ -84,8 +82,15 @@ interface Segment {
   group: 0 | 1;
 }
 
+export interface StopLine {
+  road: Road;
+  end: Vec2;
+  direction: Vec2;
+}
+
 export interface TrafficBuild {
   graph: TrafficGraphData;
+  stopLines: StopLine[];
   lanes: number;
   connectors: number;
   clusteredNodes: number;
@@ -95,7 +100,6 @@ export interface TrafficBuild {
 
 export const isTrafficKind = (kind: string): kind is TrafficKind => (KINDS_SLOWEST_FIRST as readonly string[]).includes(kind);
 const slower = (a: TrafficKind, b: TrafficKind): TrafficKind => (KINDS_SLOWEST_FIRST.indexOf(a) <= KINDS_SLOWEST_FIRST.indexOf(b) ? a : b);
-export const laneOffsetOf = (road: Road): number => (road.oneway ? 0 : road.width / 4);
 const armKey = (piece: number, atStart: boolean): string => `${piece}:${atStart ? 's' : 'e'}`;
 
 function direction(from: Vec2, to: Vec2): Vec2 {
@@ -336,9 +340,9 @@ function buildLanes(pieces: Piece[], nodes: Map<string, GraphNode>, innerPieces:
     const centre = dedupe(slicePolyline(piece.points, from, length - to), DUPLICATE_POINT);
     if (centre.length < 2) return;
     const offset = laneOffsetOf(road);
-    lanes.push({ points: offsetPolyline(centre, offset), kind, startArm: armKey(i, true), endArm: armKey(i, false), endKey: piece.endKey, offset });
+    lanes.push({ road, points: offsetPolyline(centre, offset), kind, startArm: armKey(i, true), endArm: armKey(i, false), endKey: piece.endKey, offset });
     if (twoWay) {
-      lanes.push({ points: offsetPolyline([...centre].reverse(), offset), kind, startArm: armKey(i, false), endArm: armKey(i, true), endKey: piece.startKey, offset });
+      lanes.push({ road, points: offsetPolyline([...centre].reverse(), offset), kind, startArm: armKey(i, false), endArm: armKey(i, true), endKey: piece.startKey, offset });
     }
   });
   return lanes;
@@ -450,6 +454,24 @@ export function buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask
     return [...seen];
   };
 
+  const memberCluster = clusters.flatMap((cluster, id) => cluster.members.map((key) => ({ point: nodes.get(key)!.point, id })));
+  for (const signal of signals) {
+    let best = -1;
+    let bestDistance = SIGNAL_SNAP;
+    for (const { point, id } of memberCluster) {
+      const distance = Math.hypot(point.x - signal.x, point.z - signal.z);
+      if (distance <= bestDistance) {
+        best = id;
+        bestDistance = distance;
+      }
+    }
+    if (best >= 0) clusters[best]!.signal = true;
+  }
+  for (const node of nodes.values()) {
+    if (node.junction < 0 || !clusters[node.junction]!.signal) continue;
+    node.trim = Math.max(node.trim, stopLineSetback(Math.max(...node.arms.map((arm) => pieces[arm.piece]!.road.width / 2))));
+  }
+
   const lanes = buildLanes(pieces, nodes, innerPieces);
   const arriving = new Map<string, number>();
   const leaving = new Map<string, number>();
@@ -535,19 +557,6 @@ export function buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask
     }
   }
 
-  const memberCluster = clusters.flatMap((cluster, id) => cluster.members.map((key) => ({ point: nodes.get(key)!.point, id })));
-  for (const signal of signals) {
-    let best = -1;
-    let bestDistance = SIGNAL_SNAP;
-    for (const { point, id } of memberCluster) {
-      const distance = Math.hypot(point.x - signal.x, point.z - signal.z);
-      if (distance <= bestDistance) {
-        best = id;
-        bestDistance = distance;
-      }
-    }
-    if (best >= 0) clusters[best]!.signal = true;
-  }
   const approaches = new Map<number, Segment[]>();
   for (const segment of segments) {
     if (segment.endJunction < 0 || !clusters[segment.endJunction]!.signal) continue;
@@ -560,6 +569,9 @@ export function buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask
     lanes.reduce((sum, lane, i) => sum + (keep(i) ? polylineLength(lane.points) : 0), 0);
   const keptLaneShare = laneLength((i) => kept[i]!) / laneLength(() => true);
   const keptLanes = kept.filter((keep, i) => keep && i < lanes.length).length;
+  const stopLines = lanes
+    .filter((_, i) => kept[i] && segments[i]!.endJunction >= 0 && clusters[segments[i]!.endJunction]!.signal)
+    .map((lane) => ({ road: lane.road, end: lane.points.at(-1)!, direction: endDirection(lane.points) }));
 
   const segmentIndex = new Map<number, number>();
   segments.forEach((_, i) => {
@@ -592,6 +604,7 @@ export function buildTrafficGraph(roads: Road[], signals: Vec2[], mask: LandMask
     });
   return {
     graph: { junctions: outJunctions, segments: outSegments },
+    stopLines,
     lanes: keptLanes,
     connectors: outSegments.length - keptLanes,
     clusteredNodes: clusters.filter((cluster) => cluster.members.length > 1).reduce((sum, cluster) => sum + cluster.members.length, 0),
