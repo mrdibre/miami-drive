@@ -1,7 +1,7 @@
 import { palette } from '../../shared/theme/palette';
 import './hud.css';
 
-export function createLoadingOverlay(root: HTMLElement, text: string, modifier?: 'report'): { remove(): void } {
+export function createLoadingOverlay(root: HTMLElement, text: string, modifier?: 'report'): { setText(text: string): void; remove(): void } {
   const element = document.createElement('div');
   element.className = modifier ? `loading loading--${modifier}` : 'loading';
   element.style.setProperty('--loading-cream', palette.cream);
@@ -11,5 +11,10 @@ export function createLoadingOverlay(root: HTMLElement, text: string, modifier?:
   element.style.setProperty('--loading-violet', palette.violet);
   element.textContent = text;
   root.appendChild(element);
-  return { remove: () => element.remove() };
+  return {
+    setText: (value) => {
+      element.textContent = value;
+    },
+    remove: () => element.remove(),
+  };
 }

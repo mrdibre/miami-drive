@@ -13,7 +13,8 @@ import {
 } from 'three/webgpu';
 import { vertexColor } from 'three/tsl';
 import { createFacadeMaterial } from './features/surfaces/facadeMaterial';
-import { createGroundMaterial } from './features/surfaces/groundMaterial';
+import { createGroundMaterial, GROUND_SURFACES, groundSurfaceOf } from './features/surfaces/groundMaterial';
+import type { SceneryAssets } from './features/surfaces/sceneryAssets';
 import { createShoreTexture } from './features/surfaces/shoreField';
 import { createWater } from './features/surfaces/waterMaterial';
 import { nightFactor } from '../../shared/time/timeUniforms';
@@ -44,6 +45,24 @@ function toGeometry(mesh: MeshArrays): BufferGeometry {
   geometry.setAttribute('color', new BufferAttribute(mesh.colors, 3));
   geometry.setIndex(new BufferAttribute(mesh.indices, 1));
   geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function toGroundGeometry(mesh: MeshArrays): BufferGeometry {
+  const geometry = toGeometry(mesh);
+  const { colors, indices } = mesh;
+  const bySurface = GROUND_SURFACES.map(() => [] as number[]);
+  for (let i = 0; i < indices.length; i += 3) {
+    const c = indices[i]! * 3;
+    const surface = GROUND_SURFACES.indexOf(groundSurfaceOf(colors[c]!, colors[c + 1]!, colors[c + 2]!));
+    bySurface[surface]!.push(indices[i]!, indices[i + 1]!, indices[i + 2]!);
+  }
+  geometry.setIndex(new BufferAttribute(Uint32Array.from(bySurface.flat()), 1));
+  let start = 0;
+  bySurface.forEach((list, surface) => {
+    if (list.length > 0) geometry.addGroup(start, list.length, surface);
+    start += list.length;
+  });
   return geometry;
 }
 
@@ -81,7 +100,7 @@ export interface CityScene {
   lampPool: LampPool;
 }
 
-export function createCityScene(city: CityData): CityScene {
+export function createCityScene(city: CityData, assets: SceneryAssets): CityScene {
   const group = new Group();
   const tiles = [...city.tiles.values()];
   const lamps = tiles.map((tile) => tile.lamps);
@@ -90,21 +109,20 @@ export function createCityScene(city: CityData): CityScene {
   const lampPool = createLampPool(bounds, lamps);
   const pool = lampPool.texture;
   const shore = { texture: createShoreTexture(city.shore), area: city.shore };
-  const dry = createGroundMaterial(pool, bounds, shore, { asphalt: false, grain: true });
-  const groundLayers = [
-    ['ground', dry],
-    ['skirt', dry],
-    ['roads', createGroundMaterial(pool, bounds, shore, { asphalt: true, grain: false })],
-    ['sidewalks', dry],
-  ] as const;
+  const surfaceMaterials = GROUND_SURFACES.map((surface) => createGroundMaterial(pool, bounds, shore, assets, surface));
   const facade = createFacadeMaterial();
   const neon = createNeonMaterial();
   for (const tile of tiles) {
-    for (const [key, material] of groundLayers) {
+    for (const key of ['ground', 'roads', 'sidewalks'] as const) {
       if (tile[key].indices.length === 0) continue;
-      const mesh = new Mesh(toGeometry(tile[key]), material);
+      const mesh = new Mesh(toGroundGeometry(tile[key]), surfaceMaterials);
       mesh.receiveShadow = true;
       group.add(mesh);
+    }
+    if (tile.skirt.indices.length > 0) {
+      const skirt = new Mesh(toGeometry(tile.skirt), surfaceMaterials[GROUND_SURFACES.indexOf('sand')]);
+      skirt.receiveShadow = true;
+      group.add(skirt);
     }
     if (tile.neon.indices.length > 0) group.add(new Mesh(toGeometry(tile.neon), neon));
     if (tile.buildings.indices.length === 0) continue;

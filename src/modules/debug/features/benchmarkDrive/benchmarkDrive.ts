@@ -11,7 +11,7 @@ export interface BenchmarkDrive {
   place(car: SnapshotCar, sample: BenchSample): void;
 }
 
-export function createBenchmarkDrive(manifest: CityManifest, qualityLabel: () => string): BenchmarkDrive | null {
+export function createBenchmarkDrive(manifest: CityManifest, qualityLabel: () => string, hour = BENCH_HOUR): BenchmarkDrive | null {
   const bench = createBenchmark(manifest, qualityLabel);
   if (!bench) return null;
   let settleDrop: number | null = null;
@@ -21,7 +21,7 @@ export function createBenchmarkDrive(manifest: CityManifest, qualityLabel: () =>
     },
     start: bench.start,
     hold(clock) {
-      clock.setHour(BENCH_HOUR);
+      clock.setHour(hour);
       clock.timeScale = 0;
     },
     sample(dt, gpuMs, clock) {

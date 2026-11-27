@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Quaternion, Vector3 } from 'three/webgpu';
+import { Quaternion, Vector3, type Object3D } from 'three/webgpu';
 import { createChaseCamera } from '../modules/camera';
 import { createFixedStepper } from '../shared/time/fixedStepper';
 import { createGameClock } from '../shared/time/gameClock';
@@ -73,11 +73,14 @@ import {
   defaultBreakablesConfig,
   LAMP_HEIGHT,
   loadCity,
+  loadSceneryAssets,
+  setSceneryAnisotropy,
   WATER_LEVEL,
   type CityData,
   type CityScene,
   type LampPosts,
   type RoadIndex,
+  type SceneryAssets,
   type StreetLights,
 } from '../modules/city';
 import { createSky } from '../modules/environment';
@@ -91,6 +94,7 @@ const WRECK_VISIBILITY_RADIUS = 3;
 const KERB_CLEARANCE = 0.3;
 const CAR_QUERY_GROUPS = queryGroups(GROUP_CAR);
 const LOADING_TEXT = 'Carregando a cidade…';
+const LOADING_PROGRESS_DELAY_MS = 1500;
 
 const asCityLoadError = (cause: unknown): never => {
   throw new CityLoadError({ cause });
@@ -113,6 +117,8 @@ export async function startGame(host: HTMLElement): Promise<void> {
   let bench: BenchmarkDrive | null = null;
   let trafficGraph: TrafficGraph | null = null;
   let walkwayGraph: WalkwayGraph | null = null;
+  let sceneryAssets: SceneryAssets | null = null;
+  let loading: ReturnType<typeof createLoadingOverlay> | null = null;
   const hitByLampPost = (body: RAPIER.RigidBody) => {
     for (const { vehicle } of cars) {
       if (vehicle.body === body) carDamage.hit(vehicle, defaultDamageConfig.lampPostHit, 0, vehicle.cfg.chassis.halfExtents.z);
@@ -122,20 +128,28 @@ export async function startGame(host: HTMLElement): Promise<void> {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
   } else {
-    const loading = createLoadingOverlay(document.body, LOADING_TEXT);
+    const overlay = createLoadingOverlay(document.body, LOADING_TEXT);
+    loading = overlay;
+    const loadStart = performance.now();
+    const showProgress = (fraction: number) => {
+      if (performance.now() - loadStart > LOADING_PROGRESS_DELAY_MS) overlay.setText(`${LOADING_TEXT} ${Math.round(fraction * 100)}%`);
+    };
     let city: CityData;
     let trafficData: TrafficGraphData;
     let walkwayData: WalkwayGraphData;
     let lampPool: CityScene['lampPool'];
+    let assets: SceneryAssets;
     try {
-      [city, trafficData, walkwayData] = await loadCityAndGraphs();
+      [[city, trafficData, walkwayData], assets] = await Promise.all([loadCityAndGraphs(), loadSceneryAssets(showProgress).catch(asCityLoadError)]);
       addCityColliders(world, city);
-      cityScene = createCityScene(city);
+      cityScene = createCityScene(city, assets);
       lampPool = cityScene.lampPool;
       scene.add(cityScene.group);
-    } finally {
-      loading.remove();
+    } catch (error) {
+      overlay.remove();
+      throw error;
     }
+    sceneryAssets = assets;
     const lamps = [...city.tiles.values()].map((tile) => tile.lamps);
     lampPosts = createLampPosts(world, lamps, defaultCarConfig.chassis.halfExtents, defaultBreakablesConfig.lamps, lampPool.setLit, hitByLampPost);
     scene.add(lampPosts.group);
@@ -146,7 +160,12 @@ export async function startGame(host: HTMLElement): Promise<void> {
     walkwayGraph = createWalkwayGraph(walkwayData);
     createAttribution(document.body, city.manifest.attribution);
     if (params.has('bench')) {
-      bench = createBenchmarkDrive(city.manifest, () => `${QUALITY_PRESETS[quality].label} · resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`);
+      const hour = Number.parseFloat(params.get('bench') ?? '');
+      bench = createBenchmarkDrive(
+        city.manifest,
+        () => `${QUALITY_PRESETS[quality].label} · resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`,
+        Number.isFinite(hour) ? hour : undefined,
+      );
     }
     const { x, z, yaw } = bench?.start ?? city.manifest.spawn;
     spawn = { position: { x, y: 1, z }, yaw };
@@ -228,9 +247,13 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const post = createPostProcessing(renderer, scene, camera);
   // The renderer's animation loop would zero the counters before the debug panel reads them.
   renderer.info.autoReset = false;
+  const maxAnisotropy = renderer.getMaxAnisotropy();
+  const scenery = sceneryAssets && {
+    setAnisotropy: (anisotropy: number) => setSceneryAnisotropy(sceneryAssets, Math.min(anisotropy, maxAnisotropy)),
+  };
   const setQuality = (level: QualityLevel) => {
     quality = level;
-    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene, traffic, pedestrians });
+    applyQuality(level, { setPixelRatioCap, sky, post, water: cityScene, scenery, traffic, pedestrians });
   };
   setQuality(quality);
   const cameraCut = {
@@ -499,5 +522,18 @@ export async function startGame(host: HTMLElement): Promise<void> {
     }
     requestAnimationFrame(frame);
   };
+  // One unculled frame behind the loading overlay compiles every pipeline and uploads every texture, so nothing stalls the first time it comes into view.
+  const culled: Object3D[] = [];
+  scene.traverse((object) => {
+    if (!object.frustumCulled) return;
+    object.frustumCulled = false;
+    culled.push(object);
+  });
+  try {
+    advanceFrame(performance.now());
+  } finally {
+    for (const object of culled) object.frustumCulled = true;
+    loading?.remove();
+  }
   requestAnimationFrame(frame);
 }

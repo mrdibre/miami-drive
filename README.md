@@ -15,6 +15,11 @@ none). Beside it, `walkways.json` is a pedestrian graph of sidewalk centrelines,
 crossed road's signal group where a signalled junction is near) and footpaths, pruned to its largest connected part.
 Pedestrians walk it around the player, cross on red, run from danger, fall when a car hits them, and a driver
 pulled from a traffic car runs off; the quality preset sets how many.
+Ground surfaces use scanned CC0 textures from `public/assets/`, projected in world space since the city geometry has
+no UVs; `public/assets/ASSETS.md` records the source, author and licence of every file there. The beach blends dry,
+foot-trodden and wet scanned sand along the shore field, with a seaweed wrack line drawn in the material. They load behind the
+loading overlay, and one frame rendered there with culling off compiles every shader and uploads every texture before
+play starts.
 Cars take damage from crashes, then smoke, catch fire and explode, throwing people and cars nearby.
 You and the pedestrians have health: hard hits and blasts hurt, the player regenerates, and pedestrians do not and can die. Dying fades the player out and respawns them on foot on the nearest street, at full health.
 Add `?pista` to the URL for the test track.
@@ -93,7 +98,7 @@ post-processing. It reads `-` when the browser or adapter lacks the `timestamp-q
 physics run before the span opens, but CPU time spent encoding the passes inside it still counts, so it is
 an upper bound on GPU work rather than an exact figure.
 
-Add `?bench` to the URL for the benchmark drive. It fixes the clock at night, waits for shaders and
+Add `?bench` to the URL for the benchmark drive. It fixes the clock at night (`?bench=12` fixes it at that hour instead), waits for shaders and
 environment bakes, then moves the car at a steady speed up Ocean Drive and on toward Collins Avenue,
 without stepping physics and ignoring player input; `src/modules/debug/features/benchmarkDrive/benchmark.ts` holds the hour, speed and
 duration. At the end an overlay and a
