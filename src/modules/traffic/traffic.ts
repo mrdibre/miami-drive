@@ -2,7 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { Quaternion, Vector3, type Camera, type Scene } from 'three/webgpu';
 import { PARKED_INPUT } from '../../shared/input/input';
 import { palette } from '../../shared/theme/palette';
-import { captureSnapshot, defaultCarConfig, createVehicle, createVehicleLights, createVehicleView, type Vehicle } from '../vehicle';
+import { captureSnapshot, defaultCarConfig, createVehicle, createVehicleLights, createVehicleView, type CarModel, type Vehicle } from '../vehicle';
 import { MAX_TRAFFIC_CARS, type TrafficConfig } from './config';
 import type { TrafficGraph } from './model/trafficGraph';
 import type { Car, Driver, SignalState, Slot, TrafficObstacles } from './model/types';
@@ -18,6 +18,7 @@ const DRIVER_DOOR_Z = -0.3;
 
 export interface Traffic {
   readonly cars: readonly Car[];
+  readonly fleet: readonly Car[];
   readonly trafficCount: number;
   readonly recyclableCount: number;
   setTarget(count: number): void;
@@ -42,6 +43,7 @@ export function createTraffic(
   graph: TrafficGraph,
   cfg: TrafficConfig,
   playerCar: Car,
+  carModels: readonly CarModel[],
   waterLevel: number | null,
   onDriverOut: (car: Car, x: number, z: number) => void,
 ): Traffic {
@@ -64,13 +66,13 @@ export function createTraffic(
   for (let i = 0; i < MAX_TRAFFIC_CARS; i++) {
     const vehicle = createVehicle(world, defaultCarConfig, IDLE_SPAWN, waterLevel);
     vehicle.setEnabled(false);
-    const view = createVehicleView(defaultCarConfig, palette.trafficBodies[i % palette.trafficBodies.length]);
+    const view = createVehicleView(defaultCarConfig, carModels[i % carModels.length], palette.trafficBodies[i % palette.trafficBodies.length]);
     view.root.visible = false;
     scene.add(view.root);
     const car: Car = {
       vehicle,
       view,
-      lights: createVehicleLights(defaultCarConfig, view.root, { beams: false }),
+      lights: createVehicleLights(view, { beams: false }),
       snapshot: { position: new Vector3(), quaternion: new Quaternion() },
       role: 'traffic',
       driver: null,
@@ -119,6 +121,7 @@ export function createTraffic(
 
   return {
     cars,
+    fleet: slots.map((slot) => slot.car),
     get trafficCount() {
       return spawning.countTraffic(false);
     },

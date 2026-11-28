@@ -1,0 +1,65 @@
+{
+ "name": "f40",
+ "length": 4.36,
+ "front": "-Y",
+ "paint": [
+  "material"
+ ],
+ "glass": [
+  "glass",
+  "window"
+ ],
+ "caliper": [
+  "calip"
+ ],
+ "lod0_tris": 110000,
+ "lod1_tris": 22000,
+ "lod2_tris": 5000,
+ "split_faces_over": 3.0,
+ "hood_hinge": "rear",
+ "regions": {
+  "bumperF_depth": 0.45,
+  "bumperF_top": 0.5,
+  "bumperR_depth": 0.35,
+  "bumperR_top": 0.55,
+  "door_rear_off": 0.5,
+  "door_front_off": 0.1,
+  "door_z": [
+   0.22,
+   1.0
+  ],
+  "door_x": 0.7,
+  "door_glass_x": 0.55,
+  "hood_y": [
+   0.7,
+   2.6
+  ],
+  "hood_x": 0.99,
+  "hood_z": 0.35,
+  "trunk_y": [
+   -2.4,
+   -0.6
+  ],
+  "trunk_x": 0.99,
+  "trunk_z": 0.75
+ },
+ "interior": [
+  "cockpit",
+  "skin",
+  "display",
+  "pedal",
+  "gauge",
+  "strelki",
+  "tappetini",
+  "sheft",
+  "estra",
+  "mechanics"
+ ],
+ "lod0_material_ratio": {
+  "Cockpit": 0.4,
+  "Mechanics": 0.5
+ },
+ "drop_materials": [
+  "GridD"
+ ]
+}

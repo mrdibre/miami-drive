@@ -1,0 +1,5 @@
+{"name": "gto288", "length": 4.29, "front": "+Y", "paint": ["headlightframer0031"], "glass": ["windshield", "doorglass"], "caliper": ["calip"],
+ "interior": ["seat"], "lod0_tris": 100000, "lod1_tris": 22000, "lod2_tris": 5000, "split_faces_over": 1.3, "hood_hinge": "rear",
+ "regions": {"bumperF_depth": 0.35, "bumperF_top": 0.45, "bumperR_depth": 0.3, "bumperR_top": 0.5,
+   "door_rear_off": 0.55, "door_front_off": 0.12, "door_z": [0.2, 1.05], "door_x": 0.75, "door_glass_x": 0.55,
+   "hood_y": [0.55, 2.6], "hood_x": 0.62, "hood_z": 0.5, "trunk_y": [-2.4, -0.75], "trunk_x": 0.65, "trunk_z": 0.8}}

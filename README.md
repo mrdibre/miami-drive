@@ -39,6 +39,13 @@ deco shopfronts, eyebrows over deco windows and parapet fins on long deco walls,
 mid-rises, on walls that face a street and in step with the facade shader's window grid; on those walls the shader
 stops painting its own eyebrows, balconies and fins. Textures load behind the loading overlay, and one frame rendered
 there with culling off compiles every shader and uploads every texture before play starts.
+The cars are Sketchfab models (CC BY, credited in `public/assets/ASSETS.md`), the player's and the traffic's alike;
+traffic rotates through them and repaints each one. `tools/cars/prepare_car.py` re-cuts a downloaded model in headless
+Blender (`blender -b --python tools/cars/prepare_car.py -- <source.glb> <out.glb> tools/cars/configs/<car>.json`):
+it scales and orients it, finds the wheels, splits the body into named parts (`hood`, `trunk`, `door_L`/`door_R`,
+`bumper_F`/`bumper_R`, wheels and calipers) with their hinge pivots for later damage, and adds two lighter levels of
+detail with merged materials. Each config holds the region boxes that decide which piece goes to which part. In game
+each model is scaled to the physics wheelbase and its wheels follow the suspension; the levels swap with distance.
 Cars take damage from crashes, then smoke, catch fire and explode, throwing people and cars nearby.
 You and the pedestrians have health: hard hits and blasts hurt, the player regenerates, and pedestrians do not and can die. Dying fades the player out and respawns them on foot on the nearest street, at full health.
 Add `?pista` to the URL for the test track.

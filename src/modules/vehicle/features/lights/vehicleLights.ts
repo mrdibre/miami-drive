@@ -1,9 +1,9 @@
 import { color, uniform } from 'three/tsl';
-import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardNodeMaterial, Object3D, SpotLight, type Node } from 'three/webgpu';
+import { BoxGeometry, MathUtils, Mesh, MeshStandardNodeMaterial, Object3D, SpotLight, type Node } from 'three/webgpu';
 import { nightFactor } from '../../../../shared/time/timeUniforms';
 import { palette } from '../../../../shared/theme/palette';
-import type { CarConfig } from '../../config';
 import type { DamageState, LampId } from '../../model/damage';
+import type { VehicleView } from '../../model/vehicleView';
 
 const BEAM_INTENSITY = 250;
 const BEAM_ANGLE = 0.5;
@@ -11,8 +11,8 @@ const BEAM_PENUMBRA = 0.6;
 const BEAM_DISTANCE = 80;
 const BEAM_DECAY = 2;
 const BEAM_TARGET = { y: -1, z: -25 };
-const CORNER_INSET = 0.25;
-const LAMP_SIZE = { x: 0.3, y: 0.12, z: 0.06 };
+const LAMP_SIZE = { x: 0.22, y: 0.07, z: 0.04 };
+const LAMP_PROUD = 0.02;
 const HEAD_ON_GLOW = 3;
 const HEAD_OFF_GLOW = 0.2;
 const TAIL_ON_GLOW = 0.8;
@@ -32,25 +32,23 @@ export interface VehicleLights {
   update(brake: number, damage: DamageState): void;
 }
 
-export function createVehicleLights(cfg: CarConfig, root: Group, { beams: withBeams }: { beams: boolean }): VehicleLights {
-  const { halfExtents } = cfg.chassis;
-  const cornerX = halfExtents.x - CORNER_INSET;
+export function createVehicleLights({ root, lamps }: VehicleView, { beams: withBeams }: { beams: boolean }): VehicleLights {
   const lampGeometry = new BoxGeometry(LAMP_SIZE.x, LAMP_SIZE.y, LAMP_SIZE.z);
 
-  const lamp = (id: LampId, hex: string, x: number, z: number, offGlow: number) => {
+  const lamp = (id: LampId, hex: string, side: number, anchor: VehicleView['lamps']['head'], outward: number, offGlow: number) => {
     const glow = uniform(offGlow);
     const mesh = new Mesh(lampGeometry, createLampMaterial(hex, glow));
-    mesh.position.set(x, 0, z);
+    mesh.position.set(side * anchor.x, anchor.y, anchor.z + outward * LAMP_PROUD);
     root.add(mesh);
     return { id, glow, mesh };
   };
   const heads = [
-    lamp('headLeft', palette.headlight, -cornerX, -halfExtents.z, HEAD_OFF_GLOW),
-    lamp('headRight', palette.headlight, cornerX, -halfExtents.z, HEAD_OFF_GLOW),
+    lamp('headLeft', palette.headlight, -1, lamps.head, -1, HEAD_OFF_GLOW),
+    lamp('headRight', palette.headlight, 1, lamps.head, -1, HEAD_OFF_GLOW),
   ];
   const tails = [
-    lamp('tailLeft', palette.tailLight, -cornerX, halfExtents.z, TAIL_OFF_GLOW),
-    lamp('tailRight', palette.tailLight, cornerX, halfExtents.z, TAIL_OFF_GLOW),
+    lamp('tailLeft', palette.tailLight, -1, lamps.tail, 1, TAIL_OFF_GLOW),
+    lamp('tailRight', palette.tailLight, 1, lamps.tail, 1, TAIL_OFF_GLOW),
   ];
 
   const beams = withBeams
@@ -58,7 +56,7 @@ export function createVehicleLights(cfg: CarConfig, root: Group, { beams: withBe
         const beam = new SpotLight(palette.headlight, 0, BEAM_DISTANCE, BEAM_ANGLE, BEAM_PENUMBRA, BEAM_DECAY);
         beam.position.copy(mesh.position);
         const target = new Object3D();
-        target.position.set(mesh.position.x, BEAM_TARGET.y, BEAM_TARGET.z);
+        target.position.set(mesh.position.x, mesh.position.y + BEAM_TARGET.y, BEAM_TARGET.z);
         beam.target = target;
         root.add(beam, target);
         return { id, beam };

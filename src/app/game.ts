@@ -60,6 +60,8 @@ import {
   defaultCarConfig,
   defaultDamageConfig,
   defaultFireConfig,
+  loadCarModels,
+  type CarModel,
 } from '../modules/vehicle';
 import {
   addCityColliders,
@@ -124,15 +126,28 @@ export async function startGame(host: HTMLElement): Promise<void> {
       if (vehicle.body === body) carDamage.hit(vehicle, defaultDamageConfig.lampPostHit, 0, vehicle.cfg.chassis.halfExtents.z);
     }
   };
+  const loadProgress = { scenery: 0, cars: 0 };
+  let onLoadProgress = () => {};
+  const carModelsLoad = loadCarModels((fraction) => {
+    loadProgress.cars = fraction;
+    onLoadProgress();
+  });
+  let carModels: CarModel[];
   if (params.has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
+    carModels = await carModelsLoad;
   } else {
     const overlay = createLoadingOverlay(document.body, LOADING_TEXT);
     loading = overlay;
     const loadStart = performance.now();
-    const showProgress = (fraction: number) => {
+    onLoadProgress = () => {
+      const fraction = (loadProgress.scenery + loadProgress.cars) / 2;
       if (performance.now() - loadStart > LOADING_PROGRESS_DELAY_MS) overlay.setText(`${LOADING_TEXT} ${Math.round(fraction * 100)}%`);
+    };
+    const showProgress = (fraction: number) => {
+      loadProgress.scenery = fraction;
+      onLoadProgress();
     };
     let city: CityData;
     let trafficData: TrafficGraphData;
@@ -140,7 +155,11 @@ export async function startGame(host: HTMLElement): Promise<void> {
     let lampPool: CityScene['lampPool'];
     let assets: SceneryAssets;
     try {
-      [[city, trafficData, walkwayData], assets] = await Promise.all([loadCityAndGraphs(), loadSceneryAssets(showProgress).catch(asCityLoadError)]);
+      [[city, trafficData, walkwayData], assets, carModels] = await Promise.all([
+        loadCityAndGraphs(),
+        loadSceneryAssets(showProgress).catch(asCityLoadError),
+        carModelsLoad.catch(asCityLoadError),
+      ]);
       addCityColliders(world, city);
       const { waterCells, seabedCells } = QUALITY_PRESETS[quality];
       cityScene = createCityScene(city, assets, { water: waterCells, seabed: seabedCells });
@@ -175,12 +194,12 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const carDamage = createCarDamage(world, defaultDamageConfig, !bench);
   const carFire = createCarFire(scene, carDamage, defaultFireConfig);
 
-  const ownView = createVehicleView(defaultCarConfig);
+  const ownView = createVehicleView(defaultCarConfig, carModels[0]);
   scene.add(ownView.root);
   const ownCar: Car = {
     vehicle: createVehicle(world, defaultCarConfig, spawn, roadIndex ? WATER_LEVEL : null),
     view: ownView,
-    lights: createVehicleLights(defaultCarConfig, ownView.root, { beams: true }),
+    lights: createVehicleLights(ownView, { beams: true }),
     snapshot: { position: new Vector3(), quaternion: new Quaternion() },
     role: 'player',
     driver: null,
@@ -204,7 +223,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   captureSnapshot(ownCar);
   const traffic: Traffic | null =
     trafficGraph && !bench
-      ? createTraffic(world, scene, trafficGraph, defaultTrafficConfig, ownCar, WATER_LEVEL, (car, x, z) => {
+      ? createTraffic(world, scene, trafficGraph, defaultTrafficConfig, ownCar, carModels, WATER_LEVEL, (car, x, z) => {
           const p = car.vehicle.body.translation();
           pedestrians?.spawnFleeing(x, z, x - p.x, z - p.z);
         })
@@ -525,6 +544,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   };
   // One unculled frame behind the loading overlay compiles every pipeline and uploads every texture, so nothing stalls the first time it comes into view.
   // Palm, detail and prop shadows are on for it too, so a later preset that turns them on does not compile their shadow pipelines mid-play.
+  // Every car shows all its detail levels for it, hidden traffic included, so a level change never compiles a pipeline either.
   const culled: Object3D[] = [];
   scene.traverse((object) => {
     if (!object.frustumCulled) return;
@@ -533,9 +553,12 @@ export async function startGame(host: HTMLElement): Promise<void> {
   });
   cityScene?.setPalmShadows(true);
   cityScene?.setDetailShadows(true);
+  const fleet = traffic ? traffic.fleet : [ownCar];
+  for (const car of fleet) car.view.showEveryLevel(true);
   try {
     advanceFrame(performance.now());
   } finally {
+    for (const car of fleet) car.view.showEveryLevel(false);
     for (const object of culled) object.frustumCulled = true;
     cityScene?.setPalmShadows(QUALITY_PRESETS[quality].palmShadows);
     cityScene?.setDetailShadows(QUALITY_PRESETS[quality].detailShadows);

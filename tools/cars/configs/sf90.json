@@ -1,0 +1,6 @@
+{"name": "sf90", "length": 4.85, "front": "-Y", "paint": ["Paint_Material"], "glass": ["Window", "GLASS"], "caliper": ["Calliper", "Caliper"],
+ "interior": ["Interior", "Engine", "SeatBelt"], "lod0_material_ratio": {"Interior": 0.3, "Engine": 0.25, "SeatBelt": 0.3, "Carbon2": 0.5},
+ "lod0_tris": 110000, "lod1_tris": 22000, "lod2_tris": 5000, "split_faces_over": 1.3, "hood_hinge": "rear",
+ "regions": {"bumperF_depth": 0.45, "bumperF_top": 0.5, "bumperR_depth": 0.4, "bumperR_top": 0.55,
+   "door_rear_off": 0.6, "door_front_off": 0.12, "door_z": [0.22, 1.0], "door_x": 0.72, "door_glass_x": 0.5,
+   "hood_y": [1.0, 2.7], "hood_x": 0.6, "hood_z": 0.55, "trunk_y": [-2.5, -0.65], "trunk_x": 0.6, "trunk_z": 0.85}}

@@ -1,59 +1,89 @@
-import {
-  BoxGeometry,
-  CylinderGeometry,
-  Group,
-  type Material,
-  Mesh,
-  MeshPhysicalNodeMaterial,
-  MeshStandardMaterial,
-  Quaternion,
-  Vector3,
-} from 'three/webgpu';
+import { Group, LOD, type Material, Mesh, type MeshStandardMaterial, MeshStandardNodeMaterial, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import { palette } from '../../../shared/theme/palette';
 import { wheelGeometry, type CarConfig } from '../config';
+import type { CarLod, CarModel, LampAnchor } from './carModels';
 import type { Vehicle } from './vehicle';
 
 export type Snapshot = { position: Vector3; quaternion: Quaternion };
 
-const WHEEL_WIDTH = 0.25;
-const CABIN_SIZE = { x: 1.6, y: 0.5, z: 2 };
-const CABIN_OFFSET_Z = 0.3;
+const GRAVITY = 9.81;
+const PAINT_MATERIAL = 'paint';
+const LOD_DISTANCES: Record<CarLod, number> = { lod0: 0, lod1: 22, lod2: 80 };
 
 export interface VehicleView {
   root: Group;
+  lamps: { head: LampAnchor; tail: LampAnchor };
   sync(vehicle: Vehicle, prev: Snapshot, alpha: number): void;
   setWrecked(on: boolean): void;
+  showEveryLevel(on: boolean): void;
 }
 
-export function createVehicleView(cfg: CarConfig, bodyColor: string = palette.coral): VehicleView {
+interface WheelNodes {
+  steer: Object3D;
+  spin: Object3D;
+  restY: number;
+}
+
+export function createVehicleView(cfg: CarConfig, model: CarModel, paintColor?: string): VehicleView {
+  const { meta } = model;
+  const scale = cfg.wheels.wheelbase / meta.wheelbase;
+  const restCompression = (cfg.chassis.mass * GRAVITY) / 4 / cfg.suspension.stiffness.front;
+  const restWheelY = cfg.wheels.mountHeight - cfg.suspension.restLength + restCompression;
+  const bodyY = restWheelY - meta.wheelCenterHeight * scale;
+
   const root = new Group();
-  const { halfExtents } = cfg.chassis;
+  const lod = new LOD();
+  root.add(lod);
 
-  const bodyMaterial = new MeshPhysicalNodeMaterial({ color: bodyColor, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 });
-  const glassMaterial = new MeshStandardMaterial({ color: palette.glass, roughness: 0.05, metalness: 0.5 });
-  const tireMaterial = new MeshStandardMaterial({ color: palette.violet, roughness: 0.8 });
+  const paintMeshes: Mesh[] = [];
+  let paintMaterial: Material | null = null;
+  const wreckMaterial = new MeshStandardNodeMaterial({ color: palette.wreckBody, roughness: 0.9 });
+  const wheelIds = wheelGeometry(cfg.wheels).map((g) => g.id);
+  const wheelSets: WheelNodes[][] = [];
 
-  const wreckMaterial = new MeshStandardMaterial({ color: palette.wreckBody, roughness: 0.9 });
+  for (const [name, distance] of Object.entries(LOD_DISTANCES) as [CarLod, number][]) {
+    const level = model.lods[name].clone(true);
+    level.position.set(0, bodyY, 0);
+    level.scale.setScalar(scale);
+    level.traverse((object) => {
+      if (!(object instanceof Mesh)) return;
+      object.castShadow = true;
+      object.receiveShadow = true;
+      const material = object.material as MeshStandardMaterial;
+      if (material.name !== PAINT_MATERIAL) return;
+      if (paintColor) {
+        if (!paintMaterial) {
+          const repainted = material.clone();
+          repainted.color.set(paintColor);
+          paintMaterial = repainted;
+        }
+        object.material = paintMaterial;
+      }
+      paintMeshes.push(object);
+    });
+    wheelSets.push(
+      wheelIds.map((id) => {
+        const wheel = level.getObjectByName(name === 'lod0' ? `wheel_${id}` : `${name}_wheel_${id}`);
+        if (!wheel) throw new Error(`Car model ${meta.name} ${name} has no wheel ${id}`);
+        const steer = new Object3D();
+        const spin = new Object3D();
+        steer.position.copy(wheel.position);
+        level.add(steer);
+        steer.add(spin);
+        spin.add(wheel);
+        wheel.position.set(0, 0, 0);
+        const caliper = level.getObjectByName(`caliper_${id}`);
+        if (caliper && name === 'lod0') {
+          steer.add(caliper);
+          caliper.position.set(0, 0, 0);
+        }
+        return { steer, spin, restY: steer.position.y };
+      }),
+    );
+    lod.addLevel(level, distance);
+  }
 
-  const body = new Mesh<BoxGeometry, Material>(new BoxGeometry(halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2), bodyMaterial);
-  root.add(body);
-  const cabin = new Mesh(new BoxGeometry(CABIN_SIZE.x, CABIN_SIZE.y, CABIN_SIZE.z), glassMaterial);
-  cabin.position.set(0, halfExtents.y + CABIN_SIZE.y / 2, CABIN_OFFSET_Z);
-  root.add(cabin);
-
-  const wheelGeometryCylinder = new CylinderGeometry(cfg.wheels.radius, cfg.wheels.radius, WHEEL_WIDTH, 24);
-  wheelGeometryCylinder.rotateZ(Math.PI / 2);
-  const wheelNodes = wheelGeometry(cfg.wheels).map((g) => {
-    const steerNode = new Group();
-    const spinNode = new Group();
-    spinNode.add(new Mesh(wheelGeometryCylinder, tireMaterial));
-    steerNode.add(spinNode);
-    steerNode.position.x = g.x;
-    steerNode.position.z = g.z;
-    root.add(steerNode);
-    return { steerNode, spinNode };
-  });
-
+  const toRoot = (a: LampAnchor): LampAnchor => ({ x: a.x * scale, y: bodyY + a.y * scale, z: a.z * scale });
   const currentPosition = new Vector3();
   const currentQuaternion = new Quaternion();
 
@@ -65,24 +95,34 @@ export function createVehicleView(cfg: CarConfig, bodyColor: string = palette.co
     root.position.lerpVectors(prev.position, currentPosition, alpha);
     root.quaternion.slerpQuaternions(prev.quaternion, currentQuaternion, alpha);
 
-    wheelNodes.forEach(({ steerNode, spinNode }, i) => {
-      const wheel = vehicle.wheels[i];
-      steerNode.position.y = cfg.wheels.mountHeight - (cfg.suspension.restLength - wheel.compression);
-      steerNode.rotation.y = wheel.steerAngle;
-      spinNode.rotation.x = -wheel.spinAngle;
+    vehicle.wheels.forEach((wheel, i) => {
+      const lift = (wheel.compression - restCompression) / scale;
+      for (const set of wheelSets) {
+        const { steer, spin, restY } = set[i];
+        steer.position.y = restY + lift;
+        steer.rotation.y = wheel.steerAngle;
+        spin.rotation.x = -wheel.spinAngle;
+      }
     });
   }
 
-  root.traverse((object) => {
-    object.castShadow = true;
-    object.receiveShadow = true;
-  });
+  const ownPaint = paintMeshes.map((mesh) => mesh.material as Material);
+  let visibleBefore = root.visible;
 
   return {
     root,
+    lamps: { head: toRoot(meta.headlight), tail: toRoot(meta.taillight) },
     sync,
     setWrecked(on) {
-      body.material = on ? wreckMaterial : bodyMaterial;
+      paintMeshes.forEach((mesh, i) => {
+        mesh.material = on ? wreckMaterial : ownPaint[i];
+      });
+    },
+    showEveryLevel(on) {
+      if (on) visibleBefore = root.visible;
+      root.visible = on || visibleBefore;
+      lod.autoUpdate = !on;
+      for (const { object } of lod.levels) object.visible = on;
     },
   };
 }
