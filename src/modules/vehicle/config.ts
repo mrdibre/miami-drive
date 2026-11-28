@@ -95,7 +95,7 @@ export interface CarConfig {
 }
 
 const mass = 1400;
-const halfExtents = { x: 0.9, y: 0.35, z: 2.2 };
+const halfExtents = { x: 0.95, y: 0.4, z: 2.35 };
 
 function boxInertia(m: number, h: { x: number; y: number; z: number }) {
   const w = 2 * h.x;

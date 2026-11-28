@@ -27,6 +27,10 @@ for o in meshes:
     o.parent = None; o.matrix_world = mathutils.Matrix.Identity(4)
 for o in list(sc.objects):
     if o.type != "MESH": bpy.data.objects.remove(o, do_unlink=True)
+for o in meshes:
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bm.to_mesh(o.data); bm.free()
 
 def all_bbox(objs):
     lo = V((1e9,) * 3); hi = V((-1e9,) * 3)
@@ -137,14 +141,12 @@ def region(c, ext, glass):
     return "body"
 
 def wheel_of(isl):
+    ext = isl["hi"] - isl["lo"]
     for q, w in wheels.items():
         c = w["c"]
-        if abs(isl["c"].x - c.x) > w["w"] * .9 + .05: continue
-        ok = True
-        for yy in (isl["lo"].y, isl["hi"].y):
-            for zz in (isl["lo"].z, isl["hi"].z):
-                if (yy - c.y) ** 2 + (zz - c.z) ** 2 > (w["r"] + .03) ** 2 * 1.02: ok = False
-        if ok and (isl["hi"] - isl["lo"]).x < w["w"] + .15: return q
+        if abs(isl["c"].x - c.x) > w["w"] * .9 + .05 or ext.x > w["w"] + .15: continue
+        reach = math.hypot(isl["c"].y - c.y, isl["c"].z - c.z) + max(ext.y, ext.z) / 2
+        if reach <= w["r"] + .03: return q
     return None
 
 labels = {}
@@ -176,6 +178,7 @@ def split(o, lab):
         n = o.copy(); n.data = o.data.copy(); sc.collection.objects.link(n)
         bm = bmesh.new(); bm.from_mesh(n.data); bm.faces.ensure_lookup_table()
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if lab[f.index] != p], context="FACES")
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
         bm.to_mesh(n.data); bm.free(); n["part"] = p; res.append(n)
     bpy.data.objects.remove(o, do_unlink=True)
     return res
@@ -212,10 +215,18 @@ def join(objs, name):
     t.name = name; t.data.name = name
     return t
 
+def opaque_alpha(b):
+    if not b.inputs["Alpha"].links: return b.inputs["Alpha"].default_value >= .99
+    src = b.inputs["Alpha"].links[0].from_node
+    if src.type != "TEX_IMAGE" or not src.image or src.image.channels < 4: return False
+    px = [0.] * (src.image.size[0] * src.image.size[1] * 4); src.image.pixels.foreach_get(px)
+    return min(px[3::4]) >= .99
+
 for m in bpy.data.materials:
     if not m.node_tree or m.name.startswith("glass"): continue
     b = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
-    if b and not b.inputs["Alpha"].links and b.inputs["Alpha"].default_value >= .99:
+    if b and opaque_alpha(b):
+        for l in list(b.inputs["Alpha"].links): m.node_tree.links.remove(l)
         m.blend_method = "OPAQUE" if hasattr(m, "blend_method") else None
         if hasattr(m, "surface_render_method"): m.surface_render_method = "DITHERED"
 
@@ -344,7 +355,7 @@ lod_copy("lod1", cfg.get("lod1_tris", 22000), .10, True)
 lod_copy("lod2", cfg.get("lod2_tris", 5000), .30, True)
 
 def lamp_anchor(front):
-    acc, wsum = V((0, 0, 0)), 0.
+    acc, wsum, tip = V((0, 0, 0)), 0., None
     for o in parts.values():
         mw = o.matrix_world
         for p in o.data.polygons:
@@ -354,17 +365,17 @@ def lamp_anchor(front):
             if c.x <= .1: continue
             if (front and c.y > hi.y - .7) or (not front and c.y < lo.y + .7):
                 acc += c * p.area; wsum += p.area
+                tip = c.y if tip is None else (max(tip, c.y) if front else min(tip, c.y))
     if wsum == 0:
         return {"x": round(hi.x * .7, 3), "y": .65, "z": round(-(hi.y if front else lo.y), 3)}
     c = acc / wsum
-    return {"x": round(c.x, 3), "y": round(c.z, 3), "z": round(-c.y, 3)}
+    return {"x": round(c.x, 3), "y": round(c.z, 3), "z": round(-tip, 3)}
 
 meta = {
     "headlight": lamp_anchor(True), "taillight": lamp_anchor(False),
     "name": cfg["name"], "length": round(hi.y - lo.y, 3), "width": round(hi.x - lo.x, 3), "height": round(hi.z, 3),
     "wheelbase": round(yF - yR, 3), "trackFront": round(wheels["FR"]["c"].x - wheels["FL"]["c"].x, 3), "trackRear": round(wheels["RR"]["c"].x - wheels["RL"]["c"].x, 3),
     "wheelRadius": round(R, 3), "wheelCenterHeight": round(sum(w["c"].z for w in wheels.values()) / 4, 3),
-    "bodyMin": [round(v, 3) for v in lo], "bodyMax": [round(v, 3) for v in hi],
 }
 sc["car"] = json.dumps(meta)
 print("META", json.dumps(meta))

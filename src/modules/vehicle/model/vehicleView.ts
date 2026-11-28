@@ -1,4 +1,4 @@
-import { Group, LOD, type Material, Mesh, type MeshStandardMaterial, MeshStandardNodeMaterial, Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { type Camera, DoubleSide, Group, LOD, type Material, Mesh, type MeshStandardMaterial, MeshStandardNodeMaterial, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import { palette } from '../../../shared/theme/palette';
 import { wheelGeometry, type CarConfig } from '../config';
 import type { CarLod, CarModel, LampAnchor } from './carModels';
@@ -21,23 +21,30 @@ export interface VehicleView {
 interface WheelNodes {
   steer: Object3D;
   spin: Object3D;
-  restY: number;
+  baseY: number;
 }
 
 export function createVehicleView(cfg: CarConfig, model: CarModel, paintColor?: string): VehicleView {
   const { meta } = model;
   const scale = cfg.wheels.wheelbase / meta.wheelbase;
-  const restCompression = (cfg.chassis.mass * GRAVITY) / 4 / cfg.suspension.stiffness.front;
-  const restWheelY = cfg.wheels.mountHeight - cfg.suspension.restLength + restCompression;
-  const bodyY = restWheelY - meta.wheelCenterHeight * scale;
+  const cornerLoad = (cfg.chassis.mass * GRAVITY) / 4;
+  const { stiffness } = cfg.suspension;
+  const restCompression = wheelGeometry(cfg.wheels).map((g) => cornerLoad / (g.steered ? stiffness.front : stiffness.rear));
+  const meanCompression = restCompression.reduce((sum, c) => sum + c, 0) / restCompression.length;
+  const bodyY = cfg.wheels.mountHeight - cfg.suspension.restLength + meanCompression - meta.wheelCenterHeight * scale;
 
   const root = new Group();
   const lod = new LOD();
+  // Shadow cameras sit far back along the light, so letting them pick a level would cast the far level's shadow onto the near one.
+  const pickLevel = lod.update.bind(lod);
+  lod.update = (camera: Camera) => {
+    if ((camera as Camera & { isPerspectiveCamera?: boolean }).isPerspectiveCamera) pickLevel(camera);
+  };
   root.add(lod);
 
   const paintMeshes: Mesh[] = [];
   let paintMaterial: Material | null = null;
-  const wreckMaterial = new MeshStandardNodeMaterial({ color: palette.wreckBody, roughness: 0.9 });
+  const wreckMaterial = new MeshStandardNodeMaterial({ color: palette.wreckBody, roughness: 0.9, side: DoubleSide });
   const wheelIds = wheelGeometry(cfg.wheels).map((g) => g.id);
   const wheelSets: WheelNodes[][] = [];
 
@@ -77,7 +84,7 @@ export function createVehicleView(cfg: CarConfig, model: CarModel, paintColor?: 
           steer.add(caliper);
           caliper.position.set(0, 0, 0);
         }
-        return { steer, spin, restY: steer.position.y };
+        return { steer, spin, baseY: steer.position.y };
       }),
     );
     lod.addLevel(level, distance);
@@ -96,10 +103,10 @@ export function createVehicleView(cfg: CarConfig, model: CarModel, paintColor?: 
     root.quaternion.slerpQuaternions(prev.quaternion, currentQuaternion, alpha);
 
     vehicle.wheels.forEach((wheel, i) => {
-      const lift = (wheel.compression - restCompression) / scale;
+      const lift = (wheel.compression - meanCompression) / scale;
       for (const set of wheelSets) {
-        const { steer, spin, restY } = set[i];
-        steer.position.y = restY + lift;
+        const { steer, spin, baseY } = set[i];
+        steer.position.y = baseY + lift;
         steer.rotation.y = wheel.steerAngle;
         spin.rotation.x = -wheel.spinAngle;
       }
