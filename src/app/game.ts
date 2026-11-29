@@ -303,6 +303,11 @@ export async function startGame(host: HTMLElement): Promise<void> {
       mode = 'car';
       chaseCamera.setMode('car');
     },
+    beginExiting() {
+      playerView.root.visible = true;
+      mode = 'exiting';
+      chaseCamera.setMode('foot');
+    },
     exitCar() {
       playerView.root.visible = true;
       mode = 'foot';
@@ -344,6 +349,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     world,
     player,
     playerSnapshot,
+    playerModel,
     cars,
     traffic,
     telemetry,
@@ -358,7 +364,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   carFire.onBlast((blast) => {
     const p = player.body.translation();
     const nearBlast = Math.hypot(p.x - blast.x, p.z - blast.z) <= blast.radius;
-    if ((mode === 'entering' && nearBlast) || (mode === 'car' && current.vehicle === blast.source)) enterExitCar.eject();
+    if (((mode === 'entering' || mode === 'exiting') && nearBlast) || (mode === 'car' && current.vehicle === blast.source)) enterExitCar.eject();
     if (mode === 'foot') {
       playerHealth.caughtInBlast(blast);
       knockBackFromBlast(player, defaultPlayerConfig, blast);
@@ -444,10 +450,10 @@ export async function startGame(host: HTMLElement): Promise<void> {
           playerSnapshot.capture();
           carImpact(cars);
           player.step(frameInput.foot, chaseCamera.yaw(), PHYSICS_STEP_SECONDS);
-        } else if (mode === 'entering') {
+        } else if (mode === 'entering' || mode === 'exiting') {
           playerSnapshot.capture();
-          enterExitCar.advanceEntering(PHYSICS_STEP_SECONDS);
         }
+        enterExitCar.step(PHYSICS_STEP_SECONDS);
         if (traffic) {
           const onFoot = mode !== 'car';
           if (onFoot) {
@@ -484,8 +490,6 @@ export async function startGame(host: HTMLElement): Promise<void> {
         }
       }
     }
-    enterExitCar.completeEntering();
-
     if (current.role !== 'traffic' && carReset.hasSunk(current)) resetCar();
     if (mode === 'foot' && respawn.hasFallen()) respawn.respawn();
     if (mode === 'car') player.body.setTranslation(vehicle.body.translation(), false);
@@ -499,7 +503,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       current.view.sync(vehicle, current.snapshot, alpha);
       current.lights.update(vehicleInput.brake, vehicle.damage);
     }
-    if (!inCar) playerView.sync(player, playerSnapshot.snapshot, alpha, dt, !playerHealth.health.alive);
+    if (!inCar) playerView.sync(player, playerSnapshot.snapshot, alpha, dt, !playerHealth.health.alive, enterExitCar.boarding);
     const followed = inCar ? current.view.root : playerView.root;
     traffic?.syncViews(alpha);
     carFire.syncViews(cars, alpha);

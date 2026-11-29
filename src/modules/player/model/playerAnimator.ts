@@ -1,5 +1,6 @@
 import { type AnimationAction, AnimationMixer, LoopOnce, type Object3D } from 'three/webgpu';
 import type { PlayerConfig } from '../config';
+import { BOARDING_CLIPS, type BoardingClip } from './boarding';
 import type { PlayerMotion } from './player';
 import type { PlayerClip, PlayerModel } from './playerModel';
 
@@ -11,7 +12,7 @@ export interface PoseState {
   speed: number;
 }
 
-const ONE_SHOTS: readonly PlayerClip[] = ['jump', 'land', 'climb', 'fallBack', 'getUp'];
+const ONE_SHOTS: readonly PlayerClip[] = ['jump', 'land', 'climb', 'fallBack', 'getUp', ...BOARDING_CLIPS];
 const FADE_SECONDS = 0.2;
 const QUICK_FADE_SECONDS = 0.1;
 // Speeds the in-place Mixamo cycles cover at their authored rate, in m/s.
@@ -31,7 +32,10 @@ export function createPlayerAnimator(
   root: Object3D,
   clips: PlayerModel['clips'],
   cfg: PlayerConfig,
-): { update(state: PoseState, dt: number): PlayerClip } {
+): {
+  update(state: PoseState, dt: number): PlayerClip;
+  board(clip: BoardingClip, time: number, dt: number): void;
+} {
   const mixer = new AnimationMixer(root);
   const actions = Object.fromEntries(
     (Object.keys(clips) as PlayerClip[]).map((name) => {
@@ -101,6 +105,11 @@ export function createPlayerAnimator(
       else if (current === 'getUp') action.setEffectiveTimeScale(GET_UP_RATE);
       mixer.update(dt);
       return current;
+    },
+    board(clip, time, dt) {
+      play(clip, QUICK_FADE_SECONDS);
+      actions[clip].setEffectiveTimeScale(0).time = time;
+      mixer.update(dt);
     },
   };
 }

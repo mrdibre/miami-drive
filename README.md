@@ -50,7 +50,10 @@ The player is a Renderpeople scan rigged and animated with Mixamo (credited in t
 Blender by `tools/player/build_player.py` from the Mixamo downloads and the source model's textures. Its clips play
 from the controller's state: idle, walk, jog and sprint follow the ground speed, jump and fall in the air with a
 landing after a long drop, tread water and swim, a ledge climb out of the water, a fall onto the back when knocked
-down with a get-up after it, and the same fall when dying, before the screen fades.
+down with a get-up after it, and the same fall when dying, before the screen fades. Getting in or out by a side door
+plays Mixamo's car clips (mirrored for the right side), anchored to the car: the player's body follows the clip's hips
+while the door swings open and shut on its hinge, and the model sinks to a sports car's lower seat; the rear door is
+still a plain walk-in.
 Cars take damage from crashes, then smoke, catch fire and explode, throwing people and cars nearby.
 You and the pedestrians have health: hard hits and blasts hurt, the player regenerates, and pedestrians do not and can die. Dying fades the player out and respawns them on foot on the nearest street, at full health.
 Add `?pista` to the URL for the test track.

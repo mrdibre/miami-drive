@@ -53,6 +53,9 @@ export interface PlayerConfig {
     enterMaxSpeed: number;
     exitMaxSpeed: number;
     enterSeconds: number;
+    seatX: number;
+    seatZ: number;
+    seatHipsHeight: number;
   };
   death: {
     collapseSeconds: number;
@@ -117,6 +120,9 @@ export const defaultPlayerConfig: PlayerConfig = {
     enterMaxSpeed: 2,
     exitMaxSpeed: 3,
     enterSeconds: 0.6,
+    seatX: 0.36,
+    seatZ: 0.05,
+    seatHipsHeight: 0.5,
   },
   death: {
     collapseSeconds: 1.6,

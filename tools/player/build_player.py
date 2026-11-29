@@ -9,7 +9,7 @@ auto-rigger, which drops the source's textures, so the source model's material i
 The clips' skeletons rest in a T-pose while the character's rests in its scan's A-pose, so each clip
 is retargeted by baking world-space bone rotations onto the character. The hips copy only their
 height: the game moves the character, so any travel baked into a clip would drag the mesh off its
-collider.
+collider. The car clips are the exception; the game anchors them to the car instead.
 """
 import os
 import sys
@@ -20,6 +20,8 @@ TEXTURE_SIZE = {'base': 2048, 'normal': 1024}
 ROUGHNESS = 0.75
 HIPS = 'mixamorig:Hips'
 CM_TO_M = 0.01
+# Getting in and out of a car moves the character relative to the car, so these clips keep the hips' travel.
+TRAVEL_CLIPS = {'enterLeft', 'enterRight', 'exitLeft', 'exitRight'}
 
 mixamo_dir, source_glb, out_glb = sys.argv[sys.argv.index('--') + 1:][:3]
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -73,9 +75,9 @@ def bake(clip):
         rotation = bone.constraints.new('COPY_ROTATION')
         rotation.target, rotation.subtarget = source, bone.name
         if bone.name == HIPS:
-            height = bone.constraints.new('COPY_LOCATION')
-            height.target, height.subtarget = source, bone.name
-            height.use_x = height.use_y = False
+            location = bone.constraints.new('COPY_LOCATION')
+            location.target, location.subtarget = source, bone.name
+            location.use_x = location.use_y = clip in TRAVEL_CLIPS
     bpy.context.view_layer.objects.active = armature
     bpy.ops.object.mode_set(mode='POSE')
     bpy.ops.pose.select_all(action='SELECT')

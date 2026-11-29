@@ -9,6 +9,7 @@ export type Snapshot = { position: Vector3; quaternion: Quaternion };
 const GRAVITY = 9.81;
 const PAINT_MATERIAL = 'paint';
 const LOD_DISTANCES: Record<CarLod, number> = { lod0: 0, lod1: 22, lod2: 80 };
+const DOOR_OPEN_ANGLE = (55 * Math.PI) / 180;
 
 export interface VehicleView {
   root: Group;
@@ -16,6 +17,7 @@ export interface VehicleView {
   sync(vehicle: Vehicle, prev: Snapshot, alpha: number): void;
   setWrecked(on: boolean): void;
   showEveryLevel(on: boolean): void;
+  setDoor(left: boolean, opening: number): void;
 }
 
 interface WheelNodes {
@@ -47,6 +49,7 @@ export function createVehicleView(cfg: CarConfig, model: CarModel, paintColor?: 
   const wreckMaterial = new MeshStandardNodeMaterial({ color: palette.wreckBody, roughness: 0.9, side: DoubleSide });
   const wheelIds = wheelGeometry(cfg.wheels).map((g) => g.id);
   const wheelSets: WheelNodes[][] = [];
+  const doors: { left: Object3D | null; right: Object3D | null } = { left: null, right: null };
 
   for (const [name, distance] of Object.entries(LOD_DISTANCES) as [CarLod, number][]) {
     const level = model.lods[name].clone(true);
@@ -87,6 +90,10 @@ export function createVehicleView(cfg: CarConfig, model: CarModel, paintColor?: 
         return { steer, spin, baseY: steer.position.y };
       }),
     );
+    if (name === 'lod0') {
+      doors.left = level.getObjectByName('door_L') ?? null;
+      doors.right = level.getObjectByName('door_R') ?? null;
+    }
     lod.addLevel(level, distance);
   }
 
@@ -130,6 +137,11 @@ export function createVehicleView(cfg: CarConfig, model: CarModel, paintColor?: 
       root.visible = on || visibleBefore;
       lod.autoUpdate = !on;
       for (const { object } of lod.levels) object.visible = on;
+    },
+    setDoor(left, opening) {
+      // Hinges sit at each door's front edge, and the car's nose is -Z, so swinging the rear edge outward turns the left door negative.
+      const door = left ? doors.left : doors.right;
+      if (door) door.rotation.y = (left ? -1 : 1) * opening * DOOR_OPEN_ANGLE;
     },
   };
 }

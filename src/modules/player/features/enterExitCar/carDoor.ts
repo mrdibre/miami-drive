@@ -67,7 +67,7 @@ export function findExitSpot(
   cfg: PlayerConfig,
   lineOfSight: LineOfSight,
   waterLevel: number | null,
-): Vec3 | null {
+): (Vec3 & { door: number }) | null {
   const car = vehicle.body;
   const shape = new RAPIER.Capsule(cfg.capsule.halfHeight, cfg.capsule.radius);
   const centre = car.translation();
@@ -103,7 +103,7 @@ export function findExitSpot(
     if (!lineOfSight(centre, candidate, cfg.capsule.radius, car)) continue;
     const ground = groundY();
     if (ground === null) continue;
-    if (isFree({ x: candidate.x, y: ground + standingHeight(cfg), z: candidate.z })) return { x: candidate.x, y: ground, z: candidate.z };
+    if (isFree({ x: candidate.x, y: ground + standingHeight(cfg), z: candidate.z })) return { x: candidate.x, y: ground, z: candidate.z, door: i };
   }
   return null;
 }
