@@ -17,6 +17,8 @@ import {
   createPlayerHealth,
   createPlayerSnapshot,
   createPlayerView,
+  loadPlayerModel,
+  type PlayerModel,
   createRespawn,
   defaultPlayerConfig,
   defaultPlayerHealthConfig,
@@ -132,11 +134,13 @@ export async function startGame(host: HTMLElement): Promise<void> {
     loadProgress.cars = fraction;
     onLoadProgress();
   });
+  const playerModelLoad = loadPlayerModel();
   let carModels: CarModel[];
+  let playerModel: PlayerModel;
   if (params.has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
-    carModels = await carModelsLoad;
+    [carModels, playerModel] = await Promise.all([carModelsLoad, playerModelLoad]);
   } else {
     const overlay = createLoadingOverlay(document.body, LOADING_TEXT);
     loading = overlay;
@@ -155,10 +159,11 @@ export async function startGame(host: HTMLElement): Promise<void> {
     let lampPool: CityScene['lampPool'];
     let assets: SceneryAssets;
     try {
-      [[city, trafficData, walkwayData], assets, carModels] = await Promise.all([
+      [[city, trafficData, walkwayData], assets, carModels, playerModel] = await Promise.all([
         loadCityAndGraphs(),
         loadSceneryAssets(showProgress).catch(asCityLoadError),
         carModelsLoad.catch(asCityLoadError),
+        playerModelLoad.catch(asCityLoadError),
       ]);
       addCityColliders(world, city);
       const { waterCells, seabedCells } = QUALITY_PRESETS[quality];
@@ -210,7 +215,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const player = createPlayer(world, defaultPlayerConfig, { ...playerSpawn, y: spawn.position.y, yaw: spawn.yaw }, roadIndex ? WATER_LEVEL : null);
   const playerHealth = createPlayerHealth(player, defaultPlayerHealthConfig, () => death.active);
   const carImpact = createCarImpact(world, player, defaultPlayerConfig, playerHealth.hitByCar);
-  const playerView = createPlayerView(defaultPlayerConfig);
+  const playerView = createPlayerView(defaultPlayerConfig, playerModel);
   scene.add(playerView.root);
   placeAfterWorldStep(world, player, playerSpawn, spawn.yaw);
   let mode: PlayerMode = bench ? 'car' : 'foot';
@@ -494,7 +499,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       current.view.sync(vehicle, current.snapshot, alpha);
       current.lights.update(vehicleInput.brake, vehicle.damage);
     }
-    if (!inCar) playerView.sync(player, playerSnapshot.snapshot, alpha);
+    if (!inCar) playerView.sync(player, playerSnapshot.snapshot, alpha, dt, !playerHealth.health.alive);
     const followed = inCar ? current.view.root : playerView.root;
     traffic?.syncViews(alpha);
     carFire.syncViews(cars, alpha);

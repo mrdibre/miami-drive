@@ -20,7 +20,12 @@ convention.
 | Ferrari 288 GTO | https://sketchfab.com/3d-models/ferrari-288-gto-e83da098149746b5a3ba6f1661645b09 | Randomness | CC BY 4.0 | `cars/gto288.glb` |
 | 2023 Ferrari SF90 XX Stradale | https://sketchfab.com/3d-models/2023-ferrari-sf90-xx-stradale-2c80c667232544649328cf3589921bcd | Ddiaz Design | CC BY 4.0 | `cars/sf90.glb` |
 | 2020 Ferrari Roma | https://sketchfab.com/3d-models/2020-ferrari-roma-cbc0c13c0fb54fc8bbfa79a9ff99e3aa | Ddiaz Design | CC BY 4.0 | `cars/roma.glb` |
+| Eric Rigged 001 | https://sketchfab.com/3d-models/a46bc9f67aaa415bb4f3241eef900e7f | Renderpeople | CC BY 4.0 | `player/eric.glb` (mesh and textures) |
+| Mixamo animations and auto-rig | https://www.mixamo.com | Adobe | Mixamo terms (royalty-free in projects) | `player/eric.glb` (skeleton and clips) |
 
 The car models are re-cut into named parts (`body`, `hood`, `trunk`, `door_L`, `door_R`, `bumper_F`, `bumper_R`,
 `wheel_*`, `caliper_*`) with three levels of detail (`lod0`, `lod1`, `lod2`) and Draco-compressed. The scene's `car`
 extra holds the model's measurements and lamp anchors.
+
+The player is the Renderpeople scan, rigged by Mixamo's auto-rigger and carrying Mixamo clips, assembled by
+`tools/player/build_player.py`; its clips are named after the files they came from (`idle`, `jog`, `swim`, ...).

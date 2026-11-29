@@ -4,7 +4,7 @@ import type { PlayerConfig } from '../../config';
 
 const OVERLAY_Z_INDEX = 100;
 
-type Phase = 'idle' | 'fadingOut' | 'holding' | 'fadingIn';
+type Phase = 'idle' | 'collapsing' | 'fadingOut' | 'holding' | 'fadingIn';
 
 export function createDeath({
   health,
@@ -47,10 +47,11 @@ export function createDeath({
         if (health.alive) return;
         enterExitCar.eject();
         overlay.hidden = false;
-        enter('fadingOut');
+        enter('collapsing');
       } else {
         elapsed += dt;
       }
+      if (phase === 'collapsing' && elapsed >= cfg.collapseSeconds) enter('fadingOut');
       if (phase === 'fadingOut' && elapsed >= cfg.fadeOutSeconds) enter('holding');
       if (phase === 'holding' && elapsed >= cfg.holdSeconds) {
         respawn.respawn();

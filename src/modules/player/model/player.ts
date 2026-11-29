@@ -5,6 +5,8 @@ import type { PlayerConfig } from '../config';
 
 type Vec3 = { x: number; y: number; z: number };
 
+export type PlayerMotion = 'ground' | 'air' | 'swim' | 'climb';
+
 export interface Player {
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
@@ -15,6 +17,7 @@ export interface Player {
   carry(vx: number, vz: number): void;
   setPushesBodies(enabled: boolean): void;
   readonly stunned: boolean;
+  readonly motion: PlayerMotion;
   readonly velocity: Readonly<Vec3>;
   readonly yaw: number;
 }
@@ -370,6 +373,11 @@ export function createPlayer(
     setPushesBodies,
     get stunned() {
       return stunSeconds > 0;
+    },
+    get motion(): PlayerMotion {
+      if (climbing) return 'climb';
+      if (swimming) return 'swim';
+      return grounded ? 'ground' : 'air';
     },
     velocity,
     get yaw() {

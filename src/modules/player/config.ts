@@ -55,6 +55,7 @@ export interface PlayerConfig {
     enterSeconds: number;
   };
   death: {
+    collapseSeconds: number;
     fadeOutSeconds: number;
     holdSeconds: number;
     fadeInSeconds: number;
@@ -106,7 +107,7 @@ export const defaultPlayerConfig: PlayerConfig = {
     springStiffness: 25,
     springDamping: 10,
     ledgeClimbMax: 0.7,
-    climbSeconds: 0.4,
+    climbSeconds: 0.9,
   },
   car: {
     doorGap: 0.45,
@@ -118,6 +119,7 @@ export const defaultPlayerConfig: PlayerConfig = {
     enterSeconds: 0.6,
   },
   death: {
+    collapseSeconds: 1.6,
     fadeOutSeconds: 0.6,
     holdSeconds: 0.4,
     fadeInSeconds: 0.6,

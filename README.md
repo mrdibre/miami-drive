@@ -46,6 +46,11 @@ it scales and orients it, finds the wheels, splits the body into named parts (`h
 `bumper_F`/`bumper_R`, wheels and calipers) with their hinge pivots for later damage, and adds two lighter levels of
 detail with merged materials. Each config holds the region boxes that decide which piece goes to which part. In game
 each model is scaled to the physics wheelbase and its wheels follow the suspension; the levels swap with distance.
+The player is a Renderpeople scan rigged and animated with Mixamo (credited in the same file), assembled in headless
+Blender by `tools/player/build_player.py` from the Mixamo downloads and the source model's textures. Its clips play
+from the controller's state: idle, walk, jog and sprint follow the ground speed, jump and fall in the air with a
+landing after a long drop, tread water and swim, a ledge climb out of the water, a fall onto the back when knocked
+down with a get-up after it, and the same fall when dying, before the screen fades.
 Cars take damage from crashes, then smoke, catch fire and explode, throwing people and cars nearby.
 You and the pedestrians have health: hard hits and blasts hurt, the player regenerates, and pedestrians do not and can die. Dying fades the player out and respawns them on foot on the nearest street, at full health.
 Add `?pista` to the URL for the test track.
