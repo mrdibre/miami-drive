@@ -78,6 +78,7 @@ import {
   LAMP_HEIGHT,
   loadCity,
   loadSceneryAssets,
+  loadSceneryModels,
   setSceneryAnisotropy,
   WATER_LEVEL,
   type CityData,
@@ -85,6 +86,7 @@ import {
   type LampPosts,
   type RoadIndex,
   type SceneryAssets,
+  type SceneryModels,
   type StreetLights,
 } from '../modules/city';
 import { createSky } from '../modules/environment';
@@ -158,16 +160,18 @@ export async function startGame(host: HTMLElement): Promise<void> {
     let walkwayData: WalkwayGraphData;
     let lampPool: CityScene['lampPool'];
     let assets: SceneryAssets;
+    let sceneryModels: SceneryModels;
     try {
-      [[city, trafficData, walkwayData], assets, carModels, playerModel] = await Promise.all([
+      [[city, trafficData, walkwayData], assets, sceneryModels, carModels, playerModel] = await Promise.all([
         loadCityAndGraphs(),
         loadSceneryAssets(showProgress).catch(asCityLoadError),
+        loadSceneryModels().catch(asCityLoadError),
         carModelsLoad.catch(asCityLoadError),
         playerModelLoad.catch(asCityLoadError),
       ]);
       addCityColliders(world, city);
       const { waterCells, seabedCells } = QUALITY_PRESETS[quality];
-      cityScene = createCityScene(city, assets, { water: waterCells, seabed: seabedCells });
+      cityScene = createCityScene(city, assets, sceneryModels, { water: waterCells, seabed: seabedCells });
       lampPool = cityScene.lampPool;
       scene.add(cityScene.group);
     } catch (error) {
@@ -505,6 +509,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     }
     if (!inCar) playerView.sync(player, playerSnapshot.snapshot, alpha, dt, !playerHealth.health.alive, enterExitCar.boarding);
     const followed = inCar ? current.view.root : playerView.root;
+    cityScene?.updateViewer(followed.position.x, followed.position.z);
     traffic?.syncViews(alpha);
     carFire.syncViews(cars, alpha);
     pedestrians?.syncViews(alpha);

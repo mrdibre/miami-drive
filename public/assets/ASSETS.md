@@ -22,6 +22,10 @@ convention.
 | 2020 Ferrari Roma | https://sketchfab.com/3d-models/2020-ferrari-roma-cbc0c13c0fb54fc8bbfa79a9ff99e3aa | Ddiaz Design | CC BY 4.0 | `cars/roma.glb` |
 | Eric Rigged 001 | https://sketchfab.com/3d-models/a46bc9f67aaa415bb4f3241eef900e7f | Renderpeople | CC BY 4.0 | `player/eric.glb` (mesh and textures) |
 | Mixamo animations and auto-rig | https://www.mixamo.com | Adobe | Mixamo terms (royalty-free in projects) | `player/eric.glb` (skeleton and clips) |
+| Realistic Palm Tree 2 Free | https://sketchfab.com/3d-models/d05c8ffb6ec64a7184c4b673e21f7224 | Next Spring | CC BY 4.0 | `scenery/palms.glb` |
+| Fire Hydrant (Low Poly) | https://sketchfab.com/3d-models/069176742f1c4b7f8f57aaa86c53f0d5 | Berk Gedik | CC BY 4.0 | `scenery/props.glb` (`hydrant_*`) |
+| Classic Park Bench (Low Poly) | https://sketchfab.com/3d-models/01a5b64427984632bb44242da3813bb1 | Berk Gedik | CC BY 4.0 | `scenery/props.glb` (`bench_*`) |
+| Green City Trash Can | https://sketchfab.com/3d-models/c5d23e21daef4fc2a62704149f5f9af6 | Raphael Escamilla | CC BY 4.0 | `scenery/props.glb` (`trashcan_*`) |
 
 The car models are re-cut into named parts (`body`, `hood`, `trunk`, `door_L`, `door_R`, `bumper_F`, `bumper_R`,
 `wheel_*`, `caliper_*`) with three levels of detail (`lod0`, `lod1`, `lod2`) and Draco-compressed. The scene's `car`
@@ -29,3 +33,6 @@ extra holds the model's measurements and lamp anchors.
 
 The player is the Renderpeople scan, rigged by Mixamo's auto-rigger and carrying Mixamo clips, assembled by
 `tools/player/build_player.py`; its clips are named after the files they came from (`idle`, `jog`, `swim`, ...).
+
+The palm pack is cut into one model per palm (`palm<N>_trunk`, `palm<N>_leaf`, and a decimated `palm<N>_lod1_*`) and
+the props into one mesh per material, all by `tools/scenery/prepare_scenery.py`.

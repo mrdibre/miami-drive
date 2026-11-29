@@ -1,26 +1,33 @@
 import {
+  BufferAttribute,
   BufferGeometry,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
+  type Material,
   MathUtils,
   Matrix4,
   Quaternion,
   Vector3,
-  type Material,
 } from 'three/webgpu';
-import { CHUNK_SIZE, MAX_TILT, PALM_VARIANTS, ROYAL_SHARE, SCALE_MAX, SCALE_MIN, type PalmSpecies } from './config';
-import { createCrownGeometry, createTrunkGeometry } from './palmGeometry';
-import { createFrondMaterial, createTrunkMaterial } from './palmMaterial';
+import type { ModelPart, PalmModel } from '../../model/sceneryModels';
+import { CROWN_RADIUS, MAX_TILT, NEAR_DISTANCE, RESORT_DISTANCE, SCALE_MAX, SCALE_MIN } from './config';
+import { createPalmMaterial } from './palmMaterial';
 
 const UP = new Vector3(0, 1, 0);
-const CROWN_SEED = 7331;
+const LEVELS = ['near', 'far'] as const;
+const PARTS = ['trunk', 'leaf'] as const;
 
 interface Placement {
   matrix: Matrix4;
   x: number;
   z: number;
   seed: number;
+}
+
+interface LevelMeshes {
+  meshes: InstancedMesh[];
+  instance: InstancedBufferAttribute;
 }
 
 function positionHash(x: number, z: number, salt: number): number {
@@ -33,82 +40,123 @@ function positionHash(x: number, z: number, salt: number): number {
   return (h >>> 0) / 4294967296;
 }
 
-function variantsOf(species: PalmSpecies): number[] {
-  return PALM_VARIANTS.flatMap((variant, index) => (variant.species === species ? [index] : []));
-}
-
-function place(x: number, z: number): { variant: number; placement: Placement } {
-  const species: PalmSpecies = positionHash(x, z, 1) < ROYAL_SHARE ? 'royal' : 'coconut';
-  const candidates = variantsOf(species);
-  const variant = candidates[Math.floor(positionHash(x, z, 2) * candidates.length)]!;
+function place(x: number, z: number, variants: number): { variant: number; placement: Placement } {
+  const variant = Math.floor(positionHash(x, z, 2) * variants);
   const yaw = new Quaternion().setFromAxisAngle(UP, positionHash(x, z, 3) * Math.PI * 2);
   const tiltAzimuth = positionHash(x, z, 4) * Math.PI * 2;
   const tiltAxis = new Vector3(Math.cos(tiltAzimuth), 0, Math.sin(tiltAzimuth));
-  const tilt = new Quaternion().setFromAxisAngle(tiltAxis, positionHash(x, z, 5) * MAX_TILT[species]);
+  const tilt = new Quaternion().setFromAxisAngle(tiltAxis, positionHash(x, z, 5) * MAX_TILT);
   const scale = MathUtils.lerp(SCALE_MIN, SCALE_MAX, positionHash(x, z, 6));
   const matrix = new Matrix4().compose(new Vector3(x, 0, z), tilt.multiply(yaw), new Vector3(scale, scale, scale));
   return { variant, placement: { matrix, x, z, seed: positionHash(x, z, 7) } };
 }
 
-function withInstanceData(base: BufferGeometry, instanceData: InstancedBufferAttribute): BufferGeometry {
+// Per-vertex wind weights: bend grows with height, flutter with reach from the trunk, and the phase spreads fronds apart.
+function withWind(source: BufferGeometry, leaf: boolean, height: number, instance: InstancedBufferAttribute): BufferGeometry {
   const geometry = new BufferGeometry();
-  for (const [name, attribute] of Object.entries(base.attributes)) geometry.setAttribute(name, attribute);
-  geometry.setIndex(base.index);
-  geometry.setAttribute('palmInstance', instanceData);
-  geometry.boundingSphere = base.boundingSphere;
+  for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
+  geometry.setIndex(source.index);
+  const position = source.getAttribute('position');
+  const wind = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    const rise = Math.max(0, y / height);
+    wind[i * 3] = rise * rise;
+    wind[i * 3 + 1] = leaf ? Math.min(1, Math.hypot(x, z) / CROWN_RADIUS) : 0;
+    wind[i * 3 + 2] = positionHash(x, z, 11);
+  }
+  geometry.setAttribute('palmWind', new BufferAttribute(wind, 3));
+  geometry.setAttribute('palmInstance', instance);
+  geometry.computeBoundingSphere();
   return geometry;
 }
 
-function createInstances(
-  placements: Placement[],
-  parts: readonly { geometry: BufferGeometry; material: Material }[],
-): InstancedMesh[] {
-  const instanceData = new InstancedBufferAttribute(new Float32Array(placements.length * 3), 3);
-  placements.forEach((placement, i) => instanceData.setXYZ(i, placement.x, placement.z, placement.seed));
-  const meshes = parts.map(({ geometry, material }) => new InstancedMesh(withInstanceData(geometry, instanceData), material, placements.length));
-  const [first] = meshes;
-  placements.forEach((placement, i) => first!.setMatrixAt(i, placement.matrix));
-  for (const mesh of meshes) {
-    mesh.instanceMatrix = first!.instanceMatrix;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-  }
-  return meshes;
+function heightOf(part: ModelPart): number {
+  const position = part.geometry.getAttribute('position');
+  let top = 0;
+  for (let i = 0; i < position.count; i++) top = Math.max(top, position.getY(i));
+  return top;
 }
 
-export function createPalms(points: Float32Array[]): { group: Group; setShadows(enabled: boolean): void } {
+export function createPalms(
+  points: Float32Array[],
+  models: readonly PalmModel[],
+): { group: Group; setShadows(enabled: boolean): void; update(x: number, z: number): void } {
   const group = new Group();
-  const casters: InstancedMesh[] = [];
-  const materials = {
-    coconut: { trunk: createTrunkMaterial('coconut'), frond: createFrondMaterial('coconut') },
-    royal: { trunk: createTrunkMaterial('royal'), frond: createFrondMaterial('royal') },
+  const materials = new Map<Material, Material>();
+  const converted = (part: ModelPart, leaf: boolean) => {
+    const existing = materials.get(part.material);
+    if (existing) return existing;
+    const material = createPalmMaterial(part.material, leaf);
+    materials.set(part.material, material);
+    return material;
   };
-  const parts = PALM_VARIANTS.map((variant, index) => [
-    { geometry: createTrunkGeometry(variant), material: materials[variant.species].trunk },
-    { geometry: createCrownGeometry(variant, CROWN_SEED + index), material: materials[variant.species].frond },
-  ]);
-  const buckets = new Map<string, { variant: number; placements: Placement[] }>();
+
+  const byVariant = models.map(() => [] as Placement[]);
   for (const list of points) {
     for (let i = 0; i < list.length; i += 2) {
-      const x = list[i]!;
-      const z = list[i + 1]!;
-      const { variant, placement } = place(x, z);
-      const key = `${variant}:${Math.floor(x / CHUNK_SIZE)}:${Math.floor(z / CHUNK_SIZE)}`;
-      const bucket = buckets.get(key);
-      if (bucket) bucket.placements.push(placement);
-      else buckets.set(key, { variant, placements: [placement] });
+      const { variant, placement } = place(list[i]!, list[i + 1]!, models.length);
+      byVariant[variant]!.push(placement);
     }
   }
-  for (const { variant, placements } of buckets.values()) {
-    for (const mesh of createInstances(placements, parts[variant]!)) {
-      group.add(mesh);
-      casters.push(mesh);
-    }
-  }
+
+  const variants = models.flatMap((model, index) => {
+    const placements = byVariant[index]!;
+    if (placements.length === 0) return [];
+    const height = heightOf(model.leaf.near);
+    const levels = Object.fromEntries(
+      LEVELS.map((level) => {
+        const instance = new InstancedBufferAttribute(new Float32Array(placements.length * 3), 3);
+        const meshes = PARTS.map((kind) => {
+          const part = model[kind][level];
+          const mesh = new InstancedMesh(withWind(part.geometry, kind === 'leaf', height, instance), converted(part, kind === 'leaf'), placements.length);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          // Instances are re-sorted between the levels as the camera moves, so the geometry's own bounds never cover them.
+          mesh.frustumCulled = false;
+          mesh.count = 0;
+          group.add(mesh);
+          return mesh;
+        });
+        meshes[1]!.instanceMatrix = meshes[0]!.instanceMatrix;
+        return [level, { meshes, instance }];
+      }),
+    ) as Record<(typeof LEVELS)[number], LevelMeshes>;
+    return [{ placements, levels }];
+  });
+
+  const last = { x: Number.POSITIVE_INFINITY, z: Number.POSITIVE_INFINITY };
+  const nearSquared = NEAR_DISTANCE * NEAR_DISTANCE;
+
   return {
     group,
     setShadows(enabled) {
-      for (const mesh of casters) mesh.castShadow = enabled;
+      for (const mesh of group.children as InstancedMesh[]) mesh.castShadow = enabled;
+    },
+    update(x, z) {
+      if (Math.hypot(x - last.x, z - last.z) < RESORT_DISTANCE) return;
+      last.x = x;
+      last.z = z;
+      for (const { placements, levels } of variants) {
+        const counts = { near: 0, far: 0 };
+        for (const placement of placements) {
+          const dx = placement.x - x;
+          const dz = placement.z - z;
+          const level = dx * dx + dz * dz < nearSquared ? 'near' : 'far';
+          const { meshes, instance } = levels[level];
+          const i = counts[level]++;
+          meshes[0]!.setMatrixAt(i, placement.matrix);
+          instance.setXYZ(i, placement.x, placement.z, placement.seed);
+        }
+        for (const level of LEVELS) {
+          const { meshes, instance } = levels[level];
+          for (const mesh of meshes) mesh.count = counts[level];
+          meshes[0]!.instanceMatrix.needsUpdate = true;
+          instance.needsUpdate = true;
+        }
+      }
     },
   };
 }

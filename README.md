@@ -31,11 +31,15 @@ foot-trodden and wet scanned sand along the shore field, with a seaweed wrack li
 a sand seabed falls away from the shoreline along the same field, in the beach's wet-sand look with caustics by day; the
 water above it takes its colour from the depth, reflects with fresnel and breaks into foam and swash near the shore,
 while buoyancy and swimming keep the flat water level.
-Palms, street props and building details are modelled in code. Palms (coconut and royal shapes, swaying in the wind)
-stand where OSM maps trees and along Ocean Drive. The city build places fire hydrants along the sidewalks of drivable
-roads, clear of crossings, corners and driveways, and benches along the beach walk facing the sea and beside park
-paths. Hydrants block the car and the player like posts; benches are only seen. The build also places awnings over
-deco shopfronts, eyebrows over deco windows and parapet fins on long deco walls, and balconies on residential
+Palms and street props are Sketchfab models (credited in `public/assets/ASSETS.md`), re-cut by
+`tools/scenery/prepare_scenery.py` in headless Blender into `public/assets/scenery/`: coconut palms of several heights,
+each with a decimated copy, and a hydrant, a bench and a trash can, all standing on the origin in metres. Palms stand
+where OSM maps trees and along Ocean Drive, each one picking a model, yaw, slight tilt and size from its position, and
+sway in the wind; the ones near the viewer draw the full model and the rest the decimated one, re-sorted as the viewer
+moves. The city build places fire hydrants along the sidewalks of drivable roads, clear of crossings, corners and
+driveways, and benches along the beach walk facing the sea and beside park paths, with a trash can past the end of
+about half of them. Hydrants block the car and the player like posts; benches and trash cans are only seen.
+Building details are modelled in code: the build places awnings over deco shopfronts, eyebrows over deco windows and parapet fins on long deco walls, and balconies on residential
 mid-rises, on walls that face a street and in step with the facade shader's window grid; on those walls the shader
 stops painting its own eyebrows, balconies and fins. Textures load behind the loading overlay, and one frame rendered
 there with culling off compiles every shader and uploads every texture before play starts.
