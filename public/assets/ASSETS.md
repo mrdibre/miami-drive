@@ -1,7 +1,9 @@
 # Assets
 
-Every file under `public/assets/` is listed here with its source and licence. The game is private, so CC-BY models
-from Sketchfab are allowed alongside CC0 textures; CC-BY requires the credit kept below. Textures are resized and
+Every file under `public/assets/` is listed here with its source and licence. The game is a non-commercial study
+project, so CC-BY models from Sketchfab are used alongside CC0 textures; CC-BY requires the credit kept below. The
+car models depict real Ferrari cars; the brand and its trademarks belong to their owner and are shown here only as
+part of this non-commercial project. Textures are resized and
 re-encoded as WebP; `orm` packs ambient occlusion in R and roughness in G (B is unused), and normal maps use the OpenGL
 convention.
 

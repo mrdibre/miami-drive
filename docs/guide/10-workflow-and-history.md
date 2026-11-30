@@ -139,8 +139,8 @@ was declined. Taking inspiration from a genre is fine; recreating another game's
 ### Downloaded assets with recorded licences
 
 Models come from Sketchfab (mostly CC BY), Mixamo (the player's rig and clips), Microsoft Rocketbox (pedestrians, MIT)
-and CC0 texture libraries. The game is private, so licences that require only attribution are acceptable; every asset
-is credited in `public/assets/ASSETS.md`. Buildings are the exception: they stay generated from OpenStreetMap
+and CC0 texture libraries. The game is a non-commercial study project, so licences that require only attribution are
+acceptable; every asset is credited in `public/assets/ASSETS.md`. Buildings are the exception: they stay generated from OpenStreetMap
 footprints, because no downloaded building can match the real blocks of South Beach
 ([09-asset-pipeline.md](09-asset-pipeline.md)).
 

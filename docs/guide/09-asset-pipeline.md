@@ -77,7 +77,7 @@ clips, plus two Mixamo clips. Only the ground and wall textures are CC0.
 
 **Why.** The stage-14 spec (`docs/superpowers/specs/2026-11-27-miami-drive-real-scenery-design.md`) started CC0-only and
 says why that could not last: "there are no realistic CC0 cars, and CC0 people are stylized". The owner reprioritised on
-2026-11-27 with realism first, and pre-approved Sketchfab downloads, since the game stays private. Mixamo's auto-rigger
+2026-11-27 with realism first, and pre-approved Sketchfab downloads for what was then a private project. Mixamo's auto-rigger
 and clip library turn a static scan into an animated character without hand rigging. Rocketbox provides many avatars
 that share one Biped skeleton, which is what lets the crowd be animated from one clip set (see below).
 
@@ -89,7 +89,8 @@ that share one Biped skeleton, which is what lets the crowd be animated from one
 **Trade-offs / costs.**
 - Licences other than CC0 put a credit obligation on the project. `public/assets/ASSETS.md` holds the credits.
 - Third-party topology is uneven. Each model needs a re-cutting tool, and for cars a per-model config.
-- The game is private, which is what makes branded models acceptable (next section).
+- Branded models were accepted while the game was private; it is now a public, non-commercial study project, and
+  `ASSETS.md` notes the trademarks (next section).
 
 **Where.** `public/assets/ASSETS.md`, `tools/*/`.
 
@@ -100,7 +101,8 @@ them.
 
 **Why.** The v1 design (`docs/superpowers/specs/2026-11-23-miami-night-drive-v1-design.md`) required an original,
 unbranded car that "should not obviously copy one specific real car". When the owner opened the Sketchfab route on
-2026-11-27, they said brand concerns are no blocker for a private game. They also chose to rotate through several models
+2026-11-27, they said brand concerns are no blocker for a private game. The repository was later made public as a
+non-commercial portfolio and study project; the cars stayed, with the trademark note in `ASSETS.md`. They also chose to rotate through several models
 rather than pick one hero car. The separate rule against imitating an existing *game* still holds; a real car brand is
 not a game's look.
 
@@ -1027,8 +1029,8 @@ and the files it covers. Below the table it explains the conventions a reader of
 - palm and prop naming.
 
 **Why.**
-- CC BY 4.0, used by the Sketchfab models, requires credit. The game is private, so the credit lives in the repo rather
-  than in-game.
+- CC BY 4.0, used by the Sketchfab models, requires credit. The credit lives in the repository, which is published
+  with the game, rather than in-game.
 - The spec asked for "a single file in the repo" listing every downloaded asset.
 - CC0 needs no credit, but the textures are recorded too, so every file's provenance is answerable.
 - Mixamo's terms (royalty-free in projects) and Rocketbox's MIT licence are recorded per file.
