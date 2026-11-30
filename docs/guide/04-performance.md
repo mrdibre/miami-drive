@@ -39,9 +39,9 @@ they were set:
 
 - v1: the default preset must hold at least 30 FPS with the render pixel ratio capped at 1.5; higher presets may drop
   below 30.
-- Stage 13 (2026-11-27), after the owner reprioritised to realism first: `?bench` GPU average at most 14 ms on Média
-  and 33 ms on Alta (the owner accepts 30 FPS on the top preset), Baixa unchanged.
-- Stage 13, after the owner reported stutter: the presets were lightened, and Média stays light. The owner describes
+- Stage 13 (2026-11-27), after the owner reprioritised to realism first: `?bench` GPU average at most 14 ms on Medium
+  and 33 ms on High (the owner accepts 30 FPS on the top preset), Low unchanged.
+- Stage 13, after the owner reported stutter: the presets were lightened, and Medium stays light. The owner describes
   the hardware as weak for this workload.
 - Stage 14: hitches count, not just averages. Worst-frame time is reported, and nothing may stall the first time it
   comes into view.
@@ -51,12 +51,10 @@ range. The high-density display is the key fact: a 3024×1964 canvas at full dev
 pixels, so every per-pixel effect is expensive even on a strong GPU (inference; this is why the pixel-ratio cap is the
 first preset knob).
 
-**Trade-offs.** Numbers are only comparable on that machine, at the same window size and refresh rate (the README
-says so). Stated budgets are GPU averages; a CPU-bound frame or a periodic spike can still feel worse than the average
+**Trade-offs.** Numbers are only comparable on that machine, at the same window size and refresh rate. Stated budgets are GPU averages; a CPU-bound frame or a periodic spike can still feel worse than the average
 suggests, which is why p95 and worst are reported too.
 
-**Where.** `docs/superpowers/specs/2026-11-23-miami-night-drive-v1-design.md` (Goals),
-`docs/superpowers/specs/2026-11-27-miami-drive-realistic-rendering-design.md` (Budget).
+**Where.** The v1 design's goals and the realistic-rendering design's budget (see [10](10-workflow-and-history.md)).
 
 ### Measure only when the stage is finished
 
@@ -93,7 +91,7 @@ repeating the last one every frame (`fix(debug): GPU span excludes physics, fres
 when vsync-bound).
 
 **Trade-offs.** CPU time spent encoding passes inside the span still counts, so the reading is an upper bound on GPU
-work, not an exact figure (the README states this). Readings arrive a frame or more late.
+work, not an exact figure. Readings arrive a frame or more late.
 
 **Where.** `src/modules/rendering/gpuFrameTimer.ts`, `gpuTimerFor` in `renderer.ts`, `gpuTimer.begin()/end()` in
 `src/app/game.ts`.
@@ -124,11 +122,11 @@ use (preset, pixel ratio, shadow map size).
 heaviest hour: lights, reflections and bloom (stage 8 plan). The day option came with stage 14, whose textures matter
 most by day. Placing the body without a physics step keeps simulation out of the measurement, and a fixed route at a
 fixed speed makes two runs comparable. The loop runs the whole route (capped by `MAX_DURATION_SECONDS`) rather than the
-plan's fixed 60 s (`fix(debug): … full benchmark loop`). `?bench` together with `?pista` shows a pt-BR notice instead of
+plan's fixed 60 s (`fix(debug): … full benchmark loop`). `?bench` together with `?pista` shows a notice instead of
 crashing, because the route needs the city.
 
 **How to read it.** A CPU average pinned at the refresh interval means the frame is vsync-bound; a GPU span close to
-that interval means the budget is nearly spent; one well below it leaves room for heavier settings (README).
+that interval means the budget is nearly spent; one well below it leaves room for heavier settings.
 
 **Alternatives considered.** Driving the car with physics and scripted input (rejected: physics cost and run-to-run
 variation would enter the numbers); a static camera (would miss streaming of instances and LOD swaps).
@@ -147,7 +145,7 @@ mostly reports the refresh rate.
 
 ### Three presets in one table
 
-**Decision.** `QUALITY_PRESETS` in `src/modules/rendering/quality.ts` defines Baixa, Média (the default) and Alta. Each
+**Decision.** `QUALITY_PRESETS` in `src/modules/rendering/quality.ts` defines Low, Medium (the default) and High. Each
 row sets: the pixel-ratio cap, shadow map size, texture anisotropy, bloom, anti-aliasing (MSAA or TRAA), the
 occlusion mode (none, GTAO, SSGI), SSR and its resolution, the water reflector and its resolution, the water and
 seabed mesh density, whether palms and building details (and props) cast shadows, and the traffic and pedestrian
@@ -155,16 +153,16 @@ counts. `applyQuality` pushes a preset into its targets at once; the choice is s
 every access wrapped in `try/catch` with a fallback to the default.
 
 The broad shape (see the table for values):
-- **Baixa** for weak GPUs: pixel ratio 1, MSAA, no bloom, no screen-space effects, no water reflections, coarser sea,
+- **Low** for weak GPUs: pixel ratio 1, MSAA, no bloom, no screen-space effects, no water reflections, coarser sea,
   no palm, detail or prop shadows, fewer cars and people.
-- **Média**: TRAA plus GTAO, half-resolution water reflections, shadows from everything.
-- **Alta**: higher pixel-ratio cap and shadow resolution, SSGI instead of GTAO, SSR, sharper water reflections, more
+- **Medium**: TRAA plus GTAO, half-resolution water reflections, shadows from everything.
+- **High**: higher pixel-ratio cap and shadow resolution, SSGI instead of GTAO, SSR, sharper water reflections, more
   cars and people.
 
 **Why.** Stage 8 introduced the presets so the default could hold 30 FPS while a stronger setting existed for good
 days; later stages each added their knobs to the same table rather than inventing new switches. A single table makes
-the trade-offs visible side by side. The stage 13 table was lightened after the owner's stutter report (SSR left Média;
-Alta's SSR dropped to a reduced resolution).
+the trade-offs visible side by side. The stage 13 table was lightened after the owner's stutter report (SSR left Medium;
+High's SSR dropped to a reduced resolution).
 
 **Alternatives considered.** Automatic quality from a measured frame time (dynamic resolution or adaptive presets):
 not attempted; fixed presets are predictable and benchmarkable. A reload on preset change: the stage 13 plan allowed
@@ -215,7 +213,7 @@ preset. Combined with TRAA's supersampling-like accumulation, a cap below the de
 
 **Why.** World-projected ground textures are seen at grazing angles from a car, where plain mipmapping blurs them;
 anisotropic filtering keeps them sharp at a texture-bandwidth cost. The stage 14 spec allowed "lower anisotropy" on
-Baixa.
+Low.
 
 **Trade-offs.** It covers the ground and facade texture sets only; textures inside the downloaded models (cars, palms,
 props, people) keep their loader defaults.
@@ -316,7 +314,7 @@ palms get a cheaper variant and skip shadow casting" if the bench needed it.
 (too many triangles at a distance).
 
 **Trade-offs.** With culling off, every palm is drawn every frame, including in each shadow cascade; a palm crossing
-`NEAR_DISTANCE` pops between models. Shadows from all palms are dropped on Baixa.
+`NEAR_DISTANCE` pops between models. Shadows from all palms are dropped on Low.
 
 **Where.** `createPalms` in `src/modules/city/features/palms/palmView.ts`; `palms/config.ts`;
 `tools/scenery/prepare_scenery.py`.
@@ -409,14 +407,14 @@ from point lights would need six shadow renders each.
 ### Shadow cost under control
 
 **Decision.** One shadow-casting light with three cascades over a bounded distance; map size from the preset; cascades
-updated exactly once per frame; palm, detail and prop shadows switchable per preset (off on Baixa); railings never
+updated exactly once per frame; palm, detail and prop shadows switchable per preset (off on Low); railings never
 cast.
 
 **Why.** Shadow passes redraw every caster once per cascade, so the caster set and the map size dominate their cost.
 The manual once-per-frame update stops the water's reflector camera from re-rendering every cascade. Palms, details and
 props are the most numerous casters after buildings, so they are the ones a weak preset drops.
 
-**Trade-offs.** On Baixa, palms and street furniture stand unanchored by shadows.
+**Trade-offs.** On Low, palms and street furniture stand unanchored by shadows.
 
 **Where.** `createSky` (`update`, `setShadowMapSize`, `setShadows`) in `src/modules/environment/sky.ts`;
 `setPalmShadows`, `setDetailShadows` in `src/modules/city/city.ts`.
@@ -424,7 +422,7 @@ props are the most numerous casters after buildings, so they are the ones a weak
 ### Second scene renders kept small or optional
 
 **Decision.** The two features that render the scene a second time are budgeted: the water's planar reflector runs at
-a preset resolution scale (off on Baixa), and the environment map is a tiny cube re-baked at most about once per
+a preset resolution scale (off on Low), and the environment map is a tiny cube re-baked at most about once per
 second, only when the sun has moved, and never in full night.
 
 **Why.** Each is a whole extra pass over the scene. The environment bake was made cheaper in the final stage 13 review

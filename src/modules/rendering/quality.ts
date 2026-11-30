@@ -35,9 +35,9 @@ export interface QualityTargets {
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
-  low: { label: 'Baixa', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, antialias: 'msaa', ao: 'none', ssr: null, reflectionScale: null, waterCells: 96, seabedCells: 56, palmShadows: false, detailShadows: false, anisotropy: 4, trafficCars: 8, pedestrians: 12 },
-  medium: { label: 'Média', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, antialias: 'traa', ao: 'gtao', ssr: null, reflectionScale: 0.5, waterCells: 160, seabedCells: 96, palmShadows: true, detailShadows: true, anisotropy: 16, trafficCars: 16, pedestrians: 24 },
-  high: { label: 'Alta', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, antialias: 'traa', ao: 'ssgi', ssr: 0.5, reflectionScale: 0.75, waterCells: 160, seabedCells: 96, palmShadows: true, detailShadows: true, anisotropy: 16, trafficCars: 24, pedestrians: 40 },
+  low: { label: 'Low', pixelRatioCap: 1, shadowMapSize: 1024, bloom: false, antialias: 'msaa', ao: 'none', ssr: null, reflectionScale: null, waterCells: 96, seabedCells: 56, palmShadows: false, detailShadows: false, anisotropy: 4, trafficCars: 8, pedestrians: 12 },
+  medium: { label: 'Medium', pixelRatioCap: 1.5, shadowMapSize: 2048, bloom: true, antialias: 'traa', ao: 'gtao', ssr: null, reflectionScale: 0.5, waterCells: 160, seabedCells: 96, palmShadows: true, detailShadows: true, anisotropy: 16, trafficCars: 16, pedestrians: 24 },
+  high: { label: 'High', pixelRatioCap: 2, shadowMapSize: 4096, bloom: true, antialias: 'traa', ao: 'ssgi', ssr: 0.5, reflectionScale: 0.75, waterCells: 160, seabedCells: 96, palmShadows: true, detailShadows: true, anisotropy: 16, trafficCars: 24, pedestrians: 40 },
 };
 
 const DEFAULT_QUALITY: QualityLevel = 'medium';

@@ -96,7 +96,7 @@ async function fetchBytes(url: string): Promise<Uint8Array> {
 
 export class CityLoadError extends Error {
   constructor(options: { cause: unknown }) {
-    super('Falha ao carregar a cidade', options);
+    super('The city failed to load', options);
   }
 }
 

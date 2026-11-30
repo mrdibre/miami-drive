@@ -101,7 +101,7 @@ const CAMERA_WATER_CLEARANCE = 0.4;
 const WRECK_VISIBILITY_RADIUS = 3;
 const KERB_CLEARANCE = 0.3;
 const CAR_QUERY_GROUPS = queryGroups(GROUP_CAR);
-const LOADING_TEXT = 'Carregando a cidade…';
+const LOADING_TEXT = 'Loading the city…';
 const LOADING_PROGRESS_DELAY_MS = 1500;
 
 const asCityLoadError = (cause: unknown): never => {
@@ -196,7 +196,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       const hour = Number.parseFloat(params.get('bench') ?? '');
       bench = createBenchmarkDrive(
         city.manifest,
-        () => `${QUALITY_PRESETS[quality].label} · resolução ${renderer.getPixelRatio()}x · sombras ${sky.shadowMapSize ?? 'desligadas'}`,
+        () => `${QUALITY_PRESETS[quality].label} · resolution ${renderer.getPixelRatio()}x · shadows ${sky.shadowMapSize ?? 'off'}`,
         Number.isFinite(hour) ? hour : undefined,
       );
     }
@@ -561,7 +561,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     try {
       advanceFrame(now);
     } catch (error) {
-      showFatalError(error, 'O jogo encontrou um erro. Recarregue a página.');
+      showFatalError(error, 'The game hit an error. Reload the page.');
       return;
     }
     requestAnimationFrame(frame);

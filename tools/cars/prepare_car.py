@@ -1,3 +1,12 @@
+"""Re-cut a downloaded car model into the game's car GLB.
+
+blender -b --python tools/cars/prepare_car.py -- <source.glb> <out.glb> tools/cars/configs/<car>.json [preview prefix]
+
+Scales and orients the model, finds the wheels, splits the body into named parts (hood, trunk, door_L/door_R,
+bumper_F/bumper_R, wheels and calipers) with their hinge pivots, and adds two lighter levels of detail with merged
+materials. The config's region boxes decide which piece goes to which part. With a preview prefix it also renders
+check images.
+"""
 import bpy, bmesh, sys, json, math, mathutils
 from collections import defaultdict
 

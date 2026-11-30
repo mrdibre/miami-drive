@@ -37,7 +37,7 @@ export function createHud(root: HTMLElement): { update(state: HudState): void } 
     <div class="hud__place"></div>
     <div class="hud__speed"><span class="hud__speed-value"></span><span class="hud__speed-unit">km/h</span></div>
     <div class="hud__row">
-      <span><span class="hud__gear-label">Marcha</span><span class="hud__gear"></span></span>
+      <span><span class="hud__gear-label">Gear</span><span class="hud__gear"></span></span>
       <span class="hud__clock"></span>
     </div>`;
   const healthBar = createHealthBar(element);

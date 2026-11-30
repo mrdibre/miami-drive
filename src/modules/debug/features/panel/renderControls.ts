@@ -43,20 +43,20 @@ function createColliderWireframe(scene: Scene, world: RAPIER.World) {
 }
 
 function addIndirectTunables(folder: GUI, { gtao, ssgi, ssr }: IndirectTunables) {
-  const gtaoFolder = folder.addFolder('GTAO (Média)').close();
-  gtaoFolder.add(gtao.radius, 'value', 0.1, 4, 0.05).name('Raio');
-  gtaoFolder.add(gtao.thickness, 'value', 0.1, 4, 0.05).name('Espessura');
-  gtaoFolder.add(gtao.intensity, 'value', 0, 3, 0.05).name('Intensidade');
-  const ssgiFolder = folder.addFolder('SSGI (Alta)').close();
-  ssgiFolder.add(ssgi.radius, 'value', 1, 25, 0.5).name('Raio');
-  ssgiFolder.add(ssgi.thickness, 'value', 0.1, 4, 0.05).name('Espessura');
-  ssgiFolder.add(ssgi.occlusion, 'value', 0, 4, 0.05).name('Intensidade da oclusão');
-  ssgiFolder.add(ssgi.illumination, 'value', 0, 20, 0.5).name('Intensidade da luz');
-  const ssrFolder = folder.addFolder('Reflexos (Alta)').close();
-  ssrFolder.add(ssr.maxDistance, 'value', 1, 100, 1).name('Distância');
-  ssrFolder.add(ssr.thickness, 'value', 0.05, 4, 0.05).name('Espessura');
-  ssrFolder.add(ssr.quality, 'value', 0.1, 1, 0.05).name('Qualidade');
-  ssrFolder.add(ssr.intensity, 'value', 0, 4, 0.05).name('Intensidade');
+  const gtaoFolder = folder.addFolder('GTAO (Medium)').close();
+  gtaoFolder.add(gtao.radius, 'value', 0.1, 4, 0.05).name('Radius');
+  gtaoFolder.add(gtao.thickness, 'value', 0.1, 4, 0.05).name('Thickness');
+  gtaoFolder.add(gtao.intensity, 'value', 0, 3, 0.05).name('Intensity');
+  const ssgiFolder = folder.addFolder('SSGI (High)').close();
+  ssgiFolder.add(ssgi.radius, 'value', 1, 25, 0.5).name('Radius');
+  ssgiFolder.add(ssgi.thickness, 'value', 0.1, 4, 0.05).name('Thickness');
+  ssgiFolder.add(ssgi.occlusion, 'value', 0, 4, 0.05).name('Occlusion intensity');
+  ssgiFolder.add(ssgi.illumination, 'value', 0, 20, 0.5).name('Light intensity');
+  const ssrFolder = folder.addFolder('Reflections (High)').close();
+  ssrFolder.add(ssr.maxDistance, 'value', 1, 100, 1).name('Distance');
+  ssrFolder.add(ssr.thickness, 'value', 0.05, 4, 0.05).name('Thickness');
+  ssrFolder.add(ssr.quality, 'value', 0.1, 1, 0.05).name('Quality');
+  ssrFolder.add(ssr.intensity, 'value', 0, 4, 0.05).name('Intensity');
 }
 
 const smooth = (current: number, sample: number) =>
@@ -118,7 +118,7 @@ export function addRenderControls(
   syncPreset(quality);
   folder
     .add(options, 'quality', QUALITY_OPTIONS)
-    .name('Qualidade')
+    .name('Quality')
     .onChange((level: QualityLevel) => {
       setQuality(level);
       syncPreset(level);
@@ -127,13 +127,13 @@ export function addRenderControls(
   folder.add(options, 'shadows').name('Shadows').onChange((on: boolean) => sky.setShadows(on));
   folder.add(options, 'bloom').name('Bloom').onChange((on: boolean) => post.setBloom(on));
   folder.add(options, 'antialias', ANTIALIAS_OPTIONS).name('Antialiasing').onChange((mode: Antialias) => post.setAntialias(mode));
-  folder.add(options, 'occlusion').name('Oclusão de ambiente').onChange((on: boolean) => post.setOcclusion(on));
-  folder.add(options, 'illumination').name('Iluminação global').onChange((on: boolean) => post.setIllumination(on));
-  folder.add(options, 'occlusionView').name('Ver só a oclusão').onChange((on: boolean) => post.setOcclusionView(on));
-  folder.add(options, 'reflections').name('Reflexos').onChange((on: boolean) => post.setReflections(on));
+  folder.add(options, 'occlusion').name('Ambient occlusion').onChange((on: boolean) => post.setOcclusion(on));
+  folder.add(options, 'illumination').name('Global illumination').onChange((on: boolean) => post.setIllumination(on));
+  folder.add(options, 'occlusionView').name('Show occlusion only').onChange((on: boolean) => post.setOcclusionView(on));
+  folder.add(options, 'reflections').name('Reflections').onChange((on: boolean) => post.setReflections(on));
   folder
     .add(options, 'reflectionScale', 0.25, 1, 0.05)
-    .name('Resolução dos reflexos')
+    .name('Reflection resolution')
     .onChange((scale: number) => post.setReflectionScale(scale));
   addIndirectTunables(folder, post.indirect);
   folder

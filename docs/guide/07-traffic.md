@@ -491,8 +491,8 @@ pool size is a hard ceiling for the debug slider.
 paint (no `paintColor`).
 
 **Why.** Variety without per-spawn work. Because the model list and the colour list have different lengths, the pairs
-cycle through many combinations. The stage 10 plan asked that "the player's coral car stays unique", and the README
-says traffic "rotates through [the Sketchfab models] and repaints each one". Colours come from palette tokens only, a
+cycle through many combinations. The stage 10 plan asked that "the player's coral car stays unique"; traffic rotates
+through the downloaded car models and repaints each one. Colours come from palette tokens only, a
 project-wide rule.
 
 **Trade-offs.** A given pool slot always looks the same, so a car recycled and respawned keeps its model and colour.

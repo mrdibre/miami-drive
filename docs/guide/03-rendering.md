@@ -22,7 +22,7 @@ flowchart TD
   B --> C[chase camera]
   C --> D[post.update: bloom strength<br/>and grade weights]
   D --> E1
-  subgraph P [post.render — Média and Alta]
+  subgraph P [post.render — Medium and High]
     E1[MRT scene pass, opaque only:<br/>colour, depth, normal, velocity,<br/>reflectivity, surface] --> E2[GTAO or SSGI, SSR]
     E2 --> E3[compose: occlusion, bounce,<br/>reflection]
     E3 --> E4[TRAA]
@@ -33,7 +33,7 @@ flowchart TD
   end
 ```
 
-On Baixa the middle collapses: one multisampled scene pass, then bloom (off on that preset), grade and tone mapping.
+On Low the middle collapses: one multisampled scene pass, then bloom (off on that preset), grade and tone mapping.
 
 Two shared uniforms tie the world to the clock. `nightFactor` (0 by day, 1 at night) and `gameHour` live in
 `src/shared/time/timeUniforms.ts`; the sky writes them every frame and every night-aware material reads them. That is
@@ -99,11 +99,11 @@ recorded in the comment in `renderer.ts`.
 
 The chain lives in `src/modules/rendering/postProcessing.ts` and is a three `RenderPipeline` whose `outputNode` is
 rebuilt when a setting changes. It was built in stage 13, "realistic rendering", after the owner said realism now
-comes first ("realidade é o mais importante").
+comes first ("realism is the most important thing").
 
 ### Screen-space effects from one MRT pass
 
-**Decision.** On Média and Alta the scene is drawn once into a **multiple render target** (MRT) pass that writes
+**Decision.** On Medium and High the scene is drawn once into a **multiple render target** (MRT) pass that writes
 five outputs at once: the lit colour, a packed view-space normal, a per-pixel velocity, a "reflectivity" pair and a
 "surface" term. Every screen-space effect reads from these.
 
@@ -127,9 +127,9 @@ channels, and the reflectivity pair is two 8-bit channels (comment in `createTra
 
 **Where.** `createTraaChain` in `postProcessing.ts`.
 
-### Temporal anti-aliasing (TRAA) instead of MSAA on Média and Alta
+### Temporal anti-aliasing (TRAA) instead of MSAA on Medium and High
 
-**Decision.** Média and Alta anti-alias with three's `TRAANode`; Baixa keeps 4× hardware MSAA. Both chains are built
+**Decision.** Medium and High anti-alias with three's `TRAANode`; Low keeps 4× hardware MSAA. Both chains are built
 up front and the preset picks one.
 
 **How TRAA works, briefly.** Each frame the camera's projection is shifted by a sub-pixel *jitter*. The node keeps a
@@ -143,7 +143,7 @@ TRAA also gives the screen-space effects a temporal accumulator, and the effects
 buffers, which a multisampled pass would have to resolve first (inference). The plan feared switching between MSAA and TRAA would need a renderer rebuild and a
 reload; it does not, because the sample count belongs to the scene pass, not the renderer.
 
-**Alternatives considered.** MSAA everywhere (kept for Baixa, where no screen-space effects run); FXAA/SMAA-style
+**Alternatives considered.** MSAA everywhere (kept for Low, where no screen-space effects run); FXAA/SMAA-style
 post filters (not discussed in the records).
 
 **Trade-offs.** TRAA's failure mode is ghosting: anything whose velocity is wrong smears. That single fact drives
@@ -183,17 +183,17 @@ materials. At load, `carModels.ts` collects every transparent material of each m
 changes, `postProcessing` notifies its listeners (`onAntialiasChange`) and the app calls
 `setCarTransparencyDithered(carModels, mode === 'traa')`. Under TRAA those materials stop blending and use alpha
 hashing instead: each pixel is drawn or discarded with a probability equal to its opacity, they write depth, and
-transmission is turned off. On Baixa (MSAA) they blend as authored.
+transmission is turned off. On Low (MSAA) they blend as authored.
 
 **Why.** Blended glass was drawn in the transparent pass after TRAA, so the windscreen, the part of the car the camera
-looks through most, had jagged edges and none of the reflections the README promised. Alpha hashing makes a
+looks through most, had jagged edges and none of the reflections the documentation promised. Alpha hashing makes a
 transparent surface behave like an opaque one for the renderer: it is in the MRT scene pass, so it gets velocity,
 TRAA, AO and SSR. The per-pixel noise is exactly what TRAA's accumulation is good at averaging away.
 
 **Alternatives considered.**
 - **Making glass opaque and tinted:** reflections and AA for free, but the cabin and the driver could no longer be seen.
 - **Alpha hashing on every preset:** under MSAA there is no accumulation to hide the dither, so the glass would look
-  like a screen door; Baixa keeps blending.
+  like a screen door; Low keeps blending.
 - **Writing glass into the velocity target from the transparent pass:** three's transparent pass is not part of the
   MRT, and changing that would mean reaching deeper into the post chain's internals.
 
@@ -215,10 +215,10 @@ switched to the copy ("copy-based TRAA reset").
 
 **Where.** `ResettableTRAANode` in `postProcessing.ts`; `cameraCut` in `src/app/game.ts`.
 
-### Ambient occlusion: GTAO on Média, SSGI on Alta
+### Ambient occlusion: GTAO on Medium, SSGI on High
 
-**Decision.** Média uses three's GTAO node at half resolution with temporal filtering and a denoise pass into an 8-bit
-single-channel target. Alta replaces it with SSGI, which provides both an occlusion term and bounced light. Tunables
+**Decision.** Medium uses three's GTAO node at half resolution with temporal filtering and a denoise pass into an 8-bit
+single-channel target. High replaces it with SSGI, which provides both an occlusion term and bounced light. Tunables
 (`GTAO_*`, `SSGI_*` constants) are exposed in the Render debug folder.
 
 **What they are.** *Ambient occlusion* darkens creases and contact areas (under cars, wall bases, corners) where
@@ -226,13 +226,13 @@ ambient light cannot reach. *GTAO* ("ground-truth" AO) estimates it from the dep
 (screen-space global illumination) marches the same buffers to gather light from nearby lit pixels: a sunlit pastel
 wall tints the sidewalk next to it.
 
-**Why.** The design's table: AO for contact shadows on Média, SSGI's bounce light on the top preset. This split is
-the plan's; when the presets were lightened after the owner reported stutter (2026-11-27), what went was SSR on Média
-and full-resolution SSR on Alta. Half resolution and few SSGI slices and steps keep both effects within the stage's GPU
+**Why.** The design's table: AO for contact shadows on Medium, SSGI's bounce light on the top preset. This split is
+the plan's; when the presets were lightened after the owner reported stutter (2026-11-27), what went was SSR on Medium
+and full-resolution SSR on High. Half resolution and few SSGI slices and steps keep both effects within the stage's GPU
 budget (see [04](04-performance.md)).
 
-**Alternatives considered.** No AO on Média (rejected: contact shadows are the biggest realism win per millisecond);
-SSGI on Média (too heavy for the owner's GPU).
+**Alternatives considered.** No AO on Medium (rejected: contact shadows are the biggest realism win per millisecond);
+SSGI on Medium (too heavy for the owner's GPU).
 
 **Trade-offs.** Screen-space AO and GI are noisy and need temporal accumulation and denoising, which can lag on fast
 camera moves. See the compositing decision below for how the terms are applied.
@@ -259,9 +259,9 @@ areas too, not only ambient light. That is physically loose but reads well, and 
 
 **Where.** `surface`, `isUnlit` and `compose` in `postProcessing.ts`.
 
-### Screen-space reflections on Alta, steered by fresnel and roughness
+### Screen-space reflections on High, steered by fresnel and roughness
 
-**Decision.** Alta enables three's SSR node at a reduced resolution scale (`ssr` in the preset). Which pixels reflect,
+**Decision.** High enables three's SSR node at a reduced resolution scale (`ssr` in the preset). Which pixels reflect,
 and how blurred, comes from the MRT `reflectivity` pair: `r` is a fresnel-and-gloss weight (zero for unlit materials
 and for any material that opts out), `g` is the roughness (the clearcoat roughness for clearcoated paint). SSR is fed
 the square root of roughness. Off screen the material's own environment lighting remains.
@@ -276,11 +276,11 @@ reflect clearly and leaves rough surfaces almost alone. The square root is becau
 squared, which is too sharp for night asphalt; the root keeps lamp streaks soft (comment in `createIndirect`). The
 owner's standing rule is that asphalt must never look like a mirror.
 
-**Alternatives considered.** SSR on Média at half resolution, as first planned; dropped when the presets were
+**Alternatives considered.** SSR on Medium at half resolution, as first planned; dropped when the presets were
 lightened. Water through SSR; rejected, see the water section.
 
 **Trade-offs.** SSR only reflects what is on screen, so reflections cut off at frame edges and behind objects. Only
-Alta pays for it. Blended (transparent) surfaces never reach SSR, since they are not in the MRT pass.
+High pays for it. Blended (transparent) surfaces never reach SSR, since they are not in the MRT pass.
 
 **Where.** `reflectivity` and `createIndirect` in `postProcessing.ts`; the opt-out flag in
 `src/shared/render/screenSpaceReflections.ts`.
@@ -303,7 +303,7 @@ little bloom at noon.
 **Alternatives considered.** A grade keyed to clock hours (rejected by the spec); LUT-based grading (not discussed).
 
 **Trade-offs.** The grade and exposure interact: changing exposure keyframes changes how the grade reads. Bloom is
-off on Baixa, which loses most of the night's glow there.
+off on Low, which loses most of the night's glow there.
 
 **Where.** `grade`, `withBloom` and `update` in `postProcessing.ts`; grade weights in `lightingAt`
 (`src/modules/environment/lighting.ts`).
@@ -458,7 +458,7 @@ markings and the seabed only receive. Balcony railings never cast. Only the sun/
 headlight beams and fire lights cast none. Car levels of detail are never chosen by a shadow camera.
 
 **Why.** Shadow passes redraw every caster per cascade, so each caster is a real cost; the presets turn palm, detail
-and prop shadows off on Baixa (see [04](04-performance.md)). Railings are drawn with a procedural mask (below), which
+and prop shadows off on Low (see [04](04-performance.md)). Railings are drawn with a procedural mask (below), which
 would cast a solid slab, so they were made non-casting (`fix: masked non-shadow balcony railings`). For car LODs,
 shadow cameras sit far back along the light, so letting them choose a level would cast the far level's shadow onto
 the near one (comment in `vehicleView.ts`). Point and spot light shadows are expensive (six faces per point light) and
@@ -667,7 +667,7 @@ material overrides `setupEnvironment` to multiply the scene's environment by `WI
 
 **Why.** The spec: "windows are reflective by day and emissive at night". The global environment is dimmed so matte
 walls do not wash out; glass needs it back to read as reflective (comment on `FacadeMaterial`). Metalness is a cheap way
-to make the environment reflection dominate the albedo. On Alta, SSR adds on-screen reflections too.
+to make the environment reflection dominate the albedo. On High, SSR adds on-screen reflections too.
 
 **Where.** `FacadeMaterial`, `GLASS_*` constants in `facadeMaterial.ts`.
 
@@ -710,7 +710,7 @@ was considered and dropped because its leaflets were modelled geometry with an u
 in conversation). Alpha test rather than blending keeps leaves in the opaque MRT pass, where they get TRAA, AO and
 shadows (spec: "fronds use alpha test, not blending").
 
-**Trade-offs.** Alpha-tested leaves alias at distance without TRAA, which is one reason Baixa looks rougher.
+**Trade-offs.** Alpha-tested leaves alias at distance without TRAA, which is one reason Low looks rougher.
 
 **Where.** `src/modules/city/features/palms/` (`palmView.ts`, `palmMaterial.ts`, `config.ts`).
 
@@ -792,7 +792,7 @@ small wave amplitude.
 
 **Decision.** The water reflects through three's `reflector()` (a second render of the scene from a mirrored camera)
 at a preset resolution scale, added as emissive light weighted by fresnel, capped and dimmed by day. With reflections
-off (Baixa), the material instead boosts its environment lighting (`SKY_DAY_GAIN`, `SKY_NIGHT_GAIN`) so the sea still
+off (Low), the material instead boosts its environment lighting (`SKY_DAY_GAIN`, `SKY_NIGHT_GAIN`) so the sea still
 shows the sky. The material is flagged out of SSR.
 
 **Why.** The spec wanted the ocean "reflecting the sky and city", and at night lit windows and lamps reflecting in the
@@ -801,7 +801,7 @@ excluded the water from SSR ("water keeps its own planar reflection") so the two
 came from `fix(ocean): … sky-lit water without reflections`.
 
 **Trade-offs.** The reflector renders the scene a second time: the single biggest optional cost, which is why its
-resolution is a preset setting and Baixa turns it off. It is also why shadow cascades are updated manually.
+resolution is a preset setting and Low turns it off. It is also why shadow cascades are updated manually.
 
 **Where.** `createWater`, `applyReflections` in `waterMaterial.ts`; `excludeFromScreenSpaceReflections` in
 `src/shared/render/screenSpaceReflections.ts`.
@@ -824,7 +824,7 @@ moved into `tools/cars/prepare_car.py` so every model gets the same paint. The S
 roughness for coated materials (`isCoated`), so paint reflects as glossy even though its base layer is not.
 
 **Trade-offs.** The cars' glass materials are authored as alpha-blended; under TRAA they are dithered into the scene
-pass so they get SSR (see above), and on Baixa they blend and get none.
+pass so they get SSR (see above), and on Low they blend and get none.
 
 **Where.** `tools/cars/prepare_car.py` (the `paint` setup and `lod_material`); `createVehicleView` in
 `src/modules/vehicle/model/vehicleView.ts`; [09 · Asset pipeline](09-asset-pipeline.md).

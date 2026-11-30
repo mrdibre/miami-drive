@@ -15,8 +15,9 @@ Each chapter opens with a short tour of how its area works, then lists its decis
 - **Trade-offs** — what the choice costs or makes harder.
 - **Where** — the files to read next.
 
-The chapters describe the code as it is now. The design specs and plans in `docs/superpowers/` are the historical
-record each stage was built from; they explain the thinking at the time, but parts of them were later replaced.
+The chapters describe the code as it is now. Each larger stage was built from a design spec and an implementation
+plan; those working documents were removed from the repository when it was published, and this guide carries their
+reasoning forward. They remain readable in the git history.
 Values that are tuned often are not copied into the guide; it names the config or constant that holds them instead.
 
 ## Chapters
@@ -39,7 +40,6 @@ Values that are tuned often are not copied into the guide; it names the config o
 - [`README.md`](../../README.md) — running the game, controls, and a summary of each system.
 - [`docs/architecture.md`](../architecture.md) — the module layout and the dependency rules `npm run check` enforces.
 - [`public/assets/ASSETS.md`](../../public/assets/ASSETS.md) — every third-party asset with its source and licence.
-- `docs/superpowers/specs/` and `docs/superpowers/plans/` — the design and plan each stage was built from.
 
 ## Suggested reading order
 

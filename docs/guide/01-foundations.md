@@ -11,8 +11,8 @@ every other chapter assumes it.
 ## How the foundations work
 
 The browser loads `index.html`, which has one `<div id="app">` and loads `src/main.ts` as a module. `main.ts` imports
-the bundled fonts, calls `startGame(host)` from `src/app/game.ts`, and turns any startup failure into a pt-BR message
-on the page.
+the bundled fonts, calls `startGame(host)` from `src/app/game.ts`, and turns any startup failure into a message on
+the page.
 
 `startGame` is the **composition root**: the one place that knows every module. It
 
@@ -82,7 +82,7 @@ the owner would have to learn on top of three.js". Plain three.js was judged cle
   `src/modules/rendering/renderer.ts` only creates the timestamp-query timer when the backend exposes a `GPUDevice`
   and the `timestamp-query` feature; otherwise the debug panel reads `-`.
 
-**Where.** `src/modules/rendering/renderer.ts`, `package.json`, `docs/superpowers/specs/2026-11-23-miami-night-drive-v1-design.md`
+**Where.** `src/modules/rendering/renderer.ts`, `package.json`.
 (Constraints, Approaches considered).
 
 ### Rapier physics, compat build
@@ -155,7 +155,7 @@ Exact pins come from the first plan's global constraints ("Exact versions above,
 assertions (for example `document.getElementById('app')!` in `main.ts`). Exact pins mean nothing updates by
 accident, and also nothing updates unless someone does it.
 
-**Where.** `tsconfig.json`, `package.json`, `docs/superpowers/plans/2026-11-23-miami-drive-stage1-2-car-on-test-track.md`.
+**Where.** `tsconfig.json`, `package.json`.
 
 ### lil-gui for the debug panel
 
@@ -170,7 +170,7 @@ editable live in the debug panel", and lil-gui fits that directly.
 **Alternatives considered.** None recorded.
 
 **Trade-offs / costs.** The panel is a developer tool, so its look is lil-gui's, not the game's art direction.
-Its labels are a mix of English and pt-BR (see *The debug panel* below).
+All its labels are English, like the rest of the game's text.
 
 **Where.** `src/modules/debug/features/panel/debugPanel.ts`, `src/shared/debug/configFields.ts`.
 
@@ -271,9 +271,9 @@ The overlay shows a percentage only after `LOADING_PROGRESS_DELAY_MS`. The perce
 scenery textures (`loadSceneryAssets`'s callback) and car models (`loadCarModels`'s callback).
 
 **Why.** Parallel loading is about time: the city data, textures and models are independent downloads and decodes.
-The overlay was added when city loading became visible (commit `350cc7c`: "Show 'Carregando a cidade…' while the
-tiles load and the scene builds"). Texture and model loading were later put behind it, together with the warm-up
-frame, so that "nothing stalls the first time it comes into view" (comment in `game.ts`; README).
+The overlay was added when city loading became visible (commit `350cc7c`: show a loading message while the tiles
+load and the scene builds). Texture and model loading were later put behind it, together with the warm-up
+frame, so that "nothing stalls the first time it comes into view" (comment in `game.ts`).
 
 Why the percentage waits before appearing is not recorded; the likely reason (inference) is that a fast load should
 not flash a number that is gone a moment later.
@@ -309,13 +309,13 @@ later state change) can still compile mid-play. More in [04 — Performance](04-
 
 **Decision.** There are three layers:
 
-- **Startup.** `main.ts` catches a rejected `startGame`. A `CityLoadError` shows "Não foi possível carregar a
-  cidade. Recarregue a página."; anything else shows "Não foi possível iniciar o gráfico 3D. Use a versão mais
-  recente do Chrome." In city mode every non-city load (textures, scenery, cars, player, crowd, graphs) is wrapped
+- **Startup.** `main.ts` catches a rejected `startGame`. A `CityLoadError` shows "The city could not be loaded.
+  Reload the page."; anything else shows "3D graphics could not start. Use a recent version of Chrome." In city
+  mode every non-city load (textures, scenery, cars, player, crowd, graphs) is wrapped
   with `asCityLoadError`, so any asset failure counts as "could not load the city". If the scene build throws, the
   overlay is removed before rethrowing.
-- **Per frame.** `frame` wraps `advanceFrame` in `try/catch`. An exception shows "O jogo encontrou um erro.
-  Recarregue a página." and *stops scheduling frames*.
+- **Per frame.** `frame` wraps `advanceFrame` in `try/catch`. An exception shows "The game hit an error. Reload the
+  page." and *stops scheduling frames*.
 - **Display.** `showFatalError` (in `modules/hud`) logs the error to the console and replaces the whole page body
   with the message.
 
@@ -323,7 +323,7 @@ later state change) can still compile mid-play. More in [04 — Performance](04-
 catch, an exception inside a `requestAnimationFrame` callback stops the loop silently (the next frame is never
 requested) and the last image stays frozen on screen, which looks like a hang. A separate city error type came from
 commit `e6101b6` ("a clear city load error"), so a missing `public/city/` build reads as a data problem rather than a
-graphics one. Messages are pt-BR because they are player-facing.
+graphics one.
 
 **Alternatives considered.** Continuing after a frame error was not chosen: a half-updated simulation after an
 exception is in an unknown state.
@@ -653,7 +653,7 @@ fits the fixed-step loop, which wants the state at the frame boundary.
 **Trade-offs / costs.** Bindings are hard-coded in `input.ts`; there is no remapping. The camera reads the right stick
 directly through `activeGamepad`, outside `InputFrame`.
 
-**Where.** `src/shared/input/input.ts`, `src/shared/input/gamepad.ts`, README (Controls).
+**Where.** `src/shared/input/input.ts`, `src/shared/input/gamepad.ts`, the Controls table in `README.md`.
 
 ### Time: the game clock and time uniforms
 
@@ -689,12 +689,11 @@ gives full damage inside a lethal radius, falling linearly to zero at a harm rad
 **Why.** Player and pedestrians both take car-hit and blast damage from the same kinds of events, with different
 tuning. The curves are generic (speed in, damage out), so they sit in the kernel and each module supplies its own
 `ImpactCurve` and radii from its config. The player wraps `createHealth` with immunity during death
-(`createPlayerHealth`); pedestrians do not regenerate (README) and use only the damage curves.
+(`createPlayerHealth`); pedestrians do not regenerate and use only the damage curves.
 
 **Trade-offs / costs.** None of note; it is deliberately tiny.
 
 **Where.** `src/shared/health/health.ts`, `src/modules/player/features/health/`, `src/modules/pedestrians/features/knockdown/`.
-Design: `docs/superpowers/specs/2026-11-27-miami-drive-car-damage-and-health-design.md`.
 
 ### Render helpers
 
@@ -780,7 +779,8 @@ The panels have `pointer-events: none` so mouse drags reach the canvas for camer
 - *Throttled updates*: writing DOM text every frame forces style and layout work for numbers no one can read at 60 Hz.
 - *Look*: chosen by the owner from mockups (spec, Art direction): "dark translucent glass panels with a thin
   sunset-gradient accent (orange → coral → violet)", Poiret One for street name and speed, Inter for the rest.
-- *pt-BR copy*: player-facing strings ("Marcha", "Vida") are pt-BR; street names stay as in OSM.
+- *English copy*: player-facing strings ("Gear", "Health") are English, since the repository is public; street names
+  stay as in OSM. (The game was first written with Brazilian Portuguese UI text for its owner.)
 - *Attribution*: OpenStreetMap's ODbL requires "© OpenStreetMap contributors" on screen (spec, Constraints).
 
 **Alternatives considered.** None recorded beyond the mockup choice of style.
@@ -825,9 +825,6 @@ without importing them.
 **Trade-offs / costs.**
 - Folder order is set by call order in `app/debugControls.ts`, so the panel layout is decided far from the folders'
   code.
-- Label language is mixed: the first plan said "Debug panel (developer tool) is English", and the older folders follow
-  that ("Shadows", "Bloom", "Collider wireframe"), while folders added later use pt-BR ("Qualidade", "Oclusão de
-  ambiente", "Reflexos", "Fogo", "Motor"). Neither rule is applied consistently.
 - `modules/debug` imports from many modules (rendering, environment, player, traffic, vehicle, city, hud), so it sits
   near the top of the dependency direction; only `app` imports it.
 
@@ -858,8 +855,8 @@ a single public `index.ts`, its tunables in `config.ts`, and, when it has more t
 slices share and one folder per behaviour under `features/`. `npm run lint:deps` (dependency-cruiser, part of
 `npm run check`) fails the gate on any boundary violation or cycle.
 
-What the architecture doc does not record is the *why* of the change, which comes from the plan
-(`docs/superpowers/plans/2026-11-26-miami-drive-modular-monolith.md`) and the v1 spec.
+What the architecture doc does not record is the *why* of the change, which comes from the restructure's plan and the v1
+design.
 
 ### Decision: restructure from layers into capability modules with slices inside
 
@@ -905,7 +902,7 @@ rules. The restructure produced `shared/`, `modules/<capability>/` with `model/`
   collision groups and palette are the borderline cases discussed above.
 
 **Where.** [`docs/architecture.md`](../architecture.md), `.dependency-cruiser.cjs`,
-`docs/superpowers/plans/2026-11-26-miami-drive-modular-monolith.md`, commits `e93074e` through `2264e75`.
+commits `e93074e` through `2264e75`.
 
 ---
 

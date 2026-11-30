@@ -64,7 +64,7 @@ it where to be next step and it goes there, and dynamic bodies it touches are pu
 controller is a helper that sweeps the shape along the desired motion, slides it along walls, climbs small steps,
 snaps it down onto the ground, and reports whether it ended up grounded.
 
-**Why.** The stage 9 plan (`docs/superpowers/plans/2026-11-24-miami-drive-stage9-on-foot.md`) chose it so that
+**Why.** The stage 9 plan chose it so that
 gravity, jumping, swimming and knockback are "integrated in our own code at the fixed 60 Hz step". A character that is
 predictable, never tips over and never bounces is much easier to get from a kinematic controller than from a dynamic
 body. The owner asked for all the physics and interactions first, with a placeholder capsule for visuals, so the
@@ -93,8 +93,7 @@ that is the only way the character walks. The current velocity moves toward the 
 the ground and in the water, and at `acceleration.air` in the air, so steering mid-jump is possible but weak.
 
 **Why.** Stage 9 started with walk and run (1.6 and 5.5 m/s). After the playtest of 2026-11-25 the owner said the
-character "não anda rápido o suficiente" (does not walk fast enough). The feel-pass plan
-(`docs/superpowers/plans/2026-11-25-miami-drive-stage10b-feel-pass.md`) made a jog the default and Shift a sprint, and
+character did not walk fast enough. The feel pass made a jog the default and Shift a sprint, and
 raised ground acceleration so jog speed is reached in about a quarter of a second. Coordinates follow the project
 convention: +X east, +Z south, yaw 0 faces −Z, hence `Math.atan2(-dirX, -dirZ)` for the facing.
 
@@ -358,7 +357,7 @@ into or out of. Using the full rotation keeps the points right for a car that si
 **Decision.** On foot and not stunned, each update `enterableDoor` looks at every car that is not wrecked, is within
 `car.enterRange` plus a car length, and moves slower than `car.enterMaxSpeed`. It picks the nearest door within
 `enterRange` that the player can see: a ray from the player to the door point, excluding the player and that car, must
-hit nothing. When one exists, the HUD shows `F — entrar no carro`.
+hit nothing. When one exists, the HUD shows `F — get in the car`.
 
 **Why.** The line-of-sight test came from the "respect walls" fix: without it you could enter a car through a building.
 Refusing while stunned came from `c7611e3` ("no F while stunned"), so a knocked-down player cannot escape into a car
@@ -496,7 +495,7 @@ lowered while still standing beside the car, only as they sit.
 
 **Decision.** In a car, F does the following:
 
-1. If the car is at or above `car.exitMaxSpeed`, show `Pare o carro para sair` for a couple of seconds.
+1. If the car is at or above `car.exitMaxSpeed`, show `Stop the car to get out` for a couple of seconds.
 2. Otherwise `findExitSpot` tries the driver's door, the passenger's door, then the rear. A spot counts when the car's
    centre can see it, the ground under it is found within a short probe and is flat enough (or, over water, the water
    surface), and a standing capsule fits there.
@@ -505,7 +504,7 @@ lowered while still standing beside the car, only as they sit.
    away from the car with no animation.
 4. If no spot is free and the car is *adrift* (no ground within a few metres below it, meaning it floats in the sea),
    the player is placed on the nearest open street and the camera snaps.
-5. Otherwise show `Sem espaço para sair`.
+5. Otherwise show `No room to get out`.
 
 **Why.** Stage 9's first review focus was "entering or leaving at the wrong moment": F while rolling, upside down or in
 the water "must resolve to one clear outcome: refuse with a hint, or exit to a safe spot", and must "never leave the
@@ -543,7 +542,7 @@ door on the opposite side from the player (or the rear, or the opposite door any
 `traffic.park`. `releaseLockWhenFar` keeps the lock until the player, on foot, is farther than traffic's hidden
 despawn distance; then the lock is dropped and `control.releaseCar()` makes the player's own car `current` again.
 
-**Why.** Stage 10 (`docs/superpowers/plans/2026-11-25-miami-drive-stage10-traffic.md`): "The pool must never recycle
+**Why.** Stage 10: "The pool must never recycle
 the car the player is in, or the one they are entering", and the lock "stays on until the player is far away". The
 carjacked driver running was added with pedestrians (`71eb53e`, "carjacked drivers run"); see
 [08](08-pedestrians.md). Using the far door means the driver gets out on the side away from the player instead of
@@ -647,7 +646,7 @@ player's slice wires three sources, each with its own curve in `features/health/
 
 The HUD shows the value as a bar.
 
-**Why.** The stage 12 design (`docs/superpowers/specs/2026-11-27-miami-drive-car-damage-and-health-design.md`) put one
+**Why.** The stage 12 design put one
 model in `shared/` for the player and pedestrians, with their own configs. Regeneration was the builder's call,
 recorded with its reason: "with no pickups or hospitals, the player would otherwise stay one hit from death for the
 rest of the session." The crash threshold is set so "a car can smoke well before its driver is hurt". Falls do not
@@ -844,8 +843,8 @@ only, so it lives in the view.
 ### Live config, a health folder, and a car launcher
 
 **Decision.** `addDebugControls` adds a `Player` folder built from `defaultPlayerConfig` (editable live except
-`capsule`), a `Vida` subfolder with read-only health, `Ferir 25` and `Curar` buttons and the health config, and a
-`Lançar carro no jogador` button.
+`capsule`), a `Health` subfolder with read-only health, `Hurt 25` and `Heal` buttons and the health config, and a
+`Launch a car at the player` button.
 
 **Why.** The stage 9 plan required every tuning value to be editable in the panel. The launch button exists because,
 in the plan's words, "the player is inactive while driving, so the only way to see a hit in the browser is to send the

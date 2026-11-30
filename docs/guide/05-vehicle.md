@@ -334,8 +334,8 @@ registers as lateral acceleration; the sustain window is what filters it.
 
 ### The feel pass: more grip, less sliding
 
-**Decision.** After the owner's playtest on 2026-11-25 ("o carro derrapa demais e não tem tanta fricção com o solo":
-the car slides too much and doesn't have enough friction with the ground), the stage 10b feel pass changed only
+**Decision.** After the owner's playtest on 2026-11-25 (the car slid too much and did not have enough grip
+on the ground), the stage 10b feel pass changed only
 config values:
 - more tyre friction (`tire.mu`) and a steeper lateral curve (`tire.lateral.B`);
 - less steering lock at speed (a smaller `steering.speedFalloff`);
@@ -357,7 +357,7 @@ mechanics", only tuning.
 **Trade-offs / costs.** The car moved further toward "forgiving" on the v1 spec's realistic-to-forgiving scale. With
 assists off it is still close to the original simulation, minus the higher grip.
 
-**Where.** `defaultCarConfig` in `config.ts`; `docs/superpowers/plans/2026-11-25-miami-drive-stage10b-feel-pass.md`.
+**Where.** `defaultCarConfig` in `config.ts`.
 
 ## Water
 
@@ -437,7 +437,7 @@ cars share one config.
 
 ## Damage
 
-The damage design is in `docs/superpowers/specs/2026-11-27-miami-drive-car-damage-and-health-design.md`. Its standing
+The damage design (stage 12) set a standing
 rule: ordinary driving must never damage a car (kerbs, speed bumps, small jumps, scraping a wall, parking nudges,
 hitting a pedestrian).
 
@@ -512,7 +512,7 @@ than linearly with the jump", but the plan and code use a linear rate above the 
 
 `carDamage.hit` lets other code damage a car without a crash, at a severity in condition units and a local point.
 Breaking a lamp post is a small front hit (`lampPostHit`), a blast hits at the car's point nearest the explosion, and
-the debug panel has `Dano +25%` and `Consertar`.
+the debug panel has `Damage +25%` and `Repair`.
 
 **Why.** The spec: a front hit hurts the engine and can break a headlight, a rear hit a taillight, and a hit near a
 front wheel bends the steering. The numbers were calibrated against the spec's targets: below about 15 km/h into a wall
@@ -566,7 +566,7 @@ farther than `replaceWreckBeyond`, out of the camera frustum, and the kerb is cl
 `src/app/game.ts`).
 
 **Where.** `features/fire/carFire.ts`; `defaultFireConfig` in `features/fire/config.ts`; `features/fire/fireDebug.ts`
-(the `Incendiar` button).
+(the `Set on fire` button).
 
 ### Pooled, instanced particle visuals
 

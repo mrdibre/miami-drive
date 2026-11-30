@@ -8,6 +8,6 @@ export function addFireDebugControls(
   damageFolder: GUI,
   { carFire, cfg, drivenVehicle }: { carFire: CarFire; cfg: FireConfig; drivenVehicle(): Vehicle },
 ): void {
-  damageFolder.add({ ignite: () => carFire.ignite(drivenVehicle()) }, 'ignite').name('Incendiar');
-  addConfigFields(damageFolder.addFolder('Fogo'), cfg, structuredClone(defaultFireConfig));
+  damageFolder.add({ ignite: () => carFire.ignite(drivenVehicle()) }, 'ignite').name('Set on fire');
+  addConfigFields(damageFolder.addFolder('Fire'), cfg, structuredClone(defaultFireConfig));
 }

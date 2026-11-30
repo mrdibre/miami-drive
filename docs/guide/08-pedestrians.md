@@ -401,7 +401,7 @@ down. Water is the exception, since a pedestrian in the sea has no way back (com
 The pedestrians started as instanced capsules with a chest marker, in palette colours (stage 11's "all physics and
 interactions before visuals" order). Commit `5a3042f` replaced them with realistic people: Microsoft Rocketbox avatars
 (MIT), walking with Rocketbox clips and falling and getting up with the player's Mixamo clips. This section explains how
-that crowd is drawn. No plan or spec was written for this change; the reasons below come from the commit, the README,
+that crowd is drawn. No plan or spec was written for this change; the reasons below come from the commit,
 the code comments and the build script's docstring, and inferences are labelled.
 
 ```mermaid
@@ -431,7 +431,7 @@ the view lists which pool rows wear it this frame in `crowdSlot` and sets `insta
 texel fetch, no filtering) and blends the four transformed positions. The meshes stay at the origin with no instance
 matrices: the world transform is already inside the skinning matrices.
 
-**Why.** The README states the goal: "the crowd costs a draw call per avatar on screen rather than one per person". The
+**Why.** The goal was that the crowd costs a draw call per avatar on screen rather than one per person. The
 pedestrians spec required that pedestrians are "drawn as instanced meshes, so their draw cost doesn't grow with their
 number", and the stage 11 plan's performance constraint was that "Pedestrians add a constant number of draw calls
 whatever their count". Rendering realistic skinned people had to keep that property. Putting the instance transform
@@ -468,7 +468,7 @@ sum, and nothing more.
 **Decision.** The crowd uses no `SkinnedMesh`, `Skeleton` or `AnimationMixer` at run time. The loader reads the
 glTF skinned meshes only to extract geometry, bind matrices and rest bones, and then discards three's skinning objects.
 
-**Why.** The commit and README give the main reason: one draw call per avatar rather than one per person. A
+**Why.** The commit gives the main reason: one draw call per avatar rather than one per person. A
 `SkinnedMesh` is a separate object with its own draw call (and its own shadow draw), and three.js cannot instance a
 skinned mesh with a different pose per instance. Beyond draw calls, the costs below are inferences from how three.js
 works rather than recorded measurements. Each `SkinnedMesh` keeps its own `Skeleton`, with bone `Object3D`s whose
@@ -490,7 +490,7 @@ position and normal from `current` and, when the renderer is building the veloci
 skins `positionPrevious` from `previous`. When a pool slot gets a new person (`restyled`), its previous row is
 overwritten with the current one.
 
-**Why.** On the Média and Alta presets, anti-aliasing is TRAA (temporal reprojection anti-aliasing; see
+**Why.** On the Medium and High presets, anti-aliasing is TRAA (temporal reprojection anti-aliasing; see
 [03 — Rendering](03-rendering.md)). It blends each pixel with where that surface was last frame, using a *velocity
 buffer*: per pixel, the screen-space motion from the previous frame. three computes velocity from each vertex's current
 and previous position, and for ordinary objects it knows the previous model matrix. Here the motion lives inside the
@@ -549,8 +549,8 @@ starting phase. When `look` changes (the pool slot got a new person), the slot i
 
 **Why.** Variety without storing visual state in the simulation. The simulation knows one number; the view derives
 the rest deterministically, so a pedestrian looks the same every frame. Random start phases stop a group from walking in
-lockstep. The README: "Each pedestrian draws an avatar, a walk style that fits its pace, and a slight height difference
-when it spawns."
+lockstep. Each pedestrian draws an avatar, a walk style that fits its pace, and a slight height difference when it
+spawns.
 
 **Where.** `crowdAnimator.ts` (`restyle`, `hash`), `model/pedestrian.ts` (`resetBehaviour`).
 

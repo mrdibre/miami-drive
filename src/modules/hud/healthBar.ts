@@ -2,7 +2,7 @@ export function createHealthBar(parent: HTMLElement): { update(health: number | 
   const element = document.createElement('div');
   element.className = 'hud__health';
   element.innerHTML = `
-    <span class="hud__health-label">Vida</span>
+    <span class="hud__health-label">Health</span>
     <div class="hud__health-track"><div class="hud__health-fill"></div></div>`;
   parent.appendChild(element);
   const fill = element.querySelector<HTMLElement>('.hud__health-fill')!;

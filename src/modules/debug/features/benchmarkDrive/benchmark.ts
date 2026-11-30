@@ -30,7 +30,7 @@ const SPEED_MS = 15;
 const WARMUP_SECONDS = 3;
 const MAX_DURATION_SECONDS = 180;
 const NOTICE_MS = 6000;
-const NEEDS_CITY_TEXT = 'O benchmark precisa da cidade (remova ?pista).';
+const NEEDS_CITY_TEXT = 'The benchmark needs the city (remove ?pista).';
 
 function namedPoints(manifest: CityManifest, name: string): Point[] {
   const index = manifest.roadNames.indexOf(name);
@@ -88,19 +88,19 @@ function summarize(samples: number[]): Summary | null {
 const cell = (value: number) => value.toFixed(1).padStart(8);
 
 function reportRow(label: string, summary: Summary | null): string {
-  const values = summary ? `${cell(summary.average)}${cell(summary.p95)}${cell(summary.worst)}` : '  indisponível';
+  const values = summary ? `${cell(summary.average)}${cell(summary.p95)}${cell(summary.worst)}` : '  unavailable';
   return `${label.padEnd(10)}${values}`;
 }
 
 function report(cpu: Summary | null, gpu: Summary | null, frames: number, quality: string): string {
   return [
-    'Benchmark concluído',
+    'Benchmark finished',
     '',
-    `${''.padEnd(10)}${'média'.padStart(8)}${'p95'.padStart(8)}${'pior'.padStart(8)}`,
+    `${''.padEnd(10)}${'average'.padStart(8)}${'p95'.padStart(8)}${'worst'.padStart(8)}`,
     reportRow('CPU (ms)', cpu),
     reportRow('GPU (ms)', gpu),
     '',
-    `${frames} quadros · ${quality}`,
+    `${frames} frames · ${quality}`,
   ].join('\n');
 }
 
@@ -141,10 +141,10 @@ export function createBenchmark(manifest: CityManifest, qualityLabel: () => stri
     const gpu = summarize(gpuSamples);
     const quality = qualityLabel();
     console.table({
-      CPU: { média: cpu?.average, p95: cpu?.p95, pior: cpu?.worst },
-      GPU: { média: gpu?.average, p95: gpu?.p95, pior: gpu?.worst },
+      CPU: { average: cpu?.average, p95: cpu?.p95, worst: cpu?.worst },
+      GPU: { average: gpu?.average, p95: gpu?.p95, worst: gpu?.worst },
     });
-    console.info(`Benchmark: ${cpuSamples.length} quadros · ${quality}`);
+    console.info(`Benchmark: ${cpuSamples.length} frames · ${quality}`);
     createLoadingOverlay(document.body, report(cpu, gpu, cpuSamples.length, quality), 'report');
   };
 

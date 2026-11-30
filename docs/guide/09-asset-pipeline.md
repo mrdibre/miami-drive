@@ -75,7 +75,7 @@ a tool writes into an extra must already be in the glTF frame (see the lamp anch
 from Sketchfab, rigged and animated through Mixamo. Pedestrians are Microsoft Rocketbox avatars (MIT) with Rocketbox
 clips, plus two Mixamo clips. Only the ground and wall textures are CC0.
 
-**Why.** The stage-14 spec (`docs/superpowers/specs/2026-11-27-miami-drive-real-scenery-design.md`) started CC0-only and
+**Why.** The stage-14 spec started CC0-only and
 says why that could not last: "there are no realistic CC0 cars, and CC0 people are stylized". The owner reprioritised on
 2026-11-27 with realism first, and pre-approved Sketchfab downloads for what was then a private project. Mixamo's auto-rigger
 and clip library turn a static scan into an animated character without hand rigging. Rocketbox provides many avatars
@@ -99,7 +99,7 @@ that share one Biped skeleton, which is what lets the crowd be animated from one
 **Decision.** The four car models are Ferraris. The player and the traffic share them, and the game rotates through
 them.
 
-**Why.** The v1 design (`docs/superpowers/specs/2026-11-23-miami-night-drive-v1-design.md`) required an original,
+**Why.** The v1 design required an original,
 unbranded car that "should not obviously copy one specific real car". When the owner opened the Sketchfab route on
 2026-11-27, they said brand concerns are no blocker for a private game. The repository was later made public as a
 non-commercial portfolio and study project; the cars stayed, with the trademark note in `ASSETS.md`. They also chose to rotate through several models
@@ -141,7 +141,7 @@ scanned plaster, concrete and gravel textures, and code-modelled details (awning
 
 **Decision.** Every model is processed by a Python script run as
 `blender -b --factory-startup --python tools/<area>/<script>.py -- <inputs> <outputs>`. The script's docstring, or the
-README for the car tool, documents the arguments. No step runs in `npm run check`.
+documents the arguments. No step runs in `npm run check`.
 
 **Why.**
 - **Reproducibility.** Re-running a script on the same download gives the same GLB. A hand-edited `.blend` would hide
@@ -262,7 +262,7 @@ material set-up in `build_player.py`.
 
 ## Cars: `tools/cars/prepare_car.py`
 
-Usage (README): `blender -b --python tools/cars/prepare_car.py -- <source.glb> <out.glb> tools/cars/configs/<car>.json [preview-prefix]`.
+Usage (docstring): `blender -b --python tools/cars/prepare_car.py -- <source.glb> <out.glb> tools/cars/configs/<car>.json [preview-prefix]`.
 
 The input is a Sketchfab car with arbitrary hierarchy, scale, orientation and material names. The output has a fixed
 shape:
@@ -372,7 +372,7 @@ in the Blender UI (not reproducible).
   check.
 - Only `door_L`, `door_R`, `wheel_*` and `caliper_*` are read at runtime today. `hood`, `trunk` and the bumpers are cut
   and pivoted, but nothing animates them yet: the damage stage scoped "dents, body deformation and parts falling off"
-  out as a later visual stage (`docs/superpowers/specs/2026-11-27-miami-drive-car-damage-and-health-design.md`).
+  out as a later visual stage.
 
 **Where.** `region`, `labels`, `split` in `prepare_car.py`; `tools/cars/configs/*.json`.
 
@@ -919,7 +919,7 @@ The swing fixes this per bone. At the Mixamo T-pose frame, the formula gives the
 `swing · R_bipedRest`, which is the Biped bone in a T-pose. Every later frame applies the source's rotation *relative
 to its T-pose*. The motion carries over, and the rest-pose and axis differences cancel.
 
-**Why Mixamo clips at all.** The commit and README say only that the player's Mixamo fall and get-up are reused. The
+**Why Mixamo clips at all.** The commit says only that the player's Mixamo fall and get-up are reused. The
 likely reasons are not recorded. One is that the Rocketbox clip set used has no knockdown and get-up. The other is that
 reusing the player's clips makes a knocked-down pedestrian move like a knocked-down player. The owner chose
 fall-and-get-up over ragdoll or staying down (see [08-pedestrians.md](08-pedestrians.md)).
@@ -1074,8 +1074,6 @@ These were found while writing this chapter and are recorded here, not fixed:
   `textures/`. The GLBs embed PNG (cars, the palm leaf), JPEG (player, scenery) or WebP (pedestrians).
 - **`getUp` is trimmed twice, differently.** The pedestrian build trims it (`MIXAMO_CLIPS`); the player trims it at
   runtime (`FRAME_RANGES`).
-- **`prepare_car.py` is undocumented in itself.** It has no docstring, unlike the other three tools. Its optional
-  fourth `preview` argument is not mentioned in the README usage line.
 - **The `car` extra carries unread fields.** `length`, `width`, `height`, `trackFront` and `trackRear` are not declared in
   `CarModelMeta` and nothing reads them. Likewise, `hood`, `trunk` and `bumper_*` are produced for a damage stage that
   has not happened yet.

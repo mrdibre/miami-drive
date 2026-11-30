@@ -1083,7 +1083,7 @@ signalised intersections, using the walkway crossings the build already produces
 `import.meta.env.BASE_URL`. Any failure becomes a `CityLoadError` with the cause attached. `game.ts` loads the traffic
 and walkway graphs in the same `Promise.all` and wraps their failures in the same error, through `asCityLoadError`. It
 does the same for scenery textures, scenery models, car models, the player model and crowd models. `main.ts` turns that
-error into a pt-BR message ("Não foi possível carregar a cidade. Recarregue a página.") and shows a different message
+error into a message ("The city could not be loaded. Reload the page.") and shows a different message
 for WebGPU start-up failures.
 
 **Why.** A missing tile and a missing traffic graph mean the same thing to a player: the city did not load. Telling

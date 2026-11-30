@@ -12,9 +12,9 @@ import type { PlayerModel } from '../../model/playerModel';
 import type { PlayerSnapshot } from '../../model/playerSnapshot';
 import { createLineOfSight, DOOR_COUNT, doorPoint, DRIVER_DOOR, findExitSpot, isAdrift, PASSENGER_DOOR, REAR_DOOR } from './carDoor';
 
-const ENTER_HINT = 'F — entrar no carro';
-const STOP_TO_EXIT_HINT = 'Pare o carro para sair';
-const NO_EXIT_ROOM_HINT = 'Sem espaço para sair';
+const ENTER_HINT = 'F — get in the car';
+const STOP_TO_EXIT_HINT = 'Stop the car to get out';
+const NO_EXIT_ROOM_HINT = 'No room to get out';
 const NOTICE_MS = 2000;
 
 type Vec2 = { x: number; z: number };

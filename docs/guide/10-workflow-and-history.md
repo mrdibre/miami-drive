@@ -12,8 +12,8 @@ two, and big enough to change how the game feels.
 
 ```mermaid
 flowchart LR
-  A[Owner picks the next stage] --> B[Design spec<br/>docs/superpowers/specs]
-  B --> C[Implementation plan<br/>docs/superpowers/plans]
+  A[Owner picks the next stage] --> B[Design spec]
+  B --> C[Implementation plan]
   C --> D[Feature branch]
   D --> E[Tasks: implement, typecheck/build,<br/>per-task review]
   E --> F[End of stage: browser check,<br/>?bench, whole-branch review]
@@ -23,7 +23,7 @@ flowchart LR
 
 ### Design spec before code
 
-**Decision.** Larger stages start with a written design (`docs/superpowers/specs/`) agreed with the owner before
+**Decision.** Larger stages start with a written design agreed with the owner before
 any code is written.
 
 **Why.** A game has many decisions nobody states up front: should a knocked-down pedestrian ragdoll, stay down, or get
@@ -40,7 +40,7 @@ for the reasoning at the time; read the code for what exists now.
 
 ### Implementation plans
 
-**Decision.** Each stage's spec is turned into a plan (`docs/superpowers/plans/`): ordered tasks, each naming the
+**Decision.** Each stage's spec is turned into a plan: ordered tasks, each naming the
 files it touches, the interfaces it produces for later tasks, and how it is verified.
 
 **Why.** Several stages were executed by fresh sub-agents, one per task, with a reviewer checking each task before the
@@ -49,7 +49,8 @@ values and file locations. The plan is also the ledger that lets interrupted wor
 tasks.
 
 **Trade-offs.** Plans are long and partly duplicate the code once it exists. Like specs, they are a historical record,
-not a description of the current code.
+not a description of the current code, which is why both were taken out of the repository when it was published and
+their reasoning moved into this guide.
 
 ### Feature branches, merged on the owner's word
 
@@ -136,6 +137,12 @@ The city is the real South Beach, built from OpenStreetMap ([02-city-data-pipeli
 The look, however, is the project's own: the owner once asked for the look of a specific commercial game and that
 was declined. Taking inspiration from a genre is fine; recreating another game's identity is not.
 
+### English throughout
+
+The game's UI started in Brazilian Portuguese, the owner's language, while code and documentation were English. When
+the repository was made public as a portfolio and study project, every player-facing string, the debug panel and the
+quality preset names (now Low, Medium and High) moved to English too, so the whole project reads in one language.
+
 ### Downloaded assets with recorded licences
 
 Models come from Sketchfab (mostly CC BY), Mixamo (the player's rig and clips), Microsoft Rocketbox (pedestrians, MIT)
@@ -146,8 +153,8 @@ footprints, because no downloaded building can match the real blocks of South Be
 
 ## Timeline
 
-Each entry names the stage, what it added, the decision most worth knowing about, and its design documents. Plans and
-specs are in `docs/superpowers/`.
+Each entry names the stage, what it added, the decision most worth knowing about, and its design documents. The
+specs and plans were removed from the repository when it went public, and remain readable in the git history.
 
 | Date | Stage | What it added | Decision worth knowing | Documents |
 |---|---|---|---|---|
@@ -156,7 +163,7 @@ specs are in `docs/superpowers/`.
 | 2026-11-24 | 4–5 · Day and night | Solar position, sky, sun/moon light with cascaded shadows, bloom, window schedule, streetlights, neon, car lights | Lighting driven by a time-of-day table rather than hand-placed scenes | `stage4-5` plan |
 | 2026-11-24 | 6 / 6b · Ocean and beach, water physics | Shore distance field, TSL water, wet sand; cars float, sink and respawn | Owner overrode "visual-only water" so the sea has consequences | `stage6`, `stage6b` plans |
 | 2026-11-24 | 7 · Facades | Per-wall facade data, windows, parapets, deco/residential/tower styles | Facade detail in the shader rather than in geometry | `stage7` plan |
-| 2026-11-24 | 8 · Performance | GPU timer, `?bench` drive, Baixa/Média/Alta presets, colliders built on the client | Measure with a repeatable drive before tuning | `stage8` plan |
+| 2026-11-24 | 8 · Performance | GPU timer, `?bench` drive, Low/Medium/High presets, colliders built on the client | Measure with a repeatable drive before tuning | `stage8` plan |
 | 2026-11-24 | 9 · On foot | Kinematic character controller, swimming, ledge climb, entering/exiting the car, car–person knockback | Kinematic body with Rapier's controller rather than a dynamic ragdoll body | `stage9` plan |
 | 2026-11-25 | 10 / 10b · Traffic, feel pass | Lane graph from OSM, pure-pursuit + IDM AI drivers, signals, spawn ring, take any car; jog/sprint, grippier car, breakable lamp posts | AI drives the same simulated car as the player | `stage10`, `stage10b` plans |
 | 2026-11-26 | Modular monolith | Restructure into modules with vertical slices, enforced by dependency-cruiser | Structure for a growing codebase without splitting packages | `modular-monolith` plan, `docs/architecture.md` |
@@ -169,5 +176,5 @@ specs are in `docs/superpowers/`.
 | 2026-11-29 | Car boarding, Sketchfab scenery | Animated entering/exiting with doors on hinges; downloaded palms and street props | Body follows the clip's hips, anchored to the car | commit log |
 | 2026-11-30 | Realistic pedestrians | Rocketbox avatars skinned per instance from a shared bone texture | One draw per avatar, not per person | commit log, [08-pedestrians.md](08-pedestrians.md) |
 
-From stage 15 onward the work was smaller and conversational, so the reasoning lives in commit messages, the README
-and this guide rather than in separate spec and plan files.
+From stage 15 onward the work was smaller and conversational, so the reasoning lives in commit messages and this
+guide rather than in separate spec and plan files.

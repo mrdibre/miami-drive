@@ -10,7 +10,7 @@ const host = document.getElementById('app')!;
 startGame(host).catch((error: unknown) => {
   const message =
     error instanceof CityLoadError
-      ? 'Não foi possível carregar a cidade. Recarregue a página.'
-      : 'Não foi possível iniciar o gráfico 3D. Use a versão mais recente do Chrome.';
+      ? 'The city could not be loaded. Reload the page.'
+      : '3D graphics could not start. Use a recent version of Chrome.';
   showFatalError(error, message);
 });

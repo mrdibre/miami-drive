@@ -20,10 +20,10 @@ export function addDebugControls(
   const folder = gui.addFolder('Player').close();
   addConfigFields(folder, defaultPlayerConfig, structuredClone(defaultPlayerConfig), '', SOURCE_ONLY_PATHS);
   addSourceOnlyNote(folder, defaultPlayerConfig, SOURCE_ONLY_PATHS, 'player/config.ts');
-  folder.add({ launch: launchCarAtPlayer }, 'launch').name('Lançar carro no jogador');
-  const healthFolder = folder.addFolder('Vida');
-  healthFolder.add(playerHealth.health, 'value').name('Vida').decimals(0).disable().listen();
-  healthFolder.add({ hurt: () => playerHealth.hurt(DEBUG_HURT) }, 'hurt').name(`Ferir ${DEBUG_HURT}`);
-  healthFolder.add({ heal: () => playerHealth.health.refill() }, 'heal').name('Curar');
+  folder.add({ launch: launchCarAtPlayer }, 'launch').name('Launch a car at the player');
+  const healthFolder = folder.addFolder('Health');
+  healthFolder.add(playerHealth.health, 'value').name('Health').decimals(0).disable().listen();
+  healthFolder.add({ hurt: () => playerHealth.hurt(DEBUG_HURT) }, 'hurt').name(`Hurt ${DEBUG_HURT}`);
+  healthFolder.add({ heal: () => playerHealth.health.refill() }, 'heal').name('Heal');
   addConfigFields(healthFolder, playerHealth.cfg, structuredClone(playerHealth.cfg));
 }
