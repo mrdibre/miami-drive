@@ -4,8 +4,7 @@ blender -b --factory-startup --python tools/pedestrians/build_pedestrians.py -- 
 
 The avatars dir holds one folder per avatar with its `Export/<name>.fbx` saved as `<name>.fbx` and its
 `*_color.tga` textures. The Rocketbox clips dir holds the motion-extracted clip FBXs named as in ROCKETBOX_CLIPS,
-and the Mixamo dir the player's Mixamo downloads: `character.fbx`, whose T-pose bind anchors the retarget, and the
-clips in MIXAMO_CLIPS (downloaded without skin).
+and the Mixamo dir the player's Mixamo clips (downloaded without skin).
 
 `pedestrians.glb` gets every avatar as its own skinned mesh and armature, its materials packed into one texture
 atlas. `pedestrian-clips.glb` gets one bare armature carrying every clip, which the game applies to any avatar:
@@ -294,6 +293,13 @@ def clip_frames(source, keep, loops):
     return list(range(start, end if loops else end + 1))
 
 
+def discard(objs):
+    """Remove an imported clip file's objects with every action they brought, so only baked clips get exported."""
+    for obj in objs:
+        drop_action(obj)
+        bpy.data.objects.remove(obj)
+
+
 def bake_rocketbox(rig, clip, height_ratio):
     objs = imported(os.path.join(rocketbox_dir, f'{clip}.fbx'))
     source = next(o for o in objs if o.type == 'ARMATURE')
@@ -305,30 +311,17 @@ def bake_rocketbox(rig, clip, height_ratio):
     seconds = len(frames) / CLIP_FPS
     mapping = {b.name: b.name for b in rig.data.bones}
     action = bake(rig, clip, source, mapping, {}, Matrix.Identity(3), frames, height_ratio)
-    for obj in objs:
-        drop_action(obj)
-        bpy.data.objects.remove(obj)
+    discard(objs)
     print('CLIP', clip, len(frames), 'frames', round(travel / seconds, 3), 'm/s')
     return action, travel / seconds
 
 
-def mixamo_t_pose():
-    """World rest matrices of the Mixamo character, whose bind pose is a true T-pose; the clips' own rests are not."""
-    objs = imported(os.path.join(mixamo_dir, 'character.fbx'))
-    armature = next(o for o in objs if o.type == 'ARMATURE')
-    rest = {b.name: armature.matrix_world @ b.matrix_local for b in armature.data.bones}
-    for obj in objs:
-        drop_action(obj)
-        bpy.data.objects.remove(obj)
-    return rest
-
-
-def bake_mixamo(rig, clip, t_pose):
+def bake_mixamo(rig, clip):
     objs = imported(os.path.join(mixamo_dir, f'{clip}.fbx'))
     source = next(o for o in objs if o.type == 'ARMATURE')
     frames = clip_frames(source, MIXAMO_CLIPS[clip], loops=False)
-    mapping = {s: t for s, t in MIXAMO_BONES.items() if s in source.data.bones and s in t_pose}
-    src_rest = {s: t_pose[s] for s in mapping}
+    mapping = {s: t for s, t in MIXAMO_BONES.items() if s in source.data.bones}
+    src_rest = {s: source.matrix_world @ source.data.bones[s].matrix_local for s in mapping}
     tgt_rest = {t: rig.data.bones[t].matrix_local for t in mapping.values()}
 
     def lateral(rest, left, right):
@@ -352,9 +345,7 @@ def bake_mixamo(rig, clip, t_pose):
         offsets[t] = (align @ rotation3(src_rest[s])).inverted() @ swing @ rotation3(tgt_rest[t])
     height_ratio = pelvis_rest_height(rig) / src_rest['mixamorig:Hips'].translation.z
     action = bake(rig, clip, source, mapping, offsets, align, frames, height_ratio)
-    for obj in objs:
-        drop_action(obj)
-        bpy.data.objects.remove(obj)
+    discard(objs)
     print('CLIP', clip, len(frames), 'frames')
     return action
 
@@ -388,14 +379,15 @@ bpy.data.objects.remove(rig_mesh)
 rig.name = 'clips'
 male_height = pelvis_rest_height(rig)
 speeds = {}
+baked = []
 for clip in ROCKETBOX_CLIPS:
     ratio = male_height / female_height if clip.startswith('f_') else 1.0
     action, speed = bake_rocketbox(rig, clip, ratio)
+    baked.append(action)
     speeds[clip] = round(speed, 4)
-t_pose = mixamo_t_pose()
 for clip in MIXAMO_CLIPS:
-    bake_mixamo(rig, clip, t_pose)
-for action in [a for a in bpy.data.actions if a.use_fake_user]:
+    baked.append(bake_mixamo(rig, clip))
+for action in baked:
     track = rig.animation_data.nla_tracks.new()
     track.name = action.name
     track.strips.new(action.name, 0, action)
