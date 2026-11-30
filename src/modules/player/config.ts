@@ -48,6 +48,7 @@ export interface PlayerConfig {
   car: {
     doorGap: number;
     doorOffsetZ: number;
+    spawnGap: number;
     rearGap: number;
     enterRange: number;
     enterMaxSpeed: number;
@@ -115,6 +116,7 @@ export const defaultPlayerConfig: PlayerConfig = {
   car: {
     doorGap: 0.45,
     doorOffsetZ: -0.3,
+    spawnGap: 2,
     rearGap: 0.6,
     enterRange: 2.5,
     enterMaxSpeed: 2,

@@ -1,21 +1,11 @@
+import { FACADE_GRID, SHOPFRONT_TOP } from '../../src/modules/city/features/surfaces/facadeGrid.ts';
 import type { FootprintIndex, RoadClearance } from './placements.ts';
 import { pointInRing } from './projection.ts';
-import type { Building, BuildingStyle, DetailKind, DetailPlacement, Vec2 } from './types.ts';
+import type { Building, DetailKind, DetailPlacement, Vec2 } from './types.ts';
 
-interface FacadeGrid {
-  floorHeight: number;
-  columnWidth: number;
-  margin: number;
-  upperHeight: number;
-}
+type FacadeGrid = (typeof FACADE_GRID)[keyof typeof FACADE_GRID];
 
-// Mirrors the window grid of src/modules/city/features/surfaces/facadeMaterial.ts, so meshes line up with painted windows.
-const FACADE_GRID: Record<Exclude<BuildingStyle, 'tower'>, FacadeGrid> = {
-  deco: { floorHeight: 3.6, columnWidth: 3.2, margin: 1, upperHeight: 0.5 },
-  residential: { floorHeight: 3, columnWidth: 2.8, margin: 0.8, upperHeight: 0.55 },
-};
 const ROOFLINE_CLEARANCE = 0.6;
-const SHOPFRONT_TOP = 0.85;
 const WINDOW_FRAME = 0.08;
 const DECO_UPPER_HALF_HEIGHT = 0.9;
 const FIN_MIN_WALL = 12;

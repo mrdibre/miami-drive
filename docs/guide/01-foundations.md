@@ -407,8 +407,8 @@ accumulator and returns `{ steps, alpha }`:
 - Otherwise `alpha = accumulator / stepSeconds`, the fraction of the next step already elapsed.
 - Non-finite or negative `dt` counts as zero.
 
-`app/game.ts` uses `PHYSICS_STEP_SECONDS = 1/60` for every per-step update, and the Rapier world's own `timestep` is
-1/60 too.
+One constant, `PHYSICS_STEP_SECONDS` in `src/shared/physics/physicsWorld.ts`, is the step length for everything: the
+Rapier world's `timestep`, the stepper the app creates, and the `dt` of every per-step update.
 
 Before calling the stepper, the frame clamps its own `dt` to `MAX_FRAME_SECONDS`, and the very first frame uses
 `dt = 0`.
@@ -434,11 +434,12 @@ game runs slower than real time for a moment instead of freezing.
   frame time directly (the game clock, the death fade, camera smoothing, animation playback). The stepper's
   `maxSteps` is the one that actually bounds physics, and it is tighter (five steps is about 83 ms, well under the
   frame clamp).
-- The step length is stated in three places: the stepper's default argument, `PHYSICS_STEP_SECONDS` in
-  `app/game.ts`, and `world.timestep` in `createPhysicsWorld`. They must stay equal; nothing enforces it.
+- The step length used to be written in three places (the stepper's default argument, the app and the Rapier world),
+  with nothing keeping them equal. It now lives in one shared constant and the stepper takes it as a required
+  argument, so a different step can only be set in one place.
 
-**Where.** `src/shared/time/fixedStepper.ts`, `src/app/game.ts` (`advanceFrame`, `MAX_FRAME_SECONDS`,
-`PHYSICS_STEP_SECONDS`), `src/shared/physics/physicsWorld.ts`.
+**Where.** `src/shared/time/fixedStepper.ts`, `src/app/game.ts` (`advanceFrame`, `MAX_FRAME_SECONDS`),
+`PHYSICS_STEP_SECONDS` in `src/shared/physics/physicsWorld.ts`.
 
 ### Decision: snapshots captured before each step, interpolated in each view
 

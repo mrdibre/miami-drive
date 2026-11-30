@@ -1,12 +1,12 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Quaternion, Vector3, type Object3D } from 'three/webgpu';
-import { createChaseCamera } from '../modules/camera';
+import { createChaseCamera, createViewObstruction } from '../modules/camera';
 import { createFixedStepper } from '../shared/time/fixedStepper';
 import { createGameClock } from '../shared/time/gameClock';
 import { createInputSource, NEUTRAL_INPUT, PARKED_INPUT } from '../shared/input/input';
 import { createBenchmarkDrive, createLaunchCar, showBenchmarkNeedsCity, type BenchmarkDrive } from '../modules/debug';
 import { GROUP_CAR, queryGroups } from '../shared/physics/collisionGroups';
-import { createPhysicsWorld } from '../shared/physics/physicsWorld';
+import { createPhysicsWorld, PHYSICS_STEP_SECONDS } from '../shared/physics/physicsWorld';
 import { createViewFrustum } from '../shared/render/viewFrustum';
 import {
   besidePassengerDoor,
@@ -65,6 +65,7 @@ import {
   defaultDamageConfig,
   defaultFireConfig,
   loadCarModels,
+  setCarTransparencyDithered,
   type CarModel,
 } from '../modules/vehicle';
 import {
@@ -95,7 +96,6 @@ import { createSky } from '../modules/environment';
 import { createDebugControls } from './debugControls';
 
 const MAX_FRAME_SECONDS = 0.25;
-const PHYSICS_STEP_SECONDS = 1 / 60;
 const TRACK_SPAWN = { position: { x: 0, y: 1, z: 10 }, yaw: 0 };
 const CAMERA_WATER_CLEARANCE = 0.4;
 const WRECK_VISIBILITY_RADIUS = 3;
@@ -227,7 +227,12 @@ export async function startGame(host: HTMLElement): Promise<void> {
   scene.add(playerView.root);
   placeAfterWorldStep(world, player, playerSpawn, spawn.yaw);
   let mode: PlayerMode = bench ? 'car' : 'foot';
-  const chaseCamera = createChaseCamera(camera, renderer.domElement, roadIndex ? WATER_LEVEL + CAMERA_WATER_CLEARANCE : null);
+  const chaseCamera = createChaseCamera(
+    camera,
+    renderer.domElement,
+    roadIndex ? WATER_LEVEL + CAMERA_WATER_CLEARANCE : null,
+    roadIndex ? createViewObstruction(world) : null,
+  );
   const input = createInputSource(window);
   player.setActive(mode === 'foot');
   playerView.root.visible = mode === 'foot';
@@ -272,12 +277,13 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const playerSnapshot = createPlayerSnapshot(player);
   playerSnapshot.capture();
 
-  const stepper = createFixedStepper();
+  const stepper = createFixedStepper(PHYSICS_STEP_SECONDS);
   const clock = createGameClock();
   const hud = createHud(document.body);
   const telemetry = createTelemetry();
   const sky = createSky(renderer, scene, camera);
   const post = createPostProcessing(renderer, scene, camera);
+  post.onAntialiasChange((mode) => setCarTransparencyDithered(carModels, mode === 'traa'));
   // The renderer's animation loop would zero the counters before the debug panel reads them.
   renderer.info.autoReset = false;
   const maxAnisotropy = renderer.getMaxAnisotropy();

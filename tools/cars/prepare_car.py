@@ -227,7 +227,7 @@ for m in bpy.data.materials:
     b = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
     if b and opaque_alpha(b):
         for l in list(b.inputs["Alpha"].links): m.node_tree.links.remove(l)
-        m.blend_method = "OPAQUE" if hasattr(m, "blend_method") else None
+        if hasattr(m, "blend_method"): m.blend_method = "OPAQUE"
         if hasattr(m, "surface_render_method"): m.surface_render_method = "DITHERED"
 
 byp = defaultdict(list)

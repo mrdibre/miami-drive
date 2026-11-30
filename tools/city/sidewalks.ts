@@ -1,8 +1,10 @@
 import { openSpans, pointKey, polylineLength, slicePolyline } from './polyline.ts';
+import { SIDEWALK_TOP } from '../../src/modules/city/config.ts';
 import type { Road, Vec2 } from './types.ts';
 
 export const SIDEWALK_WIDTH = 2;
-export const CURB_HEIGHT = 0.12;
+// The kerb top the game places props and colliders on; one value, so built sidewalks and runtime props agree.
+export const CURB_HEIGHT = SIDEWALK_TOP;
 export const JUNCTION_CLEARANCE = 2.5;
 const MIN_SIDEWALK_LENGTH = 1;
 

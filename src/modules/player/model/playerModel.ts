@@ -1,7 +1,7 @@
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { type AnimationClip, AnimationUtils, type KeyframeTrack, LinearInterpolant, type Object3D, Quaternion, QuaternionLinearInterpolant, Vector3 } from 'three/webgpu';
-import { BOARDING_CLIPS, type BoardingClip, type HipsPath } from './boarding';
+import { BOARDING_CLIPS, type BoardingClip, CLIP_FPS, type HipsPath } from './boarding';
 
 export const PLAYER_CLIPS = ['idle', 'walk', 'jog', 'sprint', 'jump', 'fall', 'land', 'tread', 'swim', 'climb', 'fallBack', 'getUp', ...BOARDING_CLIPS] as const;
 export type PlayerClip = (typeof PLAYER_CLIPS)[number];
@@ -14,7 +14,6 @@ export interface PlayerModel {
 
 const MODEL_URL = `${import.meta.env.BASE_URL}assets/player/eric.glb`;
 const HIPS = 'mixamorigHips';
-const CLIP_FPS = 30;
 // Mixamo's ledge climb starts from a long hang and its get-up ends in a long idle; the game only has room for the middle.
 const FRAME_RANGES: Partial<Record<PlayerClip, [number, number]>> = {
   climb: [30, 115],

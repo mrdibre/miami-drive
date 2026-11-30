@@ -67,6 +67,7 @@ export interface PostProcessing {
   update(state: LightingState): void;
   setBloom(enabled: boolean): void;
   setAntialias(mode: Antialias): void;
+  onAntialiasChange(listener: (mode: Antialias) => void): void;
   setOcclusion(enabled: boolean): void;
   setIllumination(enabled: boolean): void;
   setOcclusionView(enabled: boolean): void;
@@ -312,6 +313,7 @@ export function createPostProcessing(renderer: WebGPURenderer, scene: Scene, cam
   const dirty = { composite: true, history: false, output: true };
   let occlusionTerm: Node<'float'> | null = null;
   let allocatedChain = settings.antialias;
+  const antialiasListeners: ((mode: Antialias) => void)[] = [];
 
   // Setters only mark what changed, so a preset switch rebuilds the graph and restarts TRAA once, on the next frame.
   const flush = () => {
@@ -358,7 +360,15 @@ export function createPostProcessing(renderer: WebGPURenderer, scene: Scene, cam
       nightWeight.value = state.grade.night;
     },
     setBloom: setting('bloom', 'output'),
-    setAntialias: setting('antialias', 'history'),
+    setAntialias: (mode) => {
+      if (settings.antialias === mode) return;
+      setting('antialias', 'history')(mode);
+      for (const listener of antialiasListeners) listener(mode);
+    },
+    onAntialiasChange: (listener) => {
+      antialiasListeners.push(listener);
+      listener(settings.antialias);
+    },
     setOcclusion: setting('occlusion', 'composite'),
     setIllumination: setting('illumination', 'composite'),
     setReflections: setting('reflection', 'composite'),

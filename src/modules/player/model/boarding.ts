@@ -19,7 +19,7 @@ interface Timeline {
   doorClose: readonly [number, number];
 }
 
-const CLIP_FPS = 30;
+export const CLIP_FPS = 30;
 const BOARDING_RATE = 1.5;
 const ENTER: Timeline = { from: 20, to: 112, doorOpen: [26, 46], doorClose: [104, 124] };
 const EXIT: Timeline = { from: 12, to: 150, doorOpen: [20, 40], doorClose: [128, 148] };

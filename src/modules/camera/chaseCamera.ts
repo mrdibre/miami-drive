@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu';
 import { activeGamepad } from '../../shared/input/gamepad';
+import type { ViewObstruction } from './viewObstruction';
 
 type CameraMode = 'car' | 'foot';
 
@@ -33,6 +34,9 @@ const STICK_AXIS = 2;
 const TURN_LOOK_METERS_PER_RAD_S = 4;
 const MAX_TURN_LOOK = 3;
 const TURN_LOOK_RATE = 3;
+// How far in front of a wall the camera stops, so the near plane never clips into it, and how close it may come.
+const WALL_CLEARANCE = 0.3;
+const MIN_VIEW_DISTANCE = 0.8;
 
 const wrapAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -41,6 +45,7 @@ export function createChaseCamera(
   camera: PerspectiveCamera,
   dom: HTMLElement,
   minHeight: number | null,
+  obstruction: ViewObstruction | null,
 ): { update(target: TargetPose, dt: number): void; snap(): void; setMode(mode: CameraMode): void; yaw(): number } {
   let mode: CameraMode = 'car';
   let modeChanged = false;
@@ -56,6 +61,8 @@ export function createChaseCamera(
   const forward = new Vector3();
   const targetPosition = new Vector3();
   const targetLookAt = new Vector3();
+  const pivot = new Vector3();
+  const toCamera = new Vector3();
 
   const rotateView = (radians: number) => {
     if (mode === 'car') orbitYaw = wrapAngle(orbitYaw + radians);
@@ -137,7 +144,22 @@ export function createChaseCamera(
       smoothedLookAt.lerp(targetLookAt, factor);
     }
     if (minHeight !== null) camera.position.y = Math.max(camera.position.y, minHeight);
+    if (obstruction) keepInView(target, blend);
     camera.lookAt(smoothedLookAt);
+  }
+
+  // A wall between the target and the camera pulls the camera in front of it at once; the smoothing above then eases
+  // it back out once the wall is gone, because next frame starts from the pulled-in position.
+  function keepInView(target: TargetPose, modeBlend: number): void {
+    pivot.copy(target.position);
+    pivot.y += lerp(CAR_FRAMING.lookHeight, FOOT_FRAMING.lookHeight, modeBlend);
+    toCamera.subVectors(camera.position, pivot);
+    const length = toCamera.length();
+    if (length <= MIN_VIEW_DISTANCE) return;
+    toCamera.divideScalar(length);
+    const hit = obstruction!(pivot, toCamera, length + WALL_CLEARANCE);
+    if (hit === null) return;
+    camera.position.copy(pivot).addScaledVector(toCamera, Math.max(MIN_VIEW_DISTANCE, hit - WALL_CLEARANCE));
   }
 
   return {

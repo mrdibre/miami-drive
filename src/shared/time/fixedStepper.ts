@@ -5,7 +5,7 @@ interface StepResult {
   alpha: number;
 }
 
-export function createFixedStepper(stepSeconds = 1 / 60, maxSteps = 5) {
+export function createFixedStepper(stepSeconds: number, maxSteps = 5) {
   let accumulator = 0;
 
   function advance(dtSeconds: number): StepResult {

@@ -314,8 +314,8 @@ non-service road before it hits another building. On walls that pass:
 - **Deco:** awnings over shopfronts, eyebrows over upper windows and, on long walls, a parapet fin.
 - **Residential**, at least `BALCONY_MIN_FLOORS` storeys: balconies.
 
-Positions come from `FACADE_GRID`, which mirrors the facade shader's column width, floor height and margins, so meshes
-sit on the painted windows. Whether a building gets awnings, fins or balconies is a deterministic share of its seed,
+Positions come from `FACADE_GRID` in `src/modules/city/features/surfaces/facadeGrid.ts`, the same column width, floor
+height and margins the facade shader paints windows on, so meshes sit on the painted windows. Whether a building gets awnings, fins or balconies is a deterministic share of its seed,
 computed with `Math.fround`.
 
 **Why.** The owner approved code-modelled facade details in stage 14 to add depth the shader alone cannot. Placing
@@ -324,9 +324,9 @@ details on back walls cost triangles nobody sees. `Math.fround` is likely there 
 arithmetic the shader uses on the same seed (inference). Otherwise the build and the shader could disagree on a
 building near a threshold.
 
-**Trade-offs.** `FACADE_GRID` is a hand-kept copy of numbers in
-`src/modules/city/features/surfaces/facadeMaterial.ts`. The comment above it says so. Change one without the other and
-balconies float between windows.
+**Trade-offs.** The build imports the grid from the runtime's source tree (`facadeGrid.ts` is plain data with no
+imports, so Node can load it). An earlier version kept a hand copy in the tool, and changing one copy without the
+other would have left balconies floating between windows.
 
 **Where.** `tools/city/details.ts`.
 
@@ -451,7 +451,8 @@ corners are open for crossing and turning.
 or stopping dead. The same cuts later defined where crosswalks go (walkway graph) and where hydrants may not stand.
 
 **Trade-offs.** Sidewalk strips of crossing roads overlap at corners, and adjacent sidewalks do not merge into corner
-plazas. `SIDEWALK_TOP` in `src/modules/city/config.ts` is a runtime copy of `CURB_HEIGHT`.
+plazas. `CURB_HEIGHT` is not its own number: it is `SIDEWALK_TOP` from `src/modules/city/config.ts`, the height the runtime
+stands hydrants and their colliders on, so built kerbs and runtime props cannot disagree.
 
 **Where.** `tools/city/sidewalks.ts`, `curbedStrip` in `tools/city/geometry.ts`.
 
@@ -656,8 +657,9 @@ the index buffer so each surface gets its own material group (scanned asphalt, c
 **Why.** Inferred: the tiles already carried palette colours from stage 3, so reusing them as surface ids added no
 field to the format when textures arrived in stage 14. Footpaths use the sidewalk colour, so they get concrete.
 
-**Trade-offs.** This couples three places: the colour constants in `tools/city/palette.ts`, the same hex values in
-`src/shared/theme/palette.ts`, and the classifier. Change a colour on one side only and surfaces swap materials.
+**Trade-offs.** The baked colour is part of the data contract. `tools/city/palette.ts` therefore builds its colours
+from `src/shared/theme/palette.ts`, the palette the classifier reads, rather than keeping its own hex values; only the
+two road-paint colours, which no runtime code compares against, live in the tool alone.
 
 **Where.** `tools/city/palette.ts`, `groundSurfaceOf` in `src/modules/city/features/surfaces/groundMaterial.ts`,
 `toGroundGeometry` in `src/modules/city/city.ts`.
@@ -771,8 +773,10 @@ The car faces along a one-way road, or north on a two-way road. It throws if no 
 appear inside a wall. Doing it at build time means the check runs once, against exact geometry, and a bad snapshot
 fails loudly.
 
-**Trade-offs.** `PLAYER_SPAWN_KERB_OFFSET` is a hand-copied mirror of the runtime's `besidePassengerDoor` in
-`src/modules/player/model/spawn.ts` (car half-width plus door gap). See "Known gotchas".
+**Trade-offs.** `playerBeside` must agree with the runtime's `besidePassengerDoor` in
+`src/modules/player/model/spawn.ts`. Both compute the spot from the same two configs (the car's
+`chassis.halfExtents` and the player's `car.spawnGap` and `car.doorOffsetZ`), which the build imports directly; both
+config files are plain data, loadable by Node.
 
 **Where.** `kerbSpawn` and `playerBeside` in `tools/city/build.ts`.
 
@@ -1220,13 +1224,10 @@ matter because these run every fixed step for every agent.
 These are the couplings that no type checker or config file will reveal. Each one is a value or rule that lives in
 two places.
 
-- **Palette colours.** They are defined twice, in `tools/city/palette.ts` and `src/shared/theme/palette.ts`. The
-  runtime classifies ground surfaces by nearest colour, so the two must match.
-- **The facade window grid.** It is defined twice, in `FACADE_GRID` in `tools/city/details.ts` and in
-  `facadeMaterial.ts`.
-- **Curb height.** It is defined twice, as `CURB_HEIGHT` (tools) and `SIDEWALK_TOP` (runtime).
-- **The player spawn offset.** `PLAYER_SPAWN_KERB_OFFSET` (tools) mirrors `besidePassengerDoor` (runtime). Its comment
-  still names the old car half-width and `game.ts`.
+- **Tools import runtime data files.** The palette, the facade grid, the kerb height and the player spawn spot are
+  shared by importing plain-data files from `src/` (`palette.ts`, `facadeGrid.ts`, `city/config.ts`, the car and
+  player configs). Those files must stay free of browser or three.js imports, or the Node build can no longer load
+  them.
 - **JSON contracts.** They are declared in `tools/city/types.ts` and again in each runtime loader.
 - **Tile-crossing holes.** A water hole or park hole that crosses a tile boundary is silently dropped from the ground,
   with only a console count.

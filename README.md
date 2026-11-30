@@ -93,7 +93,8 @@ Keyboard and mouse, in the car:
 - F: get out
 - R: reset the car upright (in the city, onto the nearest road)
 
-In both: mouse drag orbits the camera, and ` (backquote) opens the debug panel.
+In both: mouse drag orbits the camera, and ` (backquote) opens the debug panel. A building or wall between you and the camera pulls
+the camera in front of it, and it eases back out once the view is clear.
 
 Gamepad, on foot:
 
@@ -133,6 +134,9 @@ strength.
 SSR reflects what is on screen on glossy surfaces, weighted by fresnel and steeply by roughness: car paint, car
 glass and building glass get clear reflections, while the asphalt, only slightly glossier at night, shows faint
 blurred streaks of street lights and headlights. Off screen the material's own environment lighting remains.
+Car glass, and the few see-through parts some car models carry, is
+drawn in the main scene pass under TRAA, dithered per pixel (alpha hashing) so the accumulation resolves it into
+smooth transparency with anti-aliasing, occlusion and reflections; on Baixa, without TRAA, it blends as authored.
 The sea keeps its planar reflection and is left out of SSR. Under TRAA, smoke, fire and the explosion flash are
 drawn after the anti-aliasing so they never leave trails, and camera cuts (respawn, car reset) restart its
 history. The preset applies at once and is remembered in `localStorage` across reloads. The individual toggles
@@ -154,4 +158,6 @@ between frames) and the GPU (one reading per resolved frame), plus the frame cou
 in use. Compare runs at the same window size and display refresh rate. A CPU average pinned at the refresh
 interval means the frame is vsync-bound; a GPU span close to it means the frame budget is nearly spent, and
 one well below it leaves room for heavier settings. The benchmark needs the city, so `?bench` with `?pista`
-only shows a notice.
+only shows a notice. It runs without traffic, pedestrians or car damage: those need physics steps and their random
+spawns would make every run a different drive, so their cost is not in its numbers. Measure them by playing with the
+debug panel's GPU time instead.

@@ -30,6 +30,7 @@ import {
 import type { Node, NodeBuilder, TextureNode } from 'three/webgpu';
 import { palette } from '../../../../shared/theme/palette';
 import { gameHour, nightFactor } from '../../../../shared/time/timeUniforms';
+import { FACADE_GRID, SHOPFRONT_TOP } from './facadeGrid';
 import type { SceneryAssets } from './sceneryAssets';
 
 type FloatNode = Node<'float'>;
@@ -166,10 +167,12 @@ export function createFacadeMaterial(assets: SceneryAssets): MeshStandardNodeMat
   const aaU = max(fwidth(wallU), 1e-4);
   const aaV = max(fwidth(v), 1e-4);
 
-  const floorHeight = select(isTower, float(3.8), select(isDeco, float(3.6), float(3.0)));
-  const columnWidth = select(isTower, float(1.8), select(isDeco, float(3.2), float(2.8)));
+  const byStyle = (key: keyof (typeof FACADE_GRID)['deco']) =>
+    select(isTower, float(FACADE_GRID.tower[key]), select(isDeco, float(FACADE_GRID.deco[key]), float(FACADE_GRID.residential[key])));
+  const floorHeight = byStyle('floorHeight');
+  const columnWidth = byStyle('columnWidth');
   const parapet = select(isTower, float(1.2), select(isDeco, float(0.9), float(0.6)));
-  const margin = select(isDeco, float(1.0), float(0.8));
+  const margin = byStyle('margin');
   const usable = wallLength.sub(margin.mul(2));
   const columns = floor(max(usable, 0).div(columnWidth));
   const gridStart = margin.add(usable.sub(columns.mul(columnWidth)).mul(0.5));
@@ -182,7 +185,7 @@ export function createFacadeMaterial(assets: SceneryAssets): MeshStandardNodeMat
   const inGrid = step(0, cellU).mul(step(cellU, columns.sub(1e-4)));
 
   const upperWidth = select(isTower, float(1), select(isDeco, float(0.45), float(0.5)));
-  const upperHeight = select(isTower, float(0.8), select(isDeco, float(0.5), float(0.55)));
+  const upperHeight = byStyle('upperHeight');
   const width = select(isShopfront, float(0.8), upperWidth);
   const height = select(isShopfront, float(0.7), upperHeight);
   const halfWidth = width.mul(columnWidth).mul(0.5);
@@ -196,7 +199,7 @@ export function createFacadeMaterial(assets: SceneryAssets): MeshStandardNodeMat
   const rowFits = step(floorIndex.add(0.5).add(height.mul(0.5)).mul(floorHeight), clearance);
   const topUpperRow = floor(clearance.div(floorHeight).sub(upperHeight.mul(0.5)).sub(0.5));
   const topUpperWindow = topUpperRow.add(0.5).add(upperHeight.mul(0.5)).mul(floorHeight);
-  const shopfrontTop = floorHeight.mul(0.85);
+  const shopfrontTop = floorHeight.mul(SHOPFRONT_TOP);
   const shopfrontFits = step(shopfrontTop, clearance);
 
   const finActive = decoF.mul(step(FIN_MIN_WALL, wallLength)).mul(step(fract(seed.mul(11)), 0.5)).mul(wallF).mul(painted);

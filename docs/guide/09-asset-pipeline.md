@@ -1076,8 +1076,6 @@ These were found while writing this chapter and are recorded here, not fixed:
   runtime (`FRAME_RANGES`).
 - **`prepare_car.py` is undocumented in itself.** It has no docstring, unlike the other three tools. Its optional
   fourth `preview` argument is not mentioned in the README usage line.
-- **A latent `blend_method` bug.** In `prepare_car.py`, `m.blend_method = "OPAQUE" if hasattr(m, "blend_method") else
-  None` assigns even when the attribute is missing, which would raise on a Blender without `blend_method`.
 - **The `car` extra carries unread fields.** `length`, `width`, `height`, `trackFront` and `trackRear` are not declared in
   `CarModelMeta` and nothing reads them. Likewise, `hood`, `trunk` and `bumper_*` are produced for a damage stage that
   has not happened yet.

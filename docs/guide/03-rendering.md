@@ -170,11 +170,38 @@ because "glow covers nothing" (comment in `src/modules/vehicle/features/fire/fir
 **Alternatives considered.** The plan listed writing zero velocity plus a "reactive mask" so TRAA trusts the current
 frame for those pixels. The separate pass is simpler and needs nothing from the materials.
 
-**Trade-offs.** *Every* transparent material lands in this pass, not just effects. That includes blended car glass
-(the downloaded car models keep `BLEND` glass, see [09](09-asset-pipeline.md)). Those surfaces get no anti-aliasing,
-no ambient occlusion and no screen-space reflections.
+**Trade-offs.** *Every* transparent material lands in this pass, not just effects, and a surface drawn there gets no
+anti-aliasing, no ambient occlusion and no screen-space reflections. That is why car glass is moved out of it under
+TRAA (next decision).
 
 **Where.** `UnjitteredPassNode` and `createTraaChain` in `postProcessing.ts`.
+
+### Car glass is dithered into the scene pass under TRAA
+
+**Decision.** The downloaded cars keep their glass (and, in one model, a few see-through body parts) as alpha-blended
+materials. At load, `carModels.ts` collects every transparent material of each model. Whenever the anti-aliasing mode
+changes, `postProcessing` notifies its listeners (`onAntialiasChange`) and the app calls
+`setCarTransparencyDithered(carModels, mode === 'traa')`. Under TRAA those materials stop blending and use alpha
+hashing instead: each pixel is drawn or discarded with a probability equal to its opacity, they write depth, and
+transmission is turned off. On Baixa (MSAA) they blend as authored.
+
+**Why.** Blended glass was drawn in the transparent pass after TRAA, so the windscreen, the part of the car the camera
+looks through most, had jagged edges and none of the reflections the README promised. Alpha hashing makes a
+transparent surface behave like an opaque one for the renderer: it is in the MRT scene pass, so it gets velocity,
+TRAA, AO and SSR. The per-pixel noise is exactly what TRAA's accumulation is good at averaging away.
+
+**Alternatives considered.**
+- **Making glass opaque and tinted:** reflections and AA for free, but the cabin and the driver could no longer be seen.
+- **Alpha hashing on every preset:** under MSAA there is no accumulation to hide the dither, so the glass would look
+  like a screen door; Baixa keeps blending.
+- **Writing glass into the velocity target from the transparent pass:** three's transparent pass is not part of the
+  MRT, and changing that would mean reaching deeper into the post chain's internals.
+
+**Trade-offs.** Hashed glass can shimmer slightly in motion while TRAA catches up, and the shadow pass hashes it too,
+so glass casts a partial shadow. Switching presets recompiles those materials once.
+
+**Where.** `setCarTransparencyDithered` in `src/modules/vehicle/model/carModels.ts`; `onAntialiasChange` in
+`src/modules/rendering/postProcessing.ts`; the subscription in `src/app/game.ts`.
 
 ### Resetting TRAA history on camera cuts
 
@@ -796,8 +823,8 @@ lacquer) and "car windows: dark glass, low roughness". When the Sketchfab cars r
 moved into `tools/cars/prepare_car.py` so every model gets the same paint. The SSR weight uses the *clearcoat*
 roughness for coated materials (`isCoated`), so paint reflects as glossy even though its base layer is not.
 
-**Trade-offs.** The cars' glass materials are alpha-blended, so they are drawn in the transparent pass after TRAA (see
-above) and get no SSR.
+**Trade-offs.** The cars' glass materials are authored as alpha-blended; under TRAA they are dithered into the scene
+pass so they get SSR (see above), and on Baixa they blend and get none.
 
 **Where.** `tools/cars/prepare_car.py` (the `paint` setup and `lod_material`); `createVehicleView` in
 `src/modules/vehicle/model/vehicleView.ts`; [09 · Asset pipeline](09-asset-pipeline.md).

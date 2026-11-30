@@ -20,6 +20,8 @@ import { buildWalkwayGraph } from './walkways.ts';
 import { centroid, pointInRing, segmentsCross, signedArea } from './projection.ts';
 import { CURB_HEIGHT, SIDEWALK_WIDTH, junctionCuts, sidewalkPieces } from './sidewalks.ts';
 import type { Area, Building, BuildingStyle, DetailKind, DetailPlacement, PropPlacement, Rect, Ring, Road, RoadKind, Vec2 } from './types.ts';
+import { defaultPlayerConfig } from '../../src/modules/player/config.ts';
+import { defaultCarConfig } from '../../src/modules/vehicle/config.ts';
 
 const SNAPSHOT = 'data/osm/south-beach.json';
 const OVERRIDES = 'data/city/overrides.json';
@@ -42,8 +44,6 @@ const SPAWN_STREET = 'Ocean Drive';
 const KERB_CAR_OFFSET = 1.1;
 const PARKED_CAR_LANE_CLEARANCE = 2.6;
 const SPAWN_JUNCTION_CLEARANCE = 30;
-// The game puts the player this far out to the car's kerb side (chassis half-width 0.9 + door gap 2 in game.ts).
-const PLAYER_SPAWN_KERB_OFFSET = 2.9;
 const PLAYER_SPAWN_FOOTPRINT_CLEARANCE = 1;
 const DECO_COLORS: Color[] = [cityPalette.blush, cityPalette.mint, cityPalette.cream];
 const STYLE_COLORS: Record<Exclude<BuildingStyle, 'deco'>, Color> = {
@@ -217,8 +217,14 @@ function northFacing(yaw: number): number {
   return yaw > 0 ? yaw - Math.PI : yaw + Math.PI;
 }
 
+// Where the game puts the player beside the spawn car (`besidePassengerDoor`), from the same configs it reads.
 function playerBeside(car: { x: number; z: number; yaw: number }): Vec2 {
-  return { x: car.x + Math.cos(car.yaw) * PLAYER_SPAWN_KERB_OFFSET, z: car.z - Math.sin(car.yaw) * PLAYER_SPAWN_KERB_OFFSET };
+  const side = defaultCarConfig.chassis.halfExtents.x + defaultPlayerConfig.car.spawnGap;
+  const along = defaultPlayerConfig.car.doorOffsetZ;
+  return {
+    x: car.x + Math.cos(car.yaw) * side + Math.sin(car.yaw) * along,
+    z: car.z - Math.sin(car.yaw) * side + Math.cos(car.yaw) * along,
+  };
 }
 
 function kerbSpawn(roads: Road[], mask: LandMask, footprints: FootprintIndex, junctions: Vec2[]): { x: number; z: number; yaw: number } {

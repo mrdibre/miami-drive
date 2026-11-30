@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { DriverInput } from '../../../shared/input/input';
 import { CAR_COLLISION_GROUPS, GROUP_CAR, GROUP_WORLD, queryGroups } from '../../../shared/physics/collisionGroups';
+import { PHYSICS_STEP_SECONDS } from '../../../shared/physics/physicsWorld';
 import { absBrakeTorque, stabilityBrake, tractionControlFactor } from './assists';
 import { createBuoyancy } from './buoyancy';
 import { createDamageState, powerScale, repairDamage, type DamageState } from './damage';
@@ -132,7 +133,7 @@ export function createVehicle(
   let smoothedSteer = 0;
   let directionChangeSeconds = 0;
   let velocityBeforeStep: Vec3 = { x: 0, y: 0, z: 0 };
-  let lastDt = 1 / 60;
+  let lastDt = PHYSICS_STEP_SECONDS;
 
   const axis = (local: Vec3) => rotate(body.rotation(), local);
   const forward = () => axis({ x: 0, y: 0, z: -1 });

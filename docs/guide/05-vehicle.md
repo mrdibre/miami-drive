@@ -719,8 +719,7 @@ camera slower at 30 FPS than at 120 FPS.
 **Alternatives considered.** Separate car and foot cameras with a cut (not recorded as discussed). A physical spring
 with stiffness and damping (the exponential smoother was chosen instead; no reason recorded).
 
-**Trade-offs / costs.** The camera has no collision with buildings, so a tight orbit or a reverse into a wall can
-put it inside geometry. Reason not recorded.
+**Trade-offs / costs.** The exponential smoother can lag a fast turn; the turn look below compensates in the car.
 
 **Where.** `src/modules/camera/chaseCamera.ts`; mode calls in `control` in `src/app/game.ts`.
 
@@ -756,6 +755,34 @@ the scene from under a missing sea. Clamping the camera keeps the surface betwee
 
 **Where.** `minHeight` in `chaseCamera.ts`; `CAMERA_WATER_CLEARANCE` in `src/app/game.ts`.
 
+### Walls pull the camera in, and it eases back out
+
+**Decision.** After smoothing, the camera casts a ray from a pivot above the target (the look height of the current
+framing) toward its own position. If a city trimesh is in the way, the camera is placed in front of the hit, short of
+it by `WALL_CLEARANCE` and never closer than `MIN_VIEW_DISTANCE`. The pull-in is immediate; moving back out needs no
+code of its own, because next frame's smoothing starts from the pulled-in position and eases toward the full distance.
+The ray only sees trimeshes (`blocksView` in `viewObstruction.ts`): buildings, walls and ground.
+
+**Why.** For a long time the camera had no collision at all, so a tight orbit or a reverse toward a wall put it inside
+a building and the screen filled with the inside of a facade. The study-guide review flagged it, and the owner asked
+for it to be fixed.
+
+**Alternatives considered.**
+- **A sphere cast** instead of a ray: it would also keep the near plane clear of corners, but costs more per frame;
+  the clearance distance does most of that job.
+- **Letting every collider block the view:** lamp posts, palms and hydrants are thin cylinders, and fallen poles are
+  dynamic hulls. Letting them block would make the camera jump in and out every time one passed behind the car, so
+  they are filtered out.
+- **Smoothing the pull-in too:** the camera would spend a few frames inside the wall, which is exactly what this
+  prevents.
+
+**Trade-offs / costs.** A pole or palm can still come between the camera and the car. The pull-in is a cut in
+camera distance, so TRAA sees a fast change for a frame. The camera module stays free of game types: it receives a
+`ViewObstruction` callback, built by `createViewObstruction(world)`, and the test track passes none.
+
+**Where.** `keepInView` in `src/modules/camera/chaseCamera.ts`; `src/modules/camera/viewObstruction.ts`; the
+`createChaseCamera` call in `src/app/game.ts`.
+
 ### Camera cuts snap and reset history
 
 **Decision.** `snap()` makes the next update jump straight to the target. The app wraps it as `cameraCut.snap()`,
@@ -773,5 +800,4 @@ The vehicle module follows the layout in `docs/architecture.md`. `model/` holds 
 `Vehicle`, its config-driven pure physics, the damage state, the view and the model loader. `features/` holds one
 behaviour per folder. Damage and fire are separate slices that never import each other: `carFire` takes the damage
 slice as a structural `DamageHits` argument (`{ hit(...) }`), and `app/` passes in the real `carDamage`.
-`index.ts` exports only what the rest of the game uses. The camera module is flat (one file), because it has one
-behaviour.
+`index.ts` exports only what the rest of the game uses. The camera module is flat (the chase camera and its view-obstruction query), because it has one behaviour.

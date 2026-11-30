@@ -460,7 +460,7 @@ constantly. Driving the pose from the same `seconds` that drives `clipPoint` kee
 exact step; a mixer playing on its own clock could drift from the game's fixed steps.
 
 **Trade-offs / costs.** The frame numbers are tied to these specific Mixamo clips. A different clip means new
-timelines. `CLIP_FPS` is declared in both `boarding.ts` and `playerModel.ts`.
+timelines. `CLIP_FPS` lives in `boarding.ts`, and `playerModel.ts` imports it for its frame ranges.
 
 **Where.** `model/boarding.ts`, `model/playerAnimator.ts` (`board`).
 

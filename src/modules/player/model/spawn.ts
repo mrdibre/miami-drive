@@ -1,15 +1,15 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { defaultCarConfig } from '../../vehicle';
+import { defaultPlayerConfig } from '../config';
 import type { Player } from './player';
 
-const DOOR_GAP = 2;
-const DOOR_Z = -0.3;
-
+// The city build checks this same spot for a clear footprint, so it computes it from the same two configs.
 export function besidePassengerDoor({ position, yaw }: { position: { x: number; z: number }; yaw: number }): { x: number; z: number } {
-  const localX = defaultCarConfig.chassis.halfExtents.x + DOOR_GAP;
+  const localX = defaultCarConfig.chassis.halfExtents.x + defaultPlayerConfig.car.spawnGap;
+  const localZ = defaultPlayerConfig.car.doorOffsetZ;
   return {
-    x: position.x + Math.cos(yaw) * localX + Math.sin(yaw) * DOOR_Z,
-    z: position.z - Math.sin(yaw) * localX + Math.cos(yaw) * DOOR_Z,
+    x: position.x + Math.cos(yaw) * localX + Math.sin(yaw) * localZ,
+    z: position.z - Math.sin(yaw) * localX + Math.cos(yaw) * localZ,
   };
 }
 
