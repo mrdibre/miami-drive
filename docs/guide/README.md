@@ -38,7 +38,7 @@ Values that are tuned often are not copied into the guide; it names the config o
 ## Other documents
 
 - [`README.md`](../../README.md) — running the game, controls, and a summary of each system.
-- [`docs/architecture.md`](../architecture.md) — the module layout and the dependency rules `npm run check` enforces.
+- [`docs/architecture.md`](../architecture.md) — the module layout and the dependency rules `pnpm check` enforces.
 - [`public/assets/ASSETS.md`](../../public/assets/ASSETS.md) — every third-party asset with its source and licence.
 
 ## Suggested reading order

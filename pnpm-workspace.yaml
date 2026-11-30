@@ -1,0 +1,3 @@
+allowBuilds:
+  # Its postinstall only re-checks the native binding, which pnpm already installs as an optional platform package.
+  '@swc/core': false

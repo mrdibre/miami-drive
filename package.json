@@ -3,19 +3,18 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "packageManager": "pnpm@11.15.0",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "predev": "npm run city:build",
-    "dev": "vite",
-    "prebuild": "npm run city:build",
-    "build": "vite build",
+    "dev": "pnpm city:build && vite",
+    "build": "pnpm city:build && vite build",
     "city:fetch": "node tools/city/fetch.ts",
     "city:build": "node tools/city/build.ts",
     "typecheck": "tsc --noEmit",
     "lint:deps": "depcruise src --config .dependency-cruiser.cjs",
-    "check": "npm run typecheck && npm run lint:deps && npm run build"
+    "check": "pnpm typecheck && pnpm lint:deps && pnpm build"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

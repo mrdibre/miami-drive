@@ -10,7 +10,7 @@ the game can use, what the runtime expects to find in those files, and why the f
 
 Every third-party model goes through a headless Blender script before it reaches the repo. The download itself never
 lands in `public/`: the scripts read it from a local folder, re-cut it, and write a GLB into `public/assets/`. The
-GLBs are committed; the downloads and the Blender run are not part of `npm run check`.
+GLBs are committed; the downloads and the Blender run are not part of `pnpm check`.
 
 ```mermaid
 flowchart LR
@@ -137,11 +137,11 @@ scanned plaster, concrete and gravel textures, and code-modelled details (awning
 
 ## Tooling choices shared by every script
 
-### Headless Blender scripts rather than hand edits or an npm step
+### Headless Blender scripts rather than hand edits or a package script
 
 **Decision.** Every model is processed by a Python script run as
 `blender -b --factory-startup --python tools/<area>/<script>.py -- <inputs> <outputs>`. The script's docstring, or the
-documents the arguments. No step runs in `npm run check`.
+documents the arguments. No step runs in `pnpm check`.
 
 **Why.**
 - **Reproducibility.** Re-running a script on the same download gives the same GLB. A hand-edited `.blend` would hide
@@ -149,8 +149,8 @@ documents the arguments. No step runs in `npm run check`.
 - **Reviewability.** The re-cut lives in reviewable code: region boxes, budgets, scale factors, bone maps.
 - **Capability.** Blender has the operations the tools need: importers for FBX and glTF, decimation, NLA baking,
   vertex-group editing, and a glTF exporter with Draco.
-- **Why outside the npm build** (inferred, not recorded): the inputs are third-party downloads that are not in the
-  repo, and Blender is not an npm dependency. The city build, by contrast, regenerates `public/city/` on every
+- **Why outside the package build** (inferred, not recorded): the inputs are third-party downloads that are not in the
+  repo, and Blender is not a package dependency. The city build, by contrast, regenerates `public/city/` on every
   `dev`/`build` from a committed OSM snapshot.
 
 **Alternatives considered.** Not recorded. Plausible ones are gltf-transform or a Node pipeline. Neither can rig,
@@ -1061,7 +1061,7 @@ needed if the game is ever distributed).
    - **An avatar:** a folder in the avatars directory; it must be a Rocketbox Biped.
    - **A pedestrian clip:** an entry in `ROCKETBOX_CLIPS` or `MIXAMO_CLIPS`, and in `crowdAnimator.ts` if it is a new
      gait.
-4. Re-run the tool, then `npm run check`, then look at it in the browser at the end of the stage.
+4. Re-run the tool, then `pnpm check`, then look at it in the browser at the end of the stage.
 
 ## Things in this area that look wrong or contradictory
 

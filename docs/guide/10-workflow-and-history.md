@@ -72,7 +72,7 @@ learn why a file looks the way it does. Commits carry no AI or tool attribution,
 
 ### No automated tests
 
-**Decision.** The project has no unit or integration test suite. The quality gate is `npm run check`: the TypeScript
+**Decision.** The project has no unit or integration test suite. The quality gate is `pnpm check`: the TypeScript
 typecheck, the dependency rules, and a production build. Behaviour is checked by playing the game at the end of each
 stage and, for performance, by the `?bench` benchmark drive ([04-performance.md](04-performance.md)).
 
@@ -99,7 +99,7 @@ anyway. One careful check at the end, against the stage's goals, costs less than
 ### Enforced module boundaries
 
 The modular-monolith rules in [docs/architecture.md](../architecture.md) are checked by dependency-cruiser in
-`npm run check`, so a module reaching into another module's internals fails the gate. The reasoning is in
+`pnpm check`, so a module reaching into another module's internals fails the gate. The reasoning is in
 [01-foundations.md](01-foundations.md).
 
 ### No dead code, and docs that cannot drift

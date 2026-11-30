@@ -117,8 +117,8 @@ controller was rejected in the spec in favour of "four raycast wheels implemente
 ### Vite
 
 **Decision.** Vite is the dev server and bundler, with an almost empty config: `build.target: 'esnext'`.
-`npm run dev` and `npm run build` are each preceded by `npm run city:build` (`predev`/`prebuild` scripts), so the
-generated city in `public/city/` is always current.
+The `dev` and `build` scripts each run `pnpm city:build` first, so the generated city in `public/city/` is always
+current. (They chain it explicitly because pnpm, unlike npm, does not run `pre*` scripts.)
 
 **Why.** Chosen in the spec ("Vite + TypeScript (strict), npm"). Vite serves TypeScript modules directly in
 development, handles CSS imports (the HUD imports `hud.css`, `main.ts` imports the `@fontsource` CSS) and serves
@@ -132,6 +132,24 @@ committing generated tiles, was ruled out by the spec ("generated, not committed
 
 **Where.** `vite.config.ts`, `package.json` (`scripts`).
 
+### pnpm
+
+**Decision.** Dependencies are installed and scripts run with pnpm, pinned in `package.json`'s `packageManager` field,
+with `pnpm-lock.yaml` as the lockfile. `pnpm-workspace.yaml` records the one install script the project has had to
+rule on: `@swc/core` (dependency-cruiser's parser) is not allowed to run its postinstall.
+
+**Why.** The project started on npm, as the v1 spec said. The owner switched it to pnpm on 2026-11-30, when the
+repository went public. pnpm installs faster, keeps one content-addressed store shared between projects, and lays out
+`node_modules` strictly, so code can only import what `package.json` declares.
+
+**Alternatives considered.** npm (the original choice); Yarn or Bun were not discussed.
+
+**Trade-offs / costs.** pnpm does not run `pre*`/`post*` scripts, so `dev` and `build` call the city build themselves.
+Recent pnpm versions block dependency install scripts until each is approved or denied: `@swc/core`'s postinstall
+only re-checks the native binding, which pnpm already installs as an optional platform package, so it is denied.
+
+**Where.** `package.json` (`packageManager`, `scripts`), `pnpm-lock.yaml`, `pnpm-workspace.yaml`.
+
 ### TypeScript, strict, with exact pins
 
 **Decision.** TypeScript with `"strict": true`, `moduleResolution: "bundler"`, `noEmit` (Vite does the transpiling;
@@ -140,7 +158,7 @@ committing generated tiles, was ruled out by the spec ("generated, not committed
 
 **Why.** Strictness is in the spec. The owner is learning, and strict null checks and literal types catch the class
 of mistakes that otherwise surface as a black screen at runtime. Typecheck is also half of the quality gate: there
-are no automated tests by the owner's choice, so `npm run check` (typecheck, dependency rules, build) is what proves
+are no automated tests by the owner's choice, so `pnpm check` (typecheck, dependency rules, build) is what proves
 a change is sound, alongside in-browser checks and `?bench` at the end of each stage.
 
 The `tools/` scripts run directly under Node (`node tools/city/build.ts`), using Node's built-in TypeScript type
@@ -852,8 +870,8 @@ The design and tuning of the chase camera are covered with the car in [05 — Ve
 goes. In one paragraph: `src/main.ts` starts `src/app/`, the composition root; `src/shared/` is the game-agnostic
 bottom layer; each folder under `src/modules/` is one capability of the game (vehicle, player, city, traffic, …) with
 a single public `index.ts`, its tunables in `config.ts`, and, when it has more than one behaviour, a `model/` its
-slices share and one folder per behaviour under `features/`. `npm run lint:deps` (dependency-cruiser, part of
-`npm run check`) fails the gate on any boundary violation or cycle.
+slices share and one folder per behaviour under `features/`. `pnpm lint:deps` (dependency-cruiser, part of
+`pnpm check`) fails the gate on any boundary violation or cycle.
 
 What the architecture doc does not record is the *why* of the change, which comes from the restructure's plan and the v1
 design.

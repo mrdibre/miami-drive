@@ -12,9 +12,9 @@ How materials shade these meshes is in [03 — Rendering](03-rendering.md). How 
 
 ```mermaid
 flowchart LR
-  OP[Overpass API] -->|npm run city:fetch| SNAP[data/osm/south-beach.json<br/>committed]
+  OP[Overpass API] -->|pnpm city:fetch| SNAP[data/osm/south-beach.json<br/>committed]
   OVR[data/city/overrides.json] --> BUILD
-  SNAP -->|npm run city:build<br/>runs before dev and build| BUILD[tools/city/build.ts]
+  SNAP -->|pnpm city:build<br/>runs before dev and build| BUILD[tools/city/build.ts]
   BUILD --> TILES[public/city/tiles/*.json]
   BUILD --> MAN[public/city/manifest.json]
   BUILD --> SHORE[public/city/shore.bin]
@@ -68,18 +68,18 @@ rate-limits. It costs one build step.
   footprints. Buildings stay generated from OSM footprints even now that cars, people, palms and props are downloaded
   models.
 
-**Trade-offs.** Refreshing the map is a deliberate act (`npm run city:fetch`). The snapshot is a few MB of JSON in the
+**Trade-offs.** Refreshing the map is a deliberate act (`pnpm city:fetch`). The snapshot is a few MB of JSON in the
 repo. OSM data is ODbL, so the game must show `© OpenStreetMap contributors`. The build writes that string into the
 manifest, and the runtime shows it (`createAttribution` in `game.ts`). Publishing would also bring ODbL share-alike
 duties for the generated tiles. The spec deferred that.
 
-**Where.** `tools/city/fetch.ts`, `tools/city/build.ts`, `package.json` (`city:fetch`, `city:build`, `predev`,
-`prebuild`).
+**Where.** `tools/city/fetch.ts`, `tools/city/build.ts`, `package.json` (`city:fetch`, `city:build`, `dev`,
+`build`).
 
 ### Commit the snapshot, regenerate the output
 
-**Decision.** The raw snapshot is committed. `public/city/` is git-ignored, and `npm run city:build` rebuilds it
-before every `dev` and `build` through the `predev`/`prebuild` hooks. The build deletes the output folder first
+**Decision.** The raw snapshot is committed. `public/city/` is git-ignored, and `pnpm city:build` rebuilds it
+before every `dev` and `build`, which run it first. The build deletes the output folder first
 (`rmSync`), so stale tiles never survive. The schema has no version field.
 
 **Why.** The output is a pure function of the snapshot and the code, so committing it would only add churn and merge
@@ -503,7 +503,7 @@ map. The origin check catches a reversed coastline, which turns the sea into lan
 Likely because it is a separate download, while the coastline ways come in the same query.
 
 **Trade-offs.** A future snapshot with a coastline gap fails the build until someone fixes it. That is the intended
-behaviour, but it blocks `npm run dev`.
+behaviour, but it blocks `pnpm dev`.
 
 **Where.** `tools/city/coastline.ts`.
 
@@ -695,7 +695,7 @@ question. Names are interned in `roadNames` to keep the points small.
 - markings, the spawn, output MB and build seconds.
 
 Warnings cover unclosed multipolygon rings, coastline slivers and ignored holes. Any thrown error prints its message
-and exits 1, which fails `npm run dev` and `npm run check`.
+and exits 1, which fails `pnpm dev` and `pnpm check`.
 
 **Why.** There are no automated tests (owner's choice). The printed stats are how each stage verified the pipeline. A
 sudden drop in "kept after pruning" or a jump in "too tight" is the regression signal. Failing hard keeps a broken city

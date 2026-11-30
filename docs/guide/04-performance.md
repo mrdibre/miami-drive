@@ -58,7 +58,7 @@ suggests, which is why p95 and worst are reported too.
 
 ### Measure only when the stage is finished
 
-**Decision.** During a stage, work is checked with `npm run check` only. The browser checks and `?bench` runs happen
+**Decision.** During a stage, work is checked with `pnpm check` only. The browser checks and `?bench` runs happen
 once, at the end of the stage.
 
 **Why.** On 2026-11-27 the owner asked to stop running the game mid-stage: agents' browser tabs and benchmark runs were

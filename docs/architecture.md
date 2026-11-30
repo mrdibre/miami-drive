@@ -37,7 +37,7 @@ that loses its last outside user is deleted, so the index always reads as the mo
 7. A slice never imports its module's root composer (`<name>.ts`); `config.ts` and `index.ts` are the only root files it
    may reach.
 
-`npm run lint:deps` enforces them with dependency-cruiser (`.dependency-cruiser.cjs`), and `npm run check` runs it
+`pnpm lint:deps` enforces them with dependency-cruiser (`.dependency-cruiser.cjs`), and `pnpm check` runs it
 alongside the typecheck and the build. A violation fails the gate; the fix is to move code, not to loosen the rule.
 
 ## Dependency direction

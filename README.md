@@ -21,12 +21,12 @@ it — what was chosen, why, what was rejected and what it costs.
 
 ## Running it
 
-Requires Node 22.18+ and a browser with WebGPU (a recent Chrome).
+Requires Node 22.18+, pnpm, and a browser with WebGPU (a recent Chrome).
 
 ```sh
-npm install
-npm run dev      # builds the city data, then starts Vite
-npm run check    # typecheck, module-boundary rules, production build
+pnpm install
+pnpm dev         # builds the city data, then starts Vite
+pnpm check       # typecheck, module-boundary rules, production build
 ```
 
 URL options: `?pista` opens a flat test track, and `?bench` runs a fixed benchmark drive (`?bench=12` at noon); see
@@ -53,7 +53,7 @@ tools/*/        headless Blender scripts that prepare downloaded models
 public/assets/  models and textures the game loads
 ```
 
-[docs/architecture.md](docs/architecture.md) describes the module rules that `npm run check` enforces.
+[docs/architecture.md](docs/architecture.md) describes the module rules that `pnpm check` enforces.
 
 ## Credits
 
