@@ -8,8 +8,6 @@ import type { PedestrianConfig } from '../../config';
 import { centreHeight, type Pedestrian } from '../../model/pedestrian';
 import type { Surroundings } from '../../model/surroundings';
 
-const LYING_PITCH = Math.PI / 2;
-const FALL_RATE = 4;
 const RAY_LIFT = 0.2;
 const WALL_CLEARANCE = 0.05;
 const MAX_AIR_SECONDS = 4;
@@ -55,6 +53,7 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
     p.yaw = Math.atan2(p.x - fromX, p.z - fromZ);
     p.state = 'airborne';
     p.stateSeconds = 0;
+    p.riseSeconds = 0;
     p.waitEdge = -1;
     p.knockedBy = by;
     p.threatX = fromX;
@@ -202,7 +201,6 @@ export function createKnockdown(world: RAPIER.World, cfg: PedestrianConfig): Kno
       throwFrom(p, dx * away, dz * away, x, z, null, blastDamage(distance, lethalRadius, harmRadius, max));
     },
     fall(p, dt) {
-      p.pitch = Math.min(p.pitch + FALL_RATE * dt, LYING_PITCH);
       if (p.state === 'airborne') {
         fly(p, dt);
         return false;

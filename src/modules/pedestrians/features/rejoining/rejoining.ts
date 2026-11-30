@@ -5,7 +5,6 @@ import { createGroundProbe } from '../../model/groundProbe';
 import { moveBody, type Pedestrian } from '../../model/pedestrian';
 import { isSidewalk, type WalkwayGraph, type WalkwaySpot } from '../../model/walkwayGraph';
 
-const RISE_RATE = 2.6;
 const SIGHT_HEIGHT = 0.45;
 const BOLT_PROBE = 2;
 const BOLT_ANGLES = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2];
@@ -99,8 +98,8 @@ export function createRejoining(world: RAPIER.World, graph: WalkwayGraph, cfg: P
       return false;
     },
     rise(p, dt) {
-      p.pitch = Math.max(p.pitch - RISE_RATE * dt, 0);
-      return p.pitch === 0;
+      p.riseSeconds = Math.min(p.riseSeconds + dt, cfg.knockdown.riseSeconds);
+      return p.riseSeconds === cfg.knockdown.riseSeconds;
     },
     walkTo(p, dt, speed) {
       const dx = p.targetX - p.x;

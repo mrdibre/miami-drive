@@ -40,9 +40,11 @@ import {
   type TrafficObstacles,
 } from '../modules/traffic';
 import {
+  type CrowdModels,
   createPedestrians,
   createWalkwayGraph,
   defaultPedestrianConfig,
+  loadCrowdModels,
   loadWalkwayGraphData,
   type PedestrianWorld,
   type Pedestrians,
@@ -139,6 +141,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
   const playerModelLoad = loadPlayerModel();
   let carModels: CarModel[];
   let playerModel: PlayerModel;
+  let crowdModels: CrowdModels | null = null;
   if (params.has('pista')) {
     addTestTrackColliders(world);
     scene.add(createTestTrackScene());
@@ -162,12 +165,13 @@ export async function startGame(host: HTMLElement): Promise<void> {
     let assets: SceneryAssets;
     let sceneryModels: SceneryModels;
     try {
-      [[city, trafficData, walkwayData], assets, sceneryModels, carModels, playerModel] = await Promise.all([
+      [[city, trafficData, walkwayData], assets, sceneryModels, carModels, playerModel, crowdModels] = await Promise.all([
         loadCityAndGraphs(),
         loadSceneryAssets(showProgress).catch(asCityLoadError),
         loadSceneryModels().catch(asCityLoadError),
         carModelsLoad.catch(asCityLoadError),
         playerModelLoad.catch(asCityLoadError),
+        loadCrowdModels().catch(asCityLoadError),
       ]);
       addCityColliders(world, city);
       const { waterCells, seabedCells } = QUALITY_PRESETS[quality];
@@ -239,7 +243,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
       : null;
   traffic?.park(ownCar);
   const pedestrians: Pedestrians | null =
-    traffic && walkwayGraph ? createPedestrians(world, scene, walkwayGraph, defaultPedestrianConfig) : null;
+    traffic && walkwayGraph && crowdModels ? createPedestrians(world, scene, walkwayGraph, defaultPedestrianConfig, crowdModels) : null;
   const cars: readonly Car[] = traffic ? traffic.cars : [ownCar];
   const footObstacle = { x: 0, z: 0, radius: defaultPlayerConfig.capsule.radius };
   const people: TrafficObstacles['people'][number][] = [];
@@ -512,7 +516,7 @@ export async function startGame(host: HTMLElement): Promise<void> {
     cityScene?.updateViewer(followed.position.x, followed.position.z);
     traffic?.syncViews(alpha);
     carFire.syncViews(cars, alpha);
-    pedestrians?.syncViews(alpha);
+    pedestrians?.syncViews(alpha, dt);
 
     const place = placeName.update(now, followed.position.x, followed.position.z);
 

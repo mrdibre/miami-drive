@@ -15,6 +15,12 @@ how many (`?bench` has none). Beside it, `walkways.json` is a pedestrian graph o
 joins, crosswalks (tied to the crossed road's signal group where a signalled junction is near) and footpaths, pruned
 to its largest connected part. Pedestrians walk it around the player, cross on red, run from danger, fall when a car
 hits them, and a driver pulled from a traffic car runs off; the quality preset sets how many.
+They wear Microsoft Rocketbox avatars, built by `tools/pedestrians/build_pedestrians.py`, which also folds Rocketbox's
+walk, run and idle clips and the player's Mixamo fall and get-up onto one shared Biped skeleton. Each pedestrian draws
+an avatar, a walk style that fits its pace, and a slight height difference when it spawns. They are drawn as one
+instanced mesh per avatar: the CPU poses every pedestrian into a texture of world-space skinning matrices (with the
+previous frame's beside it for TRAA) and the vertex shader skins each instance from its own row, so the crowd costs a
+draw call per avatar on screen rather than one per person.
 Road markings follow the same lane layout as the lane graph (`tools/city/streetLayout.ts`): OSM `lanes:forward` and
 `lanes:backward` where tagged, else `lanes=` split evenly with an odd lane left as a two-way centre turn lane, else one
 lane per direction. AI cars keep to the kerb lane of each direction, so they run between the lines: a double yellow

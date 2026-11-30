@@ -16,17 +16,16 @@ export type PedestrianState = 'walking' | 'fleeing' | 'airborne' | 'lying' | 're
 
 export interface Pedestrian extends PedestrianPose {
   readonly body: RAPIER.RigidBody;
-  readonly tint: number;
+  look: number;
   y: number;
   groundY: number;
   sinceProbe: number;
   yaw: number;
-  pitch: number;
+  riseSeconds: number;
   prevX: number;
   prevY: number;
   prevZ: number;
   prevYaw: number;
-  prevPitch: number;
   edge: number;
   distance: number;
   forward: boolean;
@@ -56,14 +55,14 @@ const centre = { x: 0, y: 0, z: 0 };
 
 export const centreHeight = (cfg: PedestrianConfig) => cfg.capsule.halfHeight + cfg.capsule.radius;
 
-export function createPedestrian(world: RAPIER.World, cfg: PedestrianConfig, tint: number): Pedestrian {
+export function createPedestrian(world: RAPIER.World, cfg: PedestrianConfig): Pedestrian {
   const { radius, halfHeight } = cfg.capsule;
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, IDLE_Y, 0));
   world.createCollider(RAPIER.ColliderDesc.capsule(halfHeight, radius).setCollisionGroups(PEDESTRIAN_COLLISION_GROUPS), body);
   body.setEnabled(false);
   return {
     body,
-    tint,
+    look: 0,
     x: 0,
     y: IDLE_Y,
     groundY: IDLE_Y,
@@ -73,12 +72,11 @@ export function createPedestrian(world: RAPIER.World, cfg: PedestrianConfig, tin
     active: false,
     obstructsTraffic: true,
     yaw: 0,
-    pitch: 0,
+    riseSeconds: cfg.knockdown.riseSeconds,
     prevX: 0,
     prevY: IDLE_Y,
     prevZ: 0,
     prevYaw: 0,
-    prevPitch: 0,
     edge: 0,
     distance: 0,
     forward: true,
@@ -114,7 +112,8 @@ export function resetBehaviour(p: Pedestrian, cfg: PedestrianConfig): void {
   p.waitSeconds = 0;
   p.blockedSeconds = 0;
   p.fleeSeconds = 0;
-  p.pitch = 0;
+  p.riseSeconds = cfg.knockdown.riseSeconds;
+  p.look = Math.random();
   p.stateSeconds = 0;
   p.knockedBy = null;
   p.obstructsTraffic = true;
@@ -125,7 +124,6 @@ export function captureSnapshot(p: Pedestrian): void {
   p.prevY = p.y;
   p.prevZ = p.z;
   p.prevYaw = p.yaw;
-  p.prevPitch = p.pitch;
 }
 
 export function moveBody(p: Pedestrian, cfg: PedestrianConfig): void {

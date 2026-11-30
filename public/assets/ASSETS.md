@@ -26,6 +26,8 @@ convention.
 | Fire Hydrant (Low Poly) | https://sketchfab.com/3d-models/069176742f1c4b7f8f57aaa86c53f0d5 | Berk Gedik | CC BY 4.0 | `scenery/props.glb` (`hydrant_*`) |
 | Classic Park Bench (Low Poly) | https://sketchfab.com/3d-models/01a5b64427984632bb44242da3813bb1 | Berk Gedik | CC BY 4.0 | `scenery/props.glb` (`bench_*`) |
 | Green City Trash Can | https://sketchfab.com/3d-models/c5d23e21daef4fc2a62704149f5f9af6 | Raphael Escamilla | CC BY 4.0 | `scenery/props.glb` (`trashcan_*`) |
+| Microsoft Rocketbox Avatar Library | https://github.com/microsoft/Microsoft-Rocketbox | Microsoft | MIT | `pedestrians/pedestrians.glb`, `pedestrians/pedestrian-clips.glb` (walk, run and idle clips) |
+| Mixamo animations | https://www.mixamo.com | Adobe | Mixamo terms (royalty-free in projects) | `pedestrians/pedestrian-clips.glb` (`fallBack`, `getUp`) |
 
 The car models are re-cut into named parts (`body`, `hood`, `trunk`, `door_L`, `door_R`, `bumper_F`, `bumper_R`,
 `wheel_*`, `caliper_*`) with three levels of detail (`lod0`, `lod1`, `lod2`) and Draco-compressed. The scene's `car`
@@ -33,6 +35,12 @@ extra holds the model's measurements and lamp anchors.
 
 The player is the Renderpeople scan, rigged by Mixamo's auto-rigger and carrying Mixamo clips, assembled by
 `tools/player/build_player.py`; its clips are named after the files they came from (`idle`, `jog`, `swim`, ...).
+
+The pedestrians are Rocketbox avatars chosen for a Miami street, each one mesh named after its Rocketbox folder with
+its materials packed into a single texture atlas and its face bones folded into the head. `pedestrian-clips.glb` is a
+bare Biped rig carrying every clip, named after its Rocketbox file (`f_walk_stroll_01`, `m_run_fast_01`, ...) or Mixamo
+clip; its `clipSpeeds` extra holds each looping clip's own speed in metres per second. Both come from
+`tools/pedestrians/build_pedestrians.py`.
 
 The palm pack is cut into one model per palm (`palm<N>_trunk`, `palm<N>_leaf`, and a decimated `palm<N>_lod1_*`) and
 the props into one mesh per material, all by `tools/scenery/prepare_scenery.py`.

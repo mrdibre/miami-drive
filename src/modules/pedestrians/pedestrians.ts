@@ -20,6 +20,7 @@ import { createFleeing } from './features/fleeing/fleeing';
 import { createKnockdown } from './features/knockdown/knockdown';
 import { createRejoining } from './features/rejoining/rejoining';
 import { createSpawning } from './features/spawning/spawning';
+import type { CrowdModels } from './features/view/crowdModels';
 import { createPedestrianView } from './features/view/pedestrianView';
 import { createWalking, type Route } from './features/walking/walking';
 
@@ -32,14 +33,20 @@ export interface Pedestrians {
   readonly deadCount: number;
   setTarget(count: number): void;
   step(dt: number, world: PedestrianWorld): void;
-  syncViews(alpha: number): void;
+  syncViews(alpha: number, dt: number): void;
   updateRing(focus: { x: number; z: number }, camera: Camera): void;
   spawnFleeing(x: number, z: number, awayX: number, awayZ: number): void;
   blast(x: number, z: number, radius: number, speed: number): void;
 }
 
-export function createPedestrians(world: RAPIER.World, scene: Scene, graph: WalkwayGraph, cfg: PedestrianConfig): Pedestrians {
-  const people = Array.from({ length: MAX_PEDESTRIANS }, (_, i) => createPedestrian(world, cfg, i));
+export function createPedestrians(
+  world: RAPIER.World,
+  scene: Scene,
+  graph: WalkwayGraph,
+  cfg: PedestrianConfig,
+  models: CrowdModels,
+): Pedestrians {
+  const people = Array.from({ length: MAX_PEDESTRIANS }, () => createPedestrian(world, cfg));
   const walking = createWalking(world, graph, cfg);
   const crossing = createCrossing(graph, cfg);
   const fleeing = createFleeing(graph, cfg);
@@ -51,8 +58,8 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
     resetBehaviour(p, cfg);
     walking.place(p, edge, distance);
   });
-  const view = createPedestrianView(cfg, people);
-  scene.add(view.mesh);
+  const view = createPedestrianView(cfg, people, models);
+  scene.add(view.group);
   const alarmed = new Uint8Array(MAX_PEDESTRIANS);
   const corpses: Pedestrian[] = [];
   let target = 0;
@@ -235,8 +242,8 @@ export function createPedestrians(world: RAPIER.World, scene: Scene, graph: Walk
         p.obstructsTraffic = p.state === 'dead' ? !isBesideSidewalk(p) : p.state !== 'stranded';
       }
     },
-    syncViews(alpha) {
-      view.sync(alpha);
+    syncViews(alpha, dt) {
+      view.sync(alpha, dt);
     },
     updateRing(focus, camera) {
       spawning.updateRing(focus, camera, target);

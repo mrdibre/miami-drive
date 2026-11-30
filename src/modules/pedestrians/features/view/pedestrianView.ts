@@ -1,110 +1,110 @@
 import {
-  BoxGeometry,
-  BufferGeometry,
-  CapsuleGeometry,
-  Color,
-  Euler,
-  Float32BufferAttribute,
-  InstancedMesh,
+  DataTexture,
+  FloatType,
+  type BufferGeometry,
+  Group,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
   Matrix4,
-  MeshStandardMaterial,
+  Mesh,
+  NearestFilter,
   Quaternion,
+  RGBAFormat,
   Vector3,
 } from 'three/webgpu';
-import { palette } from '../../../../shared/theme/palette';
+import { texture } from 'three/tsl';
 import type { PedestrianConfig } from '../../config';
-import { centreHeight, type Pedestrian } from '../../model/pedestrian';
+import type { Pedestrian } from '../../model/pedestrian';
+import { createCrowdAnimator } from './crowdAnimator';
+import { CrowdMaterial } from './crowdMaterial';
+import type { CrowdModels } from './crowdModels';
+import { BONE_TEXELS, createCrowdPoser } from './crowdPose';
 
-const MARKER_SIZE = { x: 0.18, y: 0.12, z: 0.1 };
-const MARKER_CHEST_HEIGHT = 0.45;
-const LYING_PITCH = Math.PI / 2;
-const HIDDEN = new Matrix4().makeScale(0, 0, 0);
+const UP = new Vector3(0, 1, 0);
+// The avatars face +Z; a pedestrian's yaw turns -Z toward its heading.
+const FACING_OFFSET = Math.PI;
 
 export interface PedestrianView {
-  mesh: InstancedMesh;
-  sync(alpha: number): void;
-}
-
-function merge(parts: { geometry: BufferGeometry; tint: Color }[]): BufferGeometry {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const colors: number[] = [];
-  const indices: number[] = [];
-  for (const { geometry, tint } of parts) {
-    const offset = positions.length / 3;
-    const position = geometry.getAttribute('position');
-    const normal = geometry.getAttribute('normal');
-    for (let i = 0; i < position.count; i++) {
-      positions.push(position.getX(i), position.getY(i), position.getZ(i));
-      normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
-      colors.push(tint.r, tint.g, tint.b);
-    }
-    const index = geometry.getIndex()!;
-    for (let i = 0; i < index.count; i++) indices.push(index.getX(i) + offset);
-    geometry.dispose();
-  }
-  const merged = new BufferGeometry();
-  merged.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  merged.setAttribute('normal', new Float32BufferAttribute(normals, 3));
-  merged.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  merged.setIndex(indices);
-  return merged;
-}
-
-function createFigure(cfg: PedestrianConfig): BufferGeometry {
-  const { radius, halfHeight } = cfg.capsule;
-  const marker = new BoxGeometry(MARKER_SIZE.x, MARKER_SIZE.y, MARKER_SIZE.z).translate(0, MARKER_CHEST_HEIGHT, -radius);
-  return merge([
-    { geometry: new CapsuleGeometry(radius, halfHeight * 2, 6, 16), tint: new Color(palette.cream) },
-    { geometry: marker, tint: new Color(palette.glass) },
-  ]);
+  group: Group;
+  sync(alpha: number, dt: number): void;
 }
 
 const lerpAngle = (from: number, to: number, t: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * t;
 
-export function createPedestrianView(cfg: PedestrianConfig, people: readonly Pedestrian[]): PedestrianView {
-  const mesh = new InstancedMesh(
-    createFigure(cfg),
-    new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }),
-    people.length,
-  );
-  mesh.frustumCulled = false;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  const tint = new Color();
-  people.forEach((p, i) => {
-    mesh.setMatrixAt(i, HIDDEN);
-    mesh.setColorAt(i, tint.set(palette.pedestrianBodies[p.tint % palette.pedestrianBodies.length]!));
-  });
+function boneTexture(width: number, height: number): DataTexture {
+  const data = new DataTexture(new Float32Array(width * height * 4), width, height, RGBAFormat, FloatType);
+  data.magFilter = NearestFilter;
+  data.minFilter = NearestFilter;
+  data.generateMipmaps = false;
+  data.needsUpdate = true;
+  return data;
+}
 
-  const matrix = new Matrix4();
+function instanced(source: BufferGeometry, slots: InstancedBufferAttribute): InstancedBufferGeometry {
+  const geometry = new InstancedBufferGeometry();
+  for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
+  geometry.setIndex(source.index);
+  geometry.setAttribute('crowdSlot', slots);
+  geometry.instanceCount = 0;
+  return geometry;
+}
+
+export function createPedestrianView(cfg: PedestrianConfig, people: readonly Pedestrian[], models: CrowdModels): PedestrianView {
+  const group = new Group();
+  const rowFloats = models.skeleton.bones.length * BONE_TEXELS * 4;
+  const current = boneTexture(models.skeleton.bones.length * BONE_TEXELS, people.length);
+  const previous = boneTexture(models.skeleton.bones.length * BONE_TEXELS, people.length);
+  const currentRows = current.image.data as Float32Array;
+  const previousRows = previous.image.data as Float32Array;
+  const currentNode = texture(current);
+  const previousNode = texture(previous);
+  const crowds = models.avatars.map((avatar) => {
+    const slots = new InstancedBufferAttribute(new Float32Array(people.length), 1);
+    const geometry = instanced(avatar.geometry, slots);
+    const mesh = new Mesh(geometry, new CrowdMaterial(avatar.map, currentNode, previousNode));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    // Every instance is placed by its skinning rows, so the mesh's own bounds say nothing about where it is drawn.
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    group.add(mesh);
+    return { mesh, geometry, slots, count: 0 };
+  });
+  const animator = createCrowdAnimator(models, cfg, people.length);
+  const poser = createCrowdPoser(models.skeleton);
+  const transform = new Matrix4();
   const position = new Vector3();
   const rotation = new Quaternion();
-  const tilt = new Euler(0, 0, 0, 'YXZ');
-  const scale = new Vector3(1, 1, 1);
-  const standingLift = centreHeight(cfg);
-  const lyingLift = cfg.capsule.radius;
+  const scale = new Vector3();
+  const last = people.map(() => new Vector3());
 
   return {
-    mesh,
-    sync(alpha) {
+    group,
+    sync(alpha, dt) {
+      previousRows.set(currentRows);
+      for (const crowd of crowds) crowd.count = 0;
       for (let i = 0; i < people.length; i++) {
         const p = people[i]!;
-        if (!p.active) {
-          mesh.setMatrixAt(i, HIDDEN);
-          continue;
-        }
-        const pitch = p.prevPitch + (p.pitch - p.prevPitch) * alpha;
-        const lift = standingLift + (lyingLift - standingLift) * (pitch / LYING_PITCH);
-        position.set(
-          p.prevX + (p.x - p.prevX) * alpha,
-          p.prevY + (p.y - p.prevY) * alpha + lift,
-          p.prevZ + (p.z - p.prevZ) * alpha,
-        );
-        rotation.setFromEuler(tilt.set(pitch, lerpAngle(p.prevYaw, p.yaw, alpha), 0));
-        mesh.setMatrixAt(i, matrix.compose(position, rotation, scale));
+        if (!p.active) continue;
+        position.set(p.prevX + (p.x - p.prevX) * alpha, p.prevY + (p.y - p.prevY) * alpha, p.prevZ + (p.z - p.prevZ) * alpha);
+        const moved = Math.hypot(position.x - last[i]!.x, position.z - last[i]!.z);
+        last[i]!.copy(position);
+        const animated = animator.update(p, i, dt, dt > 0 ? moved / dt : 0);
+        rotation.setFromAxisAngle(UP, lerpAngle(p.prevYaw, p.yaw, alpha) + FACING_OFFSET);
+        transform.compose(position, rotation, scale.setScalar(animated.scale));
+        poser.pose(animated.current, animated.previous, animated.blend);
+        poser.write(models.avatars[animated.avatar]!, transform, currentRows, i * rowFloats);
+        if (animated.restyled) previousRows.set(currentRows.subarray(i * rowFloats, (i + 1) * rowFloats), i * rowFloats);
+        const crowd = crowds[animated.avatar]!;
+        crowd.slots.array[crowd.count++] = i;
       }
-      mesh.instanceMatrix.needsUpdate = true;
+      for (const crowd of crowds) {
+        crowd.mesh.visible = crowd.count > 0;
+        crowd.geometry.instanceCount = crowd.count;
+        crowd.slots.needsUpdate = true;
+      }
+      current.needsUpdate = true;
+      previous.needsUpdate = true;
     },
   };
 }
