@@ -4,6 +4,7 @@ A browser driving game built with three.js (WebGPU) and Rapier physics.
 
 `npm install`, then `npm run dev` to play and `npm run check` for typecheck, module boundaries and build.
 The code is a modular monolith with vertical slices; [docs/architecture.md](docs/architecture.md) explains its shape.
+[docs/guide/](docs/guide/README.md) is a study guide to every system and the technical decisions behind it.
 
 The game drives through South Beach, Miami, built from an OpenStreetMap snapshot (© OpenStreetMap contributors).
 `npm run city:build` turns the committed snapshot into `public/city/` (it runs before `dev` and `build`), and
